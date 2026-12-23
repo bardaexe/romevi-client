@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { t } from "@/i18n"
+import { inGame } from "@/lib/shell"
 import { inTauri } from "./backend"
+import { invokeFromOverlay } from "./social-link"
 
 /**
  * Copies text: the clipboard plugin, then the browser's clipboard, then a hidden text field.
  * Throws only when every route fails, so the caller can say so.
  */
 export async function copyText(text: string) {
+  // The overlay's engine has no clipboard: the launcher copies.
+  if (inGame) return void (await invokeFromOverlay("clipboard", { text }))
   if (inTauri) {
     try {
       const { writeText } = await import("@tauri-apps/plugin-clipboard-manager")

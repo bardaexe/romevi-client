@@ -10,6 +10,8 @@ import { useOpenServer } from "@/features/servers/open-server"
 import { intlLocale, t, useLocale, type Key } from "@/i18n"
 import { useAccount } from "@/state/account"
 import { useStore } from "@/state/store"
+import { isOverlay } from "@/lib/shell"
+import { useOpenProfile } from "./open-profile"
 import { useOpenTicket } from "./open-ticket"
 
 /*
@@ -49,6 +51,7 @@ const signedOutCalls: SocialApi = {
 }
 
 function open(place: Place) {
+  useOpenProfile.getState().show(isOverlay && place.kind === "profile" ? place.user : null)
   switch (place.kind) {
     case "server":
       return useOpenServer.getState().show(place.id)
@@ -57,7 +60,8 @@ function open(place: Place) {
     case "tickets":
       return useOpenTicket.getState().show(null)
     case "profile": {
-      // Profiles are the portal's pages.
+      // In the window, the portal's page of them; the game is not left for a browser.
+      if (isOverlay) return
       const portal = useStore.getState().snap?.brand.portal
       if (portal) openLink(`${portal}/u/${encodeURIComponent(place.user)}`)
     }

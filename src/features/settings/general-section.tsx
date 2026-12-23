@@ -39,21 +39,7 @@ export function GeneralSection() {
         <NeverAskShareRow />
         <TelemetryRow />
         <SiteConsentRow />
-        <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
-          <Switch
-            checked={settings.discord_presence ?? true}
-            onCheckedChange={(value) => void run(setDiscordPresence(value))}
-            aria-label={t("settings.privacy.discord")}
-          />
-        </Row>
-        <Row label={t("settings.privacy.discordServer")} hint={t("settings.privacy.discordServerHint")}>
-          <Switch
-            checked={(settings.discord_presence ?? true) && (settings.discord_server ?? true)}
-            disabled={!(settings.discord_presence ?? true)}
-            onCheckedChange={(value) => void run(setDiscordServer(value))}
-            aria-label={t("settings.privacy.discordServer")}
-          />
-        </Row>
+        <DiscordRows />
       </Group>
       {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
       {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}
@@ -94,6 +80,31 @@ export function GeneralSection() {
           />
         </Row>
       </Group>
+    </>
+  )
+}
+
+/** What Discord shows while the player plays. */
+export function DiscordRows() {
+  const t = useT()
+  const settings = useSettings()
+  return (
+    <>
+      <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
+        <Switch
+          checked={settings.discord_presence ?? true}
+          onCheckedChange={(value) => void run(setDiscordPresence(value))}
+          aria-label={t("settings.privacy.discord")}
+        />
+      </Row>
+      <Row label={t("settings.privacy.discordServer")} hint={t("settings.privacy.discordServerHint")}>
+        <Switch
+          checked={(settings.discord_presence ?? true) && (settings.discord_server ?? true)}
+          disabled={!(settings.discord_presence ?? true)}
+          onCheckedChange={(value) => void run(setDiscordServer(value))}
+          aria-label={t("settings.privacy.discordServer")}
+        />
+      </Row>
     </>
   )
 }

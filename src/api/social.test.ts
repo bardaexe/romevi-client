@@ -10,7 +10,7 @@ const RUST = import.meta.glob<string>("../../src-tauri/src/online/social.rs", { 
 
 const launcher = vi.hoisted(() => ({ asked: [] as SocialCall[], answer: async (): Promise<unknown> => null }))
 vi.mock("./backend", () => ({
-  inTauri: true,
+  isMock: false,
   backend: async () => ({
     social: (call: SocialCall) => {
       launcher.asked.push(call)

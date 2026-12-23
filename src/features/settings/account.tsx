@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
+import { isOverlay } from "@/lib/shell"
 import { useAccount } from "@/state/account"
 import { useStore } from "@/state/store"
 
@@ -49,7 +50,7 @@ export function AccountGroups() {
         </Button>
       </Row>
       {!account.trusted && <Row label={t("settings.account.untrusted")} hint={t("settings.account.untrustedHint")} />}
-      {portal && (
+      {portal && !isOverlay && (
         <Row label={t("settings.account.manage")} hint={t("settings.account.manageHint")}>
           <Button size="sm" variant="ghost" onClick={() => openLink(`${portal}/account`)}>
             <ExternalLink /> {t("settings.account.open")}

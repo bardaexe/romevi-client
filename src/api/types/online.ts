@@ -12,6 +12,8 @@ export interface Account {
   roles: string[]
   /** A confirmed email or a linked Google, Discord or Steam account: needed to share sessions. */
   trusted: boolean
+  /** Their picture's whole address; null or absent: none of their own. */
+  avatar_url?: string | null
 }
 
 /** One server in the portal's public list (romevi/servers.rs), busiest first. */

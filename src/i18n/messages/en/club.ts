@@ -1,0 +1,60 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+// The overlay in the game, the overlay (src/social/), and its row in the launcher's Settings.
+export default {
+  tabs: {
+    label: "Overlay",
+    friends: "Friends",
+    servers: "Servers",
+    game: "Game",
+    settings: "Settings",
+    support: "Support",
+  },
+  /** The Friends tab's name while requests or messages wait. */
+  friendsWaiting: { one: "Friends, {count} waiting", other: "Friends, {count} waiting" },
+  close: "Close and go back to the game",
+  account: "Your account",
+  /** Under the sign-in: a page of a server could imitate the overlay, this one never asks. */
+  neverAsks: "The overlay never asks for a password, a code or a payment. You sign in on the portal, in your browser.",
+  gone: "The launcher does not answer. Close the game and start it from the launcher again.",
+  /** A web link in the game: nothing opens a browser over it. */
+  linkCopied: "Link copied. Open it in your browser when you leave the game.",
+  message: "New message from {name}",
+  ticket: "Support answered your ticket",
+  game: {
+    none: "No game is running",
+    noneHint: "Start one from the launcher.",
+    tabs: { overview: "Overview", log: "Log", changes: "Changes", notes: "Notes" },
+    server: "Server",
+    servers: "{name}, {address}",
+    version: "Version",
+    session: "Last session",
+    average: "Your average",
+    noNotes: "You have written no notes about this build.",
+    quit: "Quit game",
+    quitTitle: "Quit the game?",
+    quitText: "You leave the server, and the game closes.",
+  },
+  settings: {
+    general: "General",
+    generalHint: "Language, what opens the overlay, and privacy.",
+    game: "Graphics and controls",
+    gameHint: "The game's own settings. Most of them change at once.",
+    voice: "Voice",
+    account: "Account",
+  },
+  key: {
+    label: "Overlay key",
+    hint: "Opens your friends, messages, servers and settings over the game. It is only ever yours: no server can use it.",
+    defaultHint: "Normally {key}.",
+    press: "Press a key…",
+    change: "Change",
+    reset: "Reset",
+    refused: "That key cannot open the overlay.",
+  },
+  pad: {
+    label: "Open it with a controller",
+    hint: "Hold both sticks pressed for a moment. The left stick then moves the cursor.",
+  },
+} as const

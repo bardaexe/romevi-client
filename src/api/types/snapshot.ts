@@ -63,6 +63,8 @@ export interface Snapshot {
     server_assets: { choice: ServerAssetsChoice; limit_mb: number; cache_gb: number }
     /** Settings › Voice: how the player talks and hears on servers with voice (src-tauri/src/settings/voice.rs). */
     voice: VoiceSettings
+    /** What opens the overlay in the game (src-tauri/src/settings/overlay.rs). */
+    overlay: OverlaySettings
     /** The microphones and speakers Settings › Voice offers; empty off Windows. */
     audio_devices: { inputs: AudioDevice[]; outputs: AudioDevice[] }
     warm_pipelines: boolean
@@ -240,6 +242,15 @@ export type ServerAssetsChoice = "always" | "up-to" | "never"
 export interface AudioDevice {
   id: string
   name: string
+}
+
+/** What opens the overlay in the game. */
+export interface OverlaySettings {
+  /** The key's Windows virtual-key code, and its name. */
+  key: number
+  key_name: string
+  /** Both of a controller's sticks held pressed open it too. */
+  pad: boolean
 }
 
 /** The player's voice settings, as the launcher saves them and the game reads them. */

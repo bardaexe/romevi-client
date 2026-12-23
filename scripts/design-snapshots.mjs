@@ -54,7 +54,7 @@ const details = () => document.getElementById("library-details")?.scrollIntoView
 
 /**
  * The screens. `platforms` lists the looks to take (file name gets -windows / -macos); `query`
- * is the mock's URL; `run` is page code after the first snapshot arrives; `wait` extra ms; `clip`
+ * is the mock's URL (of `page`, the window's without one); `run` is page code after the first snapshot arrives; `wait` extra ms; `clip`
  * [x, y, w, h] keeps part of the window (the photo art makes full PNGs about 1 MB each).
  */
 const SHOTS = [
@@ -271,6 +271,22 @@ const SHOTS = [
       ;document.querySelector("main [role=link]")?.click()`,
     wait: 1200,
   },
+  // The overlay in the game (src/social/), over a picture of one.
+  ...[
+    ["friends", "Friends", "document.querySelector(\"button[aria-label='Message Ana']\")?.click()"],
+    ["servers", "Servers", ""],
+    ["game", "Game", ""],
+    ["settings", "Settings", ""],
+  ].map(([name, tab, then]) => ({
+    name: `social-${name}`,
+    platforms: ["windows"],
+    page: "social.html",
+    query: "playing=1&profile=larp&larp=vodka&select=romevi://release",
+    size: [1600, 900],
+    run: `await new Promise((r) => setTimeout(r, 1500)); [...document.querySelectorAll("header nav button")].find((b) => b.textContent.includes(${JSON.stringify(tab)}))?.click()
+      await new Promise((r) => setTimeout(r, 600)); ${then}`,
+    wait: 1200,
+  })),
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
     name: "settings-appearance",
@@ -410,7 +426,7 @@ async function shoot(cdp, shot, platform) {
   await evaluate(cdp, "try { localStorage.clear() } catch {}; true").catch(() => undefined)
   const params = new URLSearchParams(shot.query)
   params.set("platform", platform)
-  await cdp.send("Page.navigate", { url: `${BASE}/?${params}` })
+  await cdp.send("Page.navigate", { url: `${BASE}/${shot.page ?? ""}?${params}` })
   await sleep(300)
   await waitFor(cdp, "document.readyState === 'complete' && document.getElementById('root')?.childElementCount > 0")
   // The first snapshot is in when the top nav or the update screen's status line shows.

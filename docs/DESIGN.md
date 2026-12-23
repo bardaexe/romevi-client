@@ -526,6 +526,40 @@ with its answers, the reply box and *Close ticket*.
 ![Support](design/screens/support-windows.png)
 ![A ticket](design/screens/support-ticket-windows.png)
 
+### The overlay in the game
+
+`src/social/`, a second page of the launcher (`social.html`), drawn over the running game by the
+game's own program and answered by the launcher (`src-tauri/src/window/social/`). It is the same
+app: the friends list, Servers, Support, the settings and the build's pages are the window's own
+components, in another frame. What it may ask of the launcher is the table in
+`src-tauri/src/api/social.rs`: nothing about installing, changing or removing builds, no folders.
+
+- Home opens it (Settings › Shaders and launch › Overlay key; both of a controller's sticks held
+  pressed too). The game slides it down and up; the page itself does not move.
+- A bar like the window's (`h-16 bg-page`): the mark, the tabs FRIENDS · SERVERS · GAME · SETTINGS ·
+  SUPPORT in the top nav's type with an accent dot on Friends while something waits, the account's
+  picture (its settings), and a close button.
+- The portal's friends list down the edge (`w-[clamp(248px,20vw,320px)]`), on every tab from 1280 px
+  of frame, else on Friends alone. On Friends the game shows beside it, darkened (`bg-black/35`).
+- Game: the build that plays, to read: its numbers, its log, what changed, the player's notes; the
+  one button is *Quit game*, asked about once more.
+- Settings: General (language, the key, privacy), the game's own settings, Voice, Account.
+- Someone's profile opens over the tab's page, as the portal shows it. Nothing opens a browser over
+  the game but signing in; a web link is copied, and a notice says so.
+- Escape goes back one step (a dialog, a profile, a conversation, a ticket, a server's page), then
+  closes it. Closed, only notices show: a new message, an answer from support (top right).
+- Signed out, the friends list asks for the sign-in and says that the overlay never asks for a
+  password, a code or a payment.
+- Its engine is not a browser: no `:has()`, container units, subgrid, `mask-image` or
+  `Element.animate` in what is only its own; `overlay.css` and `icon-colour.ts` hold what it needs
+  otherwise. Check a change to it in the engine too, not in a browser alone.
+- In a browser: `/social.html` over a picture of the game, with the mock; Home opens and closes it.
+
+![The overlay on Friends](design/screens/social-friends-windows.png)
+![The overlay on Servers](design/screens/social-servers-windows.png)
+![The overlay on Game](design/screens/social-game-windows.png)
+![The overlay on Settings](design/screens/social-settings-windows.png)
+
 ### Add a build › On this PC
 
 `src/features/add-build/found-builds.tsx`, the third tab of Add a build. Before a folder is chosen
@@ -645,5 +679,6 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |
 | `friends-conversation`, `friends-group` | `/` | SERVERS, Ana's message button; Dock racers, then its settings |
 | `support-ticket` | `/` | SUPPORT, then the first ticket |
+| `social-*` | `/social.html?playing=1&profile=larp&larp=vodka&select=romevi://release` at 1600 x 900 | the tab; `social-friends`: Ana's message button |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

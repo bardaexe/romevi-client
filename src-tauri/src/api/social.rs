@@ -1,0 +1,277 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+//! What the overlay in the game (the overlay, `src/social/`) may ask of the launcher: a table
+//! of its own beside the window's commands. The overlay is the launcher's own page, but it runs
+//! beside a game: installing, updating, changing and removing builds, folders on this PC and
+//! Developer mode stay the window's, and are not in it.
+//!
+//! A command or an action that is new to the window is in neither the table nor the tests' list
+//! of what is left out, and a test fails until someone decides.
+
+use serde_json::Value;
+
+/// The commands ([`super::commands`] and the window's `act`) the overlay may call, by name.
+/// `clipboard` is the overlay's own: its engine has no clipboard to write to.
+pub(crate) const COMMANDS: [&str; 15] = [
+    "account_sign_in",
+    "account_sign_out",
+    "account_status",
+    "act",
+    "build_activity_feed",
+    "clipboard",
+    "lan_servers",
+    "local_server",
+    "log",
+    "profile_answer",
+    "project_update_notes",
+    "project_versions",
+    "public_servers",
+    "snapshot",
+    "social",
+];
+
+/// The actions `act` takes from the overlay, by area.
+pub(crate) const ACTIONS: [(&str, &[&str]); 4] = [
+    // Quitting the game.
+    ("library", &["stop"]),
+    // Joining, and a server's page.
+    (
+        "play",
+        &["join_lan", "join_local", "join_server", "server_info"],
+    ),
+    (
+        "settings",
+        &[
+            "accept_telemetry_notice",
+            "forget_site",
+            "language_window",
+            "set_discord_presence",
+            "set_discord_server",
+            "set_language",
+            "set_settings",
+            "set_system_languages",
+        ],
+    ),
+    // The runtime's settings, which the game takes while it plays, and its keys.
+    (
+        "game_settings",
+        &[
+            "bindings",
+            "larp_settings",
+            "launch_options",
+            "reset_bindings",
+            "set_binding",
+            "set_binding_option",
+            "set_larp_setting",
+            "set_launch_option",
+        ],
+    ),
+];
+
+/// The settings `set_settings` changes from the overlay: the others are about builds and this PC.
+const SETTINGS: [&str; 2] = ["overlay", "voice"];
+
+/// Whether the overlay may call `name` with `args`.
+pub(crate) fn allowed(name: &str, args: &Value) -> bool {
+    COMMANDS.contains(&name) && (name != "act" || action_allowed(&args["action"]))
+}
+
+fn action_allowed(action: &Value) -> bool {
+    let (Some(area), Some(kind)) = (action["area"].as_str(), action["type"].as_str()) else {
+        return false;
+    };
+    let listed = ACTIONS
+        .iter()
+        .any(|(known, kinds)| *known == area && kinds.contains(&kind));
+    listed && (kind != "set_settings" || settings_allowed(&action["patch"]))
+}
+
+fn settings_allowed(patch: &Value) -> bool {
+    patch.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|setting| SETTINGS.contains(&setting.as_str()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::BTreeSet;
+
+    /// The window's commands the overlay does not have, each for a reason.
+    const LEFT_OUT: [&str; 7] = [
+        // Developer mode.
+        "agent_events",
+        // Sharing a benchmark: after a session, in the window.
+        "bench_send",
+        // The in-game bar's window.
+        "ingame_bar_do",
+        "ingame_bar_info",
+        // Adding a build.
+        "probe_link",
+        // romevi:// links come to the window.
+        "take_link",
+        // The window's own glass.
+        "window_look",
+    ];
+
+    /// The areas whose actions are all the window's: builds, their files and saves, Developer
+    /// mode, folders and links, the launcher's own update.
+    const AREAS_LEFT_OUT: [&str; 9] = [
+        "bench",
+        "developer",
+        "fix",
+        "install",
+        "launch",
+        "mods",
+        "saves",
+        // Folders, and links: the game is not left for a browser.
+        "system",
+        "updater",
+    ];
+
+    /// The actions left out of the areas the overlay has some of.
+    const ACTIONS_LEFT_OUT: [(&str, &[&str]); 4] = [
+        (
+            "library",
+            &[
+                "add_download",
+                "add_repo_link",
+                "adopt_builds",
+                "check_repo",
+                "dismiss_import_error",
+                "find_builds",
+                "import_build_zip",
+                "later",
+                "refresh_projects",
+                "remove_custom",
+                "reset_personal_fps",
+                "select",
+                "set_custom_build",
+                "set_favorite",
+                "set_gpu_filter",
+                "set_include_exact60_fps",
+                "set_list_options",
+                "set_project_notes",
+                "set_spec",
+                "trust_project",
+            ],
+        ),
+        (
+            "play",
+            &[
+                "cancel_autoplay",
+                "confirm_preset",
+                "open_own_launcher",
+                "play",
+                "play_single_player",
+                "prepare_shaders",
+                "set_project_shaders",
+                "start_with_save",
+                "warm",
+            ],
+        ),
+        (
+            "settings",
+            &[
+                "accept_notice",
+                "acknowledge",
+                "choose_cache_dir",
+                "choose_install_dir",
+                "choose_saves_dir",
+                "confirm_move",
+                "export_language_template",
+                "get_nvidia_files",
+                "import_language",
+                "remove_language",
+                "set_fsr_dll",
+                "set_mac_runner",
+                "set_save_protection",
+                "set_update_warning",
+                "use_default_cache_dir",
+                "use_default_install_dir",
+                "use_default_saves_dir",
+            ],
+        ),
+        (
+            "game_settings",
+            &[
+                "apply_larp_recommendation",
+                "larp_recommendation",
+                "set_controller_key",
+                "set_controller_keys",
+                "set_ps_pads",
+            ],
+        ),
+    ];
+
+    /// The commands the window registers (`window/mod.rs`, `generate_handler!`).
+    fn registered() -> BTreeSet<String> {
+        let window = include_str!("../window/mod.rs");
+        let list = window
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .expect("the window's list of commands")
+            .0;
+        list.split(',')
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .map(|path| path.rsplit("::").next().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn every_command_is_the_overlays_or_left_out() {
+        let mut decided: BTreeSet<String> = COMMANDS
+            .iter()
+            .chain(&LEFT_OUT)
+            .map(|name| (*name).to_owned())
+            .collect();
+        assert_eq!(decided.len(), COMMANDS.len() + LEFT_OUT.len(), "in one");
+        assert!(decided.remove("clipboard"), "the overlay's own");
+        assert_eq!(decided, registered());
+    }
+
+    #[test]
+    fn every_action_is_the_overlays_or_left_out() {
+        let samples = include_str!("../../tests/golden/actions.jsonl");
+        for sample in samples.lines().filter(|line| !line.trim().is_empty()) {
+            let action: Value = serde_json::from_str(sample).unwrap();
+            let area = action["area"].as_str().unwrap().to_owned();
+            let kind = action["type"].as_str().unwrap().to_owned();
+            let within = |lists: &[(&str, &[&str])]| {
+                lists
+                    .iter()
+                    .any(|(known, kinds)| *known == area && kinds.contains(&kind.as_str()))
+            };
+            let left_out = AREAS_LEFT_OUT.contains(&area.as_str()) || within(&ACTIONS_LEFT_OUT);
+            assert!(
+                within(&ACTIONS) != left_out,
+                "{area}/{kind}: decide whether the overlay may ask for it, in one list"
+            );
+            if left_out {
+                assert!(
+                    !allowed("act", &json!({ "action": action })),
+                    "{area}/{kind}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_overlay_changes_its_own_settings_and_no_builds() {
+        let patch = |patch: Value| json!({ "action": { "area": "settings", "type": "set_settings", "patch": patch } });
+        assert!(allowed("act", &patch(json!({ "voice": {} }))));
+        assert!(allowed("act", &patch(json!({ "overlay": {} }))));
+        assert!(!allowed("act", &patch(json!({ "launch_args": "x" }))));
+        let both = json!({ "voice": {}, "proxy_url": "x" });
+        assert!(!allowed("act", &patch(both)));
+        assert!(!allowed("act", &json!({ "action": { "area": "play" } })));
+        assert!(!allowed("act", &Value::Null));
+        assert!(!allowed("probe_link", &Value::Null));
+        assert!(allowed("snapshot", &Value::Null));
+    }
+}

@@ -11,7 +11,8 @@ import type { BulkKind, PlayChoice, Project, Snapshot } from "@/lib/types"
 import { keepUnchanged } from "./keep-unchanged"
 import { followLanguage } from "./language"
 
-export type View = "library" | "servers" | "mods" | "support" | "settings"
+/** `friends` is the overlay's alone: in the window the list is beside every page. */
+export type View = "friends" | "library" | "servers" | "mods" | "support" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =

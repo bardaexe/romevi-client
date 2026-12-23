@@ -3,6 +3,7 @@
 
 // Web links and romevi:// links.
 
+import { isOverlay } from "@/lib/shell"
 import { backend, inTauri } from "./backend"
 import { openLinkInBrowser } from "./system"
 import type { ServerLink } from "./types/online"
@@ -21,11 +22,29 @@ export async function openUrl(url: string) {
   window.open(url, "_blank", "noopener")
 }
 
-/** Opens a web link and tells the player when it could not be opened (a toast), never silently. */
+/**
+ * Opens a web link and tells the player when it could not be opened (a toast), never silently. In
+ * the game nothing leaves it for a browser: the link is copied, and the player told so.
+ */
 export function openLink(url: string) {
+  if (isOverlay) {
+    void copyLink(url)
+    return
+  }
   openUrl(url).catch((error) => {
     void import("sonner").then(({ toast }) => toast.error(String(error)))
   })
+}
+
+/** Copies a link and says so. What it needs is loaded here: only the overlay comes this way. */
+async function copyLink(url: string) {
+  const [{ toast }, { copyText }, { t }] = await Promise.all([import("sonner"), import("./clipboard"), import("@/i18n")])
+  try {
+    await copyText(url)
+    toast(t("club.linkCopied"), { description: url })
+  } catch (error) {
+    toast.error(String(error))
+  }
 }
 
 /** The server the last romevi://connect link or Discord Join named, once (links.rs take_link); null when none. */

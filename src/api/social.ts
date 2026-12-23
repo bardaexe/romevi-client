@@ -6,7 +6,7 @@
 // `SocialApi` gains and this file lacks is a type error.
 
 import type { ChatClient, RequestFailure, SocialApi } from "@romevi/social"
-import { backend, inTauri } from "./backend"
+import { backend, isMock } from "./backend"
 import type { SocialCall, SocialRefusal } from "./types/social"
 
 /** A refused call as the package reads one: the portal's status, code and message. */
@@ -62,4 +62,4 @@ export const socialApi: SocialApi = {
 }
 
 /** The connection new messages come on: the package's own (Stream's client), or in a browser the mock's stand-in. */
-export const chatClient: ((apiKey: string) => Promise<ChatClient>) | undefined = inTauri ? undefined : async (apiKey) => (await backend()).chatClient!(apiKey)
+export const chatClient: ((apiKey: string) => Promise<ChatClient>) | undefined = !isMock ? undefined : async (apiKey) => (await backend()).chatClient!(apiKey)

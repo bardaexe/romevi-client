@@ -245,6 +245,11 @@
     "volume": 80,
     "noise_suppression": false
   },
+  "overlay": {
+    "key": 113,
+    "key_name": "F2",
+    "pad": false
+  },
   "pages_strict_handles_off": true,
   "never_ask_share": true,
   "controller_keys_on": true,

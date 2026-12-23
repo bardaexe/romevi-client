@@ -6,6 +6,7 @@
 //! - [`commands`]: `act` and the in-game bar's commands.
 //! - [`look`]: the window's glass and appearance.
 //! - [`menu`]: the macOS application menu.
+//! - [`social`]: the overlay in the game: its program, started and answered.
 //! - [`splash`], [`update_screen`], [`ingame_bar`]: the launcher's other windows.
 
 pub(crate) mod commands;
@@ -13,6 +14,7 @@ pub(crate) mod ingame_bar;
 pub(crate) mod look;
 #[cfg(target_os = "macos")]
 mod menu;
+mod social;
 pub(crate) mod splash;
 pub(crate) mod update_screen;
 
@@ -128,6 +130,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }));
     }
     ingame_bar::init(tauri_app.handle().clone());
+    social::init(tauri_app.handle().clone());
     // A server's profile prompts bring the window to the front (romevi/profiles.rs).
     crate::online::profiles::init(tauri_app.handle().clone());
     // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
@@ -137,6 +140,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = tauri_app.handle().clone();
     let ctx = crate::core::notify::Ctx::new(move || {
         let _ = handle.emit("launcher://changed", ());
+        social::changed();
     });
     let mut app = App::new(ctx, crate::settings::store::load());
     crate::core::startup_trace::mark("launcher state");

@@ -289,6 +289,20 @@ fn whole_pictures(answer: &mut Value, base: &str) {
     }
 }
 
+/// How many messages wait for the player, across their conversations; none while signed out or
+/// when the portal does not say. Blocks on the network.
+pub(super) fn unread() -> Option<u32> {
+    let token = account::token()?;
+    let answer: Value = account::agent()
+        .get(&url("/chat/conversations"))
+        .set("Authorization", &format!("Bearer {token}"))
+        .call()
+        .ok()?
+        .into_json()
+        .ok()?;
+    u32::try_from(answer["unread"].as_u64()?).ok()
+}
+
 /// Asks the portal, as the player. Blocks on the network.
 pub fn call(call: &Call) -> Result<Value, Failure> {
     let Request { method, path, body } = request(call)?;

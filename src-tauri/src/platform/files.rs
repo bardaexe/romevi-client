@@ -232,6 +232,53 @@ pub(crate) fn is_program(path: &Path) -> bool {
     path.is_file() || (path.extension().is_some_and(|ext| ext == "app") && path.is_dir())
 }
 
+/// Writes a file only this user may read (Linux and macOS; on Windows it is in their own profile).
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, bytes)
+    }
+}
+
+/// `secret` as only this user of this PC can read it back ([`unseal`]): wrapped by Windows (DPAPI).
+/// None where the system has no such thing, or could not.
+pub(crate) fn seal(secret: &[u8]) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    {
+        super::windows::data_protection(secret, true)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = secret;
+        None
+    }
+}
+
+/// What [`seal`] wrapped; None for another user's, another PC's or a changed one.
+pub(crate) fn unseal(sealed: &[u8]) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    {
+        super::windows::data_protection(sealed, false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = sealed;
+        None
+    }
+}
+
 /// Adds the execute bit after unpacking, where the system has one.
 pub(crate) fn make_executable(path: &Path) {
     #[cfg(unix)]

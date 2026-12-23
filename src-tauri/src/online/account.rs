@@ -13,7 +13,8 @@
 //!
 //! [`token`] hands out a live access token, refreshing it first when it is about to run out; the
 //! refresh token rotates on every use. Both are kept in `%APPDATA%\romevi\account.json` (readable
-//! by this user only on Linux and macOS), like a browser keeps its cookies. They work only on the
+//! by this user only on Linux and macOS; on Windows the two tokens in it are wrapped for this user,
+//! [`crate::platform::seal`]), like a browser keeps its cookies. They work only on the
 //! portal's launcher endpoints: sharing benchmark sessions, reading Dev numbers, joining servers
 //! and getting the game its telemetry token. They never reach the window or the game.
 
@@ -24,6 +25,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+use super::kept::{base64url, sealed, unsealed};
 
 /// The portal's account API.
 pub(crate) const ACCOUNT_HTTP: crate::net::http::Http = crate::net::http::Http::total(20)
@@ -72,9 +75,19 @@ pub(crate) struct Account {
     pub roles: Vec<String>,
     /// A confirmed email: needed to share sessions.
     pub trusted: bool,
+    /// Their picture's address, whole; none: they have none of their own.
+    #[serde(default)]
+    pub avatar_url: Option<String>,
 }
 
 impl Account {
+    /// The portal gives the picture as a path of its own.
+    fn with_whole_picture(mut self) -> Self {
+        let portal = crate::core::brand::portal_url();
+        self.avatar_url = super::servers::absolute(&portal, self.avatar_url.take());
+        self
+    }
+
     pub fn developer(&self) -> bool {
         self.roles.iter().any(|r| r == "developer" || r == "admin")
     }
@@ -87,6 +100,24 @@ struct Saved {
     /// When the access token runs out, in seconds since 1970.
     expires_at: u64,
     account: Account,
+}
+
+impl Saved {
+    fn sealed(&self) -> Self {
+        Self {
+            access_token: sealed(&self.access_token),
+            refresh_token: sealed(&self.refresh_token),
+            ..self.clone()
+        }
+    }
+
+    fn unsealed(self) -> Option<Self> {
+        Some(Self {
+            access_token: unsealed(&self.access_token)?,
+            refresh_token: unsealed(&self.refresh_token)?,
+            ..self
+        })
+    }
 }
 
 fn now() -> u64 {
@@ -109,7 +140,8 @@ fn load() -> Option<Saved> {
     if slot.is_none() {
         let saved = std::fs::read(file())
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
+            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
+            .and_then(Saved::unsealed);
         crate::online::channels::set_developer_role(
             saved.as_ref().is_some_and(|s| s.account.developer()),
         );
@@ -125,8 +157,8 @@ fn store(saved: Option<Saved>) {
     match &saved {
         Some(stored) => {
             let _ = std::fs::create_dir_all(crate::settings::store::folder());
-            if let Ok(bytes) = serde_json::to_vec_pretty(stored) {
-                let _ = write_private(&file(), &bytes);
+            if let Ok(bytes) = serde_json::to_vec_pretty(&stored.sealed()) {
+                let _ = crate::platform::write_private(&file(), &bytes);
             }
         }
         None => {
@@ -134,23 +166,6 @@ fn store(saved: Option<Saved>) {
         }
     }
     *state().lock().unwrap() = Some(saved);
-}
-
-#[cfg(unix)]
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(bytes)
-}
-
-#[cfg(not(unix))]
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, bytes)
 }
 
 /// The signed-in account, if any.
@@ -199,30 +214,6 @@ pub(crate) fn forget() {
 
 pub(crate) fn agent() -> ureq::Agent {
     ACCOUNT_HTTP.agent()
-}
-
-fn base64url(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    /// Base64 turns each group of this many bytes into [`GROUP_CHARS`] characters.
-    const GROUP_BYTES: usize = 3;
-    /// Characters a full group of bytes becomes.
-    const GROUP_CHARS: usize = 4;
-    /// Bits one character holds.
-    const CHAR_BITS: usize = 6;
-    /// The bits of one character.
-    const CHAR_MASK: u32 = (1 << CHAR_BITS) - 1;
-    let mut out = String::with_capacity(bytes.len().div_ceil(GROUP_BYTES) * GROUP_CHARS);
-    for chunk in bytes.chunks(GROUP_BYTES) {
-        let mut padded = [0u8; 4];
-        padded[1..=chunk.len()].copy_from_slice(chunk);
-        let group = u32::from_be_bytes(padded);
-        let chars = chunk.len() + 1;
-        for i in 0..chars {
-            let shift = (GROUP_CHARS - 1 - i) * CHAR_BITS;
-            out.push(ALPHABET[(group >> shift & CHAR_MASK) as usize] as char);
-        }
-    }
-    out
 }
 
 fn random(len: usize) -> Result<Vec<u8>, String> {
@@ -374,15 +365,13 @@ enum Who {
 /// Who an access token speaks for.
 fn who(access_token: &str) -> Result<Account, Who> {
     let response = agent()
-        .get(&format!(
-            "{}/api/v1/launcher/me",
-            crate::core::brand::portal_url()
-        ))
+        .get(&super::social::url("/me"))
         .set("Authorization", &format!("Bearer {access_token}"))
         .call();
     match response {
         Ok(response) => response
             .into_json::<Account>()
+            .map(Account::with_whole_picture)
             .map_err(|e| Who::Failed(e.to_string())),
         Err(ureq::Error::Status(UNAUTHORIZED, _)) => Err(Who::SignedOut),
         Err(ureq::Error::Status(_, response)) => Err(Who::Failed(portal_error(response))),

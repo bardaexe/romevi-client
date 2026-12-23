@@ -111,6 +111,48 @@ pub(crate) fn drive_connected(dir: &Path) -> bool {
     }
 }
 
+/// Windows' data protection (DPAPI) over `data`, for this user on this PC, without any prompt:
+/// wrapped (`protect`), or unwrapped.
+pub(crate) fn data_protection(data: &[u8], protect: bool) -> Option<Vec<u8>> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(data.len()).ok()?,
+        pbData: data.as_ptr().cast_mut(),
+    };
+    let mut output = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: null_mut(),
+    };
+    let flags = CRYPTPROTECT_UI_FORBIDDEN;
+    // SAFETY: `input` names `data`, which is only read; Windows allocates `output`, copied and
+    // freed below.
+    unsafe {
+        let done = if protect {
+            CryptProtectData(&input, null(), null(), null(), null(), flags, &mut output)
+        } else {
+            CryptUnprotectData(
+                &input,
+                null_mut(),
+                null(),
+                null(),
+                null(),
+                flags,
+                &mut output,
+            )
+        };
+        if done == 0 || output.pbData.is_null() {
+            return None;
+        }
+        let bytes = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        LocalFree(output.pbData.cast());
+        Some(bytes)
+    }
+}
+
 #[cfg(test)]
 mod game_search_tests {
     use super::{searchable_drive, DRIVE_CDROM, DRIVE_FIXED, DRIVE_REMOTE, DRIVE_REMOVABLE};

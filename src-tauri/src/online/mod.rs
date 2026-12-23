@@ -23,6 +23,7 @@
 //! - [`sign_in`]: joining a server: the portal join ticket, the server sign-in and lease.
 //! - [`switch`]: switching servers while the game runs, on the game's pipe.
 //! - [`punch`]: joining a listed server behind a router, punching through it.
+//! - [`overlay`]: the overlay in the game, as the game asks for it.
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
@@ -43,11 +44,13 @@ pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod guard;
 pub(crate) mod join;
+mod kept;
 mod keylog;
 pub(crate) mod lan;
 pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod local;
+pub(crate) mod overlay;
 pub(crate) mod pc_check;
 pub(crate) mod portal_reach;
 pub(crate) mod preflight;

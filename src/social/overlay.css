@@ -1,0 +1,45 @@
+/* Copyright (c) 2026 ROME VI and the ROME VI contributors. */
+/* SPDX-License-Identifier: LicenseRef-ROMEVI-1.0 */
+
+/*
+ * The overlay's style sheet: the launcher's own, and what its engine (Servo) needs otherwise. The
+ * build writes its container queries as media queries (vite.config.ts), which the engine reads.
+ */
+@import "../styles.css";
+
+/* The game shows through where the overlay draws nothing. */
+:root[data-overlay],
+:root[data-overlay] body {
+  background: transparent;
+}
+
+/* A click's focus has no ring (input-kind.ts). */
+:root[data-overlay][data-input="pointer"] :focus-visible {
+  outline: none;
+}
+
+/* The engine does not know accent-color: a slider's parts in the launcher's colours, by the engine's names. */
+:root[data-overlay] input[type="range"]::slider-track {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--color-fill-4);
+}
+:root[data-overlay] input[type="range"]::slider-fill {
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+:root[data-overlay] input[type="range"]::slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+/* A click into an empty field selects its hint there: nothing is selected to see. */
+:root[data-overlay] :is(input, textarea):placeholder-shown::selection {
+  background: transparent;
+}

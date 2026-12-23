@@ -423,11 +423,13 @@ pub(crate) struct PlayPatch {
     /// Settings › Voice, whole; a game playing now follows it within a second.
     /// Boxed: the settings are larger than every other action.
     voice: Option<Box<crate::settings::voice::VoiceSettings>>,
+    /// What opens the overlay in the game, whole; a game playing now follows it within a second.
+    overlay: Option<crate::settings::overlay::OverlaySettings>,
 }
 
 impl PlayPatch {
     /// The pages' strict handles, a server's streamed assets, the build's arguments and
-    /// environment, and the voice settings.
+    /// environment, the voice settings and the overlay's keys.
     fn apply(self, saved: &mut crate::settings::Saved) -> Result<(), String> {
         if let Some(value) = self.pages_strict_handles {
             saved.pages_strict_handles_off = !value;
@@ -454,6 +456,11 @@ impl PlayPatch {
         if let Some(value) = self.voice {
             saved.voice = (*value).checked()?;
             crate::online::join::set_voice(saved.voice.answer(), saved.voice.enabled);
+        }
+        if let Some(value) = self.overlay {
+            saved.overlay = value.checked()?;
+            let overlay = &saved.overlay;
+            crate::online::overlay::set_keys(overlay.key, &overlay.key_name, overlay.pad_buttons());
         }
         Ok(())
     }

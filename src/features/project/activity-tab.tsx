@@ -172,7 +172,8 @@ const LogBlock = memo(function LogBlock({ text }: { text: string }) {
   return <div>{text}</div>
 })
 
-export function ActivityTab({ project }: { project: Project }) {
+/** The project's job and its log. `readOnly`: only to read and copy, as the overlay in the game shows it. */
+export function ActivityTab({ project, readOnly = false }: { project: Project; readOnly?: boolean }) {
   const t = useT()
   // This project's job; other projects' jobs draw nothing here.
   const job = useStore((s) => project.build_job ?? (s.snap!.job.repo === project.repo ? s.snap!.job : null))
@@ -219,21 +220,21 @@ export function ActivityTab({ project }: { project: Project }) {
         {job?.running ? <Spinner className="text-accent-fg" /> : job?.failed ? <AlertCircle className="size-4 text-bad" /> : job?.stage ? <CheckCircle2 className="size-4 text-ok" /> : null}
         <p className={job?.failed ? "text-body text-bad" : "text-body text-fg-2"}>{status}</p>
         <div className="ms-auto flex gap-1">
-          {!anyBusy && project.installed && (
+          {!readOnly && !anyBusy && project.installed && (
             <Button size="sm" variant="ghost" title={t("library.activity.fixTitle")} onClick={() => void run(fixProject(project.repo))}>
               <Wrench /> {t("library.fix")}
             </Button>
           )}
-          {!anyBusy && project.installed && (
+          {!readOnly && !anyBusy && project.installed && (
             <Button size="sm" variant="ghost" title={t("library.activity.clearCacheTitle")} onClick={() => void run(clearShaderCache(project.repo))}>
               <Trash2 /> {t("library.activity.clearCache")}
             </Button>
           )}
-          {job?.stoppable && (
+          {!readOnly && job?.stoppable && (
             <Button size="sm" variant="danger" onClick={() => void run(stopJob())}><Square /> {t("library.action.stop")}</Button>
           )}
           <Button size="sm" variant="ghost" disabled={!lines.length} onClick={() => void copyText(lines.join("\n")).then(() => toast.success(t("library.activity.logCopied")))}><Copy /> {t("common.copy")}</Button>
-          <Button
+          {!readOnly && <Button
             size="sm"
             variant="ghost"
             title={t("library.activity.summaryTitle")}
@@ -243,8 +244,8 @@ export function ActivityTab({ project }: { project: Project }) {
             }}
           >
             <Copy /> {t("library.activity.summary")}
-          </Button>
-          <Button
+          </Button>}
+          {!readOnly && <Button
             size="sm"
             variant="ghost"
             disabled={!lines.length}
@@ -255,12 +256,12 @@ export function ActivityTab({ project }: { project: Project }) {
             }}
           >
             <Download /> {t("library.activity.export")}
-          </Button>
+          </Button>}
         </div>
       </div>
-      {job?.failed && !job.running && <ReportBar project={project} />}
+      {!readOnly && job?.failed && !job.running && <ReportBar project={project} />}
       {omitted > 0 && <p className="text-caption text-fg-3">{t("library.activity.omitted", { count: omitted })}</p>}
-      <p className="text-caption text-fg-3">{t("library.activity.fixExplain")}</p>
+      {!readOnly && <p className="text-caption text-fg-3">{t("library.activity.fixExplain")}</p>}
       <pre
         ref={box}
         data-selectable
@@ -272,7 +273,7 @@ export function ActivityTab({ project }: { project: Project }) {
       >
         {lines.length ? shown.map((b) => <LogBlock key={b.key} text={b.text} />) : <span className="text-fg-4" dir="auto">{t("library.activity.empty")}</span>}
       </pre>
-      <SessionReports project={project} />
+      {!readOnly && <SessionReports project={project} />}
     </div>
   )
 }

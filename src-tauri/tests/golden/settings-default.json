@@ -67,6 +67,11 @@
     "volume": 100,
     "noise_suppression": true
   },
+  "overlay": {
+    "key": 36,
+    "key_name": "Home",
+    "pad": true
+  },
   "controller_keys_on": false,
   "controller_key_bindings": {},
   "ps_pads_on": false,

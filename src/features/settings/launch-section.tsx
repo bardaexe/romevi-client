@@ -7,6 +7,7 @@ import { IngameBarRow } from "@/features/overlay/settings-row"
 import { Group, Row } from "@/components/ui/group"
 import { Input, Textarea } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import { OverlayKeyRows } from "./overlay-key"
 import { run } from "@/state/refresh"
 import { useSettings } from "@/state/snapshot"
 import { useStore } from "@/state/store"
@@ -24,6 +25,7 @@ export function LaunchSection({ args, setArgs, env, setEnv }: { args: string; se
       </Row>
       <IngameBarRow />
       <QuitHotkeyRow />
+      <OverlayKeyRows />
       {platform === "windows" && (
         <Row label={t("settings.shaders.strictHandles")} hint={t("settings.shaders.strictHandlesHint")}>
           <Switch checked={settings.pages_strict_handles} onCheckedChange={(v) => void run(setSettings({ pages_strict_handles: v }))} aria-label={t("settings.shaders.strictHandles")} />

@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
 import type { Project } from "@/lib/types"
+import { isOverlay } from "@/lib/shell"
 import { cn, isChannel } from "@/lib/utils"
 import { ControlsSettings } from "./controls-settings"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
@@ -14,6 +15,9 @@ import { ConfigureForPc } from "./configure-for-pc"
 import { GROUPED, GROUPS, isUntested, lastSection, SECTIONED, type SectionId, SECTIONS } from "./larp-data"
 import { useLarpOptionUi } from "./larp-option-ui"
 import { useLarpSettings } from "./use-larp-settings"
+
+/** Rows that change how the build is started, not the game that plays: the window's, not the overlay's. */
+const AT_START = isOverlay ? ["console", "skip_intro"] : []
 
 /**
  * The game settings of a larp build (its `<data>\7952987A\settings.ini`) or a ROME VI channel
@@ -57,6 +61,7 @@ export function LarpGameSettings({
   const launch = useLaunchOptions(project.repo, playing)
   /** A row by its key in SECTIONS: the build's own, a launch option, or a settings.ini option; null where the build has none. */
   const rowFor = (key: string): ReactNode => {
+    if (AT_START.includes(key)) return null
     if (key === "console") return <ConsoleRow key={key} project={project} />
     if (key === "skip_intro") return <SkipIntroRow key={key} project={project} />
     const started = launch.view?.options.find((o) => o.key === key)
@@ -106,7 +111,7 @@ export function LarpGameSettings({
         .map((g) => ({ group: g.group, rows: g.keys.map(rowFor).filter(Boolean) }))
         .concat(id === "advanced" && unnamed.length ? [{ group: "extra" as const, rows: unnamed.map(fileRow) }] : [])
         .filter((g) => g.rows.length > 0)
-    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "shaders" ? !!launch.view?.prepare_shaders : s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
+    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "shaders" ? !isOverlay && !!launch.view?.prepare_shaders : s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
     const current = shown.some((s) => s.id === section) ? section : "display"
     return (
       <div className="space-y-8">
@@ -124,7 +129,7 @@ export function LarpGameSettings({
           ))}
         </nav>
         {note && <p className="text-body text-fg-2">{note}</p>}
-        {current === "display" && configure}
+        {current === "display" && !isOverlay && configure}
         {current === "controls" && <ControlsSettings repo={project.repo} playing={playing} />}
         {current === "shaders" && <ShadersSettings project={project} playing={running} />}
         {groupsOf(current).map((group, i) => (

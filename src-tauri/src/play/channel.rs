@@ -288,6 +288,7 @@ pub(crate) fn play_channel(
         .into());
     }
     let guard = start_guard(job, ctx, project, &package, launch);
+    let overlay = crate::online::overlay::Playing::from(package.clone());
     let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
     let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
     command.envs(assets.env);
@@ -334,6 +335,7 @@ pub(crate) fn play_channel(
     // the player sees, not its exit code.
     let offline = link.offline_reason();
     drop(link);
+    drop(overlay);
     start_record::finish(watch, job, offline.is_some());
     match offline {
         // The launcher closed it to start it into another server: no disconnection to tell.

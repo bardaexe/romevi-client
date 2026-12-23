@@ -13,7 +13,8 @@ import { githubVersionLinks } from "@/lib/version-links"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
-export function ChangesTab({ project }: { project: Project }) {
+/** What is installed and what is newer. `readOnly`: nothing to press, as the overlay in the game shows it. */
+export function ChangesTab({ project, readOnly = false }: { project: Project; readOnly?: boolean }) {
   const t = useT()
   const rtl = isRtl(useLocale())
   const mono = (hasValue: boolean) => (hasValue || !rtl ? "break-all font-mono" : "break-all")
@@ -30,13 +31,13 @@ export function ChangesTab({ project }: { project: Project }) {
         <div><dt className="text-fg-3">{t("library.changes.available")}</dt><dd className={mono(!!project.update)}>{project.update ? value(project.update) : t("library.changes.noUpdate")}</dd></div>
         <div><dt className="text-fg-3">{t("library.changes.previous")}</dt><dd className={mono(project.previous_build !== null)}>{project.previous_build === null ? "—" : value(project.previous_build)}</dd></div>
       </dl>
-      <div className="flex flex-wrap gap-2">
+      {!readOnly && <div className="flex flex-wrap gap-2">
         {project.kind === "git" && !project.listing.nuked && <Button disabled={project.checking || busy} onClick={() => void run(checkRepo(project.repo))}>{t("library.menu.checkUpdates")}</Button>}
         {links?.compare && <Button onClick={() => browse(links.compare!)}>{t("library.changes.compare")}</Button>}
         {links && <Button variant="ghost" onClick={() => browse(links.releases)}>{t("library.changes.releases")}</Button>}
         {project.kind === "git" && project.previous_build !== null && <Button variant="ghost" disabled={busy} onClick={() => setConfirm(true)}>{t("library.note.restore")}</Button>}
-      </div>
-      <p className="text-caption text-fg-3">{t("library.changes.hint")}</p>
+      </div>}
+      {!readOnly && <p className="text-caption text-fg-3">{t("library.changes.hint")}</p>}
       <Dialog open={confirm} onOpenChange={setConfirm} title={t("library.changes.confirm")} description={t("library.changes.restoreHint")} footer={
         <>
           <Button variant="primary" disabled={busy} onClick={() => { setConfirm(false); void run(rollbackProject(project.repo)) }}>{t("common.confirm")}</Button>

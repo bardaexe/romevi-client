@@ -13,6 +13,7 @@ import { formatNumber, intlLocale, useT } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
 import type { ServerJoinable } from "@/lib/types"
+import { isOverlay } from "@/lib/shell"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
 import { onlineFor, useOpenServer } from "./open-server"
@@ -163,11 +164,13 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
               </Button>
             )}
             {portal && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className={cn("grid gap-2", !isOverlay && "grid-cols-2")}>
                 <CopyLink url={`${portal}/browse/${server.id}`} />
-                <Button variant="ghost" onClick={() => openLink(`${portal}/browse/${server.id}`)}>
-                  <ArrowUpRight /> {t("servers.page.openPortal")}
-                </Button>
+                {!isOverlay && (
+                  <Button variant="ghost" onClick={() => openLink(`${portal}/browse/${server.id}`)}>
+                    <ArrowUpRight /> {t("servers.page.openPortal")}
+                  </Button>
+                )}
               </div>
             )}
           </Card>

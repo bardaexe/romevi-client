@@ -3,7 +3,7 @@
 
 //! The game's one-shot requests on its pipe ([`super::GameLink`]), and what the launcher
 //! answers each: `join`, `leave`, `telemetry`, `telemetry-consent`, `voice-settings`, `offline`,
-//! `profile-prompt`, `profile-answer`, `punch`, `portal`, and the switch's `switch` and `switch-state`
+//! `profile-prompt`, `profile-answer`, `punch`, `portal`, `social`, and the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
 //! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
@@ -111,6 +111,8 @@ pub(super) enum GameRequest {
     Portal,
     /// Whether the player chose another server, and what the game can do now.
     Switch(GameSays),
+    /// The player's overlay (the overlay): its key, and its program's links.
+    Social(crate::online::overlay::Ask),
     /// How far a switch got.
     SwitchState {
         id: u64,
@@ -164,6 +166,7 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         GameRequest::SiteAnswer { site, allow } => sites::answer(&site_key(shared), &site, allow)
             .map(|()| Value::Null)
             .map_err(Refusal::from),
+        GameRequest::Social(ask) => crate::online::overlay::answer(ask).map_err(Refusal::from),
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;

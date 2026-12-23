@@ -214,6 +214,11 @@ impl App {
         crate::online::join::set_telemetry_notice(saved.telemetry_notice_current());
         crate::online::join::set_developer_mode(saved.developer_chosen());
         crate::online::join::set_voice(saved.voice.answer(), saved.voice.enabled);
+        crate::online::overlay::set_keys(
+            saved.overlay.key,
+            &saved.overlay.key_name,
+            saved.overlay.pad_buttons(),
+        );
         crate::game_settings::controller_keys::configure(
             saved.controller_keys_on,
             &saved.controller_key_bindings,

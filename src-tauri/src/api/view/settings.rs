@@ -41,6 +41,8 @@ pub(crate) struct OnlinePlayView {
     server_assets: ServerAssetsView,
     /// Settings › Voice (settings/voice.rs), and the devices it offers.
     voice: crate::settings::voice::VoiceSettings,
+    /// What opens the overlay in the game (settings/overlay.rs).
+    overlay: crate::settings::overlay::OverlaySettings,
     audio_devices: crate::platform::AudioDevices,
 }
 
@@ -308,6 +310,7 @@ impl App {
                     cache_gb: self.settings.saved.asset_cache_gb(),
                 },
                 voice: self.settings.saved.voice.clone(),
+                overlay: self.settings.saved.overlay.clone(),
                 audio_devices: crate::platform::audio_devices(),
             },
             warm_pipelines: self.settings.saved.warm_pipelines,

@@ -152,6 +152,8 @@ pub(crate) struct Saved {
     pub(crate) telemetry_notice_accepted: u32,
     /// Settings › Voice: how the player talks and hears on servers with voice (voice.rs).
     pub(crate) voice: crate::settings::voice::VoiceSettings,
+    /// What opens the overlay in the game (overlay.rs): Home by default.
+    pub(crate) overlay: crate::settings::overlay::OverlaySettings,
     /// The player turned strict handle checks off for the sandbox that draws server pages
     /// (Settings › Shaders and launch): the game starts with `ROMEVI_PAGES_STRICT_HANDLES=0`, for
     /// graphics drivers that crash the page host with them. On by default, so the saved value is

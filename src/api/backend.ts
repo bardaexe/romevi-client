@@ -1,16 +1,21 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The one way to the launcher: its Tauri commands inside the window, the browser mock
-// (src/dev/mock.ts) outside it. Which one is chosen once; every function in src/api goes through
-// `backend()` or `act`.
+// The one way to the launcher: its Tauri commands inside the window, the same commands through the
+// overlay's program in the game (social-link.ts), the browser mock (src/dev/mock.ts) outside both.
+// Which one is chosen once; every function in src/api goes through `backend()` or `act`.
 
 import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
 import type { ChatClient } from "@romevi/social"
+import { inGame } from "@/lib/shell"
+import { invokeFromOverlay, onOverlayChange } from "./social-link"
 import type { BarInfo } from "./types/ingame-bar"
 
 /** True inside the Tauri window; false in a plain browser (development, with a mock launcher). */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+
+/** A plain browser: the mock answers. */
+export const isMock = !inTauri && !inGame
 
 /** Everything the window asks the launcher, as main.rs's commands and events offer it. */
 export interface Backend {
@@ -57,7 +62,19 @@ async function listen(event: string, listener: () => void): Promise<() => void> 
   return listen(event, () => listener())
 }
 
-const tauriBackend: Backend = {
+/** How a shell calls the launcher's commands and hears of its events. */
+interface Way {
+  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>
+  listen(event: string, listener: () => void): Promise<() => void>
+}
+
+/** The overlay's: "changed" is the only event it hears; links come to the window. */
+const overlayWay: Way = {
+  invoke: invokeFromOverlay,
+  listen: async (event, listener) => (event === "launcher://changed" ? onOverlayChange(listener) : () => undefined),
+}
+
+const commands = ({ invoke, listen }: Way): Backend => ({
   snapshot: () => invoke("snapshot"),
   act: (action) => invoke("act", { action }),
   log: (from, repo) => invoke("log", { from, repo }),
@@ -80,13 +97,13 @@ const tauriBackend: Backend = {
   buildActivityFeed: (id) => invoke("build_activity_feed", { id }),
   ingameBarInfo: () => invoke("ingame_bar_info"),
   ingameBarDo: async (what) => void (await invoke("ingame_bar_do", { what })),
-}
+})
 
 let chosen: Promise<Backend> | null = null
 
 /** The launcher, or in a plain browser the mock (loaded the first time it is asked for). */
 export function backend(): Promise<Backend> {
-  chosen ??= inTauri ? Promise.resolve(tauriBackend) : import("@/dev/mock").then((m) => m.mockBackend)
+  chosen ??= !isMock ? Promise.resolve(commands(inGame ? overlayWay : { invoke, listen })) : import("@/dev/mock").then((m) => m.mockBackend)
   return chosen
 }
 

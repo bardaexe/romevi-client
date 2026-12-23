@@ -183,6 +183,7 @@ export function snapshot(): Snapshot {
       pages_strict_handles: state.pagesStrictHandles,
       server_assets: state.serverAssets,
       voice: state.voice,
+      overlay: state.overlay,
       audio_devices: {
         inputs: [{ id: "{0.0.1.00000000}.{mic}", name: "Microphone (USB Headset)" }],
         outputs: [{ id: "{0.0.0.00000000}.{speakers}", name: "Speakers (USB Headset)" }],

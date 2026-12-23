@@ -126,6 +126,7 @@ export const state = {
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,
   serverAssets: { choice: "up-to" as "always" | "up-to" | "never", limit_mb: 1024, cache_gb: 20 },
+  overlay: { key: 36, key_name: "Home", pad: true },
   voice: {
     enabled: true,
     open_microphone: false,
