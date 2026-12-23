@@ -1,24 +1,25 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { Square } from "lucide-react"
-import { useState } from "react"
-import { stopJob } from "@/api/library"
-import { Button } from "@/components/ui/button"
-import { Dialog } from "@/components/ui/dialog"
+import { useEffect, useState } from "react"
 import { Group, Row } from "@/components/ui/group"
+import { duration } from "@/features/bench/format"
 import { FpsSummary } from "@/features/bench/session-details"
 import { ActivityTab } from "@/features/project/activity-tab"
 import { ChangesTab } from "@/features/project/changes-tab"
 import { ActivityFeedSection, ActivityGroup } from "@/features/project/activity-feed"
+import { QuitGame } from "@/features/shared/quit-game"
 import { useT } from "@/i18n"
 import { shortCommit } from "@/lib/format"
 import { PAGE_COLUMN } from "@/lib/layout"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { run } from "@/state/refresh"
 import { useJob, useProject } from "@/state/snapshot"
 import { useStore } from "@/state/store"
+
+/** How often the time played is counted on, in milliseconds. */
+const COUNT_MS = 10_000
+const MS_PER_SECOND = 1000
 
 const TABS = ["overview", "log", "changes", "notes"] as const
 type Tab = (typeof TABS)[number]
@@ -70,6 +71,7 @@ export function GameTab() {
 function Overview({ project }: { project: Project }) {
   const t = useT()
   const play = useStore((s) => s.snap?.play ?? null)
+  const session = useJob()?.session ?? null
   const last = project.sessions.at(-1)
   return (
     <div className="max-w-[760px] space-y-8">
@@ -79,6 +81,14 @@ function Overview({ project }: { project: Project }) {
         {project.personal_fps != null && <Row label={t("club.game.average")} hint={`${project.personal_fps.toFixed(1)} fps`} />}
         {project.activity?.last_run && <Row label={t("library.details.lastPlayed")} hint={project.activity.last_run} />}
       </Group>
+      {session && (
+        <section className="space-y-3">
+          <h3 className="px-1 text-body font-semibold text-fg">
+            {t("club.game.now")} <Played since={session.at} />
+          </h3>
+          {session.fps ? <FpsSummary fps={session.fps} /> : <p className="px-1 text-secondary text-fg-3">{t("club.game.nowEmpty")}</p>}
+        </section>
+      )}
       {last?.fps && (
         <section className="space-y-3">
           <h3 className="px-1 text-body font-semibold text-fg">{t("club.game.session")}</h3>
@@ -91,6 +101,16 @@ function Overview({ project }: { project: Project }) {
   )
 }
 
+/** How long the game has been playing, counted on while it shows. */
+function Played({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), COUNT_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return <span className="ms-2 font-normal text-fg-3 tabular-nums">{duration(Math.max(0, now / MS_PER_SECOND - since))}</span>
+}
+
 function Notes({ project }: { project: Project }) {
   const t = useT()
   const { notes } = project.launch
@@ -98,34 +118,5 @@ function Notes({ project }: { project: Project }) {
     <p data-selectable dir="auto" className={cn("max-w-[75ch] text-body whitespace-pre-wrap", notes ? "text-fg-2" : "text-fg-4")}>
       {notes || t("club.game.noNotes")}
     </p>
-  )
-}
-
-/** Closes the game as the launcher's Stop does, politely first; asked about once more. */
-function QuitGame() {
-  const t = useT()
-  const [asking, setAsking] = useState(false)
-  return (
-    <>
-      <Button variant="danger" onClick={() => setAsking(true)}>
-        <Square /> {t("club.game.quit")}
-      </Button>
-      <Dialog
-        open={asking}
-        onOpenChange={setAsking}
-        title={t("club.game.quitTitle")}
-        description={t("club.game.quitText")}
-        footer={
-          <>
-            <Button variant="danger-solid" onClick={() => void run(stopJob())}>
-              {t("club.game.quit")}
-            </Button>
-            <Button variant="ghost" onClick={() => setAsking(false)}>
-              {t("common.cancel")}
-            </Button>
-          </>
-        }
-      />
-    </>
   )
 }

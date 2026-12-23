@@ -80,6 +80,7 @@ export function LauncherSocial({ children }: { children: ReactNode }) {
   const username = useAccount((s) => s.account?.username ?? "")
   const load = useAccount((s) => s.load)
   useEffect(() => void load(), [load])
+  const switching = useStore((s) => !!s.snap?.play?.switching_to)
   const live = useMemo(() => liveChat(id), [id])
   const host = useMemo<SocialHost>(
     () => ({
@@ -87,13 +88,14 @@ export function LauncherSocial({ children }: { children: ReactNode }) {
       api: id ? { ...calls, chatToken: () => live.chatToken().catch(endedSignIn) } : signedOutCalls,
       chatClient: live.chatClient,
       open,
-      joinFriend,
+      // One switch at a time.
+      joinFriend: switching ? undefined : joinFriend,
       // A new function per language: what shows the words draws them again.
       text: (key, values) => words(key, values),
       locale: intlLocale(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `locale` is what `t` and `intlLocale` read.
-    [id, username, locale, live],
+    [id, username, locale, live, switching],
   )
   return (
     <SocialProvider host={host} queryClient={queryClient}>

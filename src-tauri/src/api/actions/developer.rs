@@ -112,9 +112,6 @@ pub(crate) enum DeveloperAction {
         verbose_builds: Option<bool>,
         #[serde(default)]
         diagnostics_builds: Option<bool>,
-        /// "Switch servers in place" (off by default).
-        #[serde(default)]
-        switch_in_place: Option<bool>,
     },
 }
 
@@ -313,7 +310,6 @@ impl App {
                 keep_log_history,
                 verbose_builds,
                 diagnostics_builds,
-                switch_in_place,
             } => {
                 if let Some(on) = developer_mode {
                     self.set_developer_mode(&ctx, on)?;
@@ -326,9 +322,6 @@ impl App {
                 }
                 if let Some(value) = diagnostics_builds {
                     self.settings.saved.diagnostics_builds = value;
-                }
-                if let Some(value) = switch_in_place {
-                    self.settings.saved.switch_in_place = value;
                 }
                 Value::Null
             }

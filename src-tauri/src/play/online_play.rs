@@ -8,8 +8,8 @@ use crate::online::join::LinkControl;
 use crate::play::OnlineServer;
 use std::path::{Path, PathBuf};
 
-/// The variable that lets the game switch servers in place (the developer setting "Switch
-/// servers in place"); without it every switch goes by restart.
+/// The variable that lets the game switch servers in place: a game started without it says it
+/// cannot, and every switch goes by restart.
 pub(crate) const SWITCH_IN_PLACE_ENV: &str = "ROMEVI_SWITCH_IN_PLACE";
 
 /// A running game on a server.

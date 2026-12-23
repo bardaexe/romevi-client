@@ -82,6 +82,7 @@ match = [
     "social.html",
     "src/social/**",
     "src/lib/shell.ts",
+    "src/features/shared/quit-game.tsx",
     "src/api/social-link.ts",
     "src/api/social-link.test.ts",
     "src/i18n/messages/en/club.ts",

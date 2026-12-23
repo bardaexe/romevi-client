@@ -229,6 +229,13 @@ pub struct Session {
     pub diag: Option<crate::bench::session_record::Diag>,
 }
 
+/// A session as far as it got: when it started (seconds since 1970) and its frame rate so far.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SoFar {
+    pub at: u64,
+    pub fps: Option<FpsStats>,
+}
+
 /// What the Play's end adds to its record: everything not measured from the game's output.
 pub struct Finish {
     pub stopped_by_player: bool,
@@ -238,6 +245,18 @@ pub struct Finish {
 }
 
 impl Session {
+    /// The session now, while the game runs.
+    pub fn so_far(&self) -> SoFar {
+        let records = self.history.0.lock().unwrap();
+        let readings = records.get(&self.key).map(|record| &record.readings);
+        SoFar {
+            at: self.at,
+            fps: readings
+                .and_then(|readings| fps_report(readings))
+                .map(|report| report.stats),
+        }
+    }
+
     /// The game started again within this Play (after the F1 menu's restart).
     pub fn restarted(&mut self) {
         self.starts += 1;
@@ -798,6 +817,19 @@ mod tests {
             .iter()
             .all(|r| r.exit == crate::bench::session_record::ExitKind::Stopped && r.fps.is_none()));
         assert!(history.sessions("unplayed").is_empty());
+    }
+
+    #[test]
+    fn a_session_shows_its_numbers_while_it_runs() {
+        let history = History::default();
+        let session = history.start("channel".into());
+        assert_eq!(session.so_far().fps, None);
+        for fps in [40, 60] {
+            session.observe(&format!("larp_gpu::host: {fps} fps, 20 ms/frame"));
+        }
+        let now = session.so_far();
+        assert_eq!(now.at, session.at);
+        assert_eq!(now.fps.map(|fps| (fps.n, fps.avg)), Some((2, 50.0)));
     }
 
     #[test]

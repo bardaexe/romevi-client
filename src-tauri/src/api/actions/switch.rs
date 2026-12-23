@@ -47,7 +47,6 @@ impl App {
                 choice: self.settings.saved.asset_choice(),
                 cache_gb: self.settings.saved.asset_cache_gb(),
             },
-            in_place: self.settings.saved.switch_in_place(),
         };
         let ctx = self.ctx.clone();
         crate::app::switch::begin(&job, &ctx, server, plan);

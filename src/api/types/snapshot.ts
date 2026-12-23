@@ -6,6 +6,7 @@
 import type { DeveloperView } from "./developer"
 import type { ControllerKeys } from "./game-settings"
 import type { BulkKind } from "./install"
+import type { SessionRecord } from "./bench"
 import type { Graphics, LaunchPreset } from "./launch"
 import type { Project } from "./library"
 import type { ModsView } from "./mods"
@@ -141,6 +142,8 @@ export interface Snapshot {
     progress: JobProgress | null
     log_lines: number
     import_error: string | null
+    /** The session of the game that plays: when it started (seconds since 1970), and its frame rate so far. */
+    session: { at: number; fps: SessionRecord["fps"] } | null
   }
   /** The game playing on a server, while one does (src-tauri/src/api/view/job.rs `PlayView`): a Join of another server switches there; null otherwise. */
   play: PlayState | null
@@ -204,6 +207,8 @@ export type PlayState = {
   local: boolean
   /** The server a switch goes to, while one is under way. */
   switching_to: string | null
+  /** The game has covered its screen for that switch. */
+  covered: boolean
   /** A Join of another server switches the game there now. */
   can_switch: boolean
   /** Why the last switch was refused; `id` changes with each, so it is said once. The game stayed where it is. */

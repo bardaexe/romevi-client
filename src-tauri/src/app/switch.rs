@@ -8,8 +8,7 @@
 //! where it is and says why. Then the game is told ([`crate::online::switch`]) and the switch
 //! goes one of two ways:
 //!
-//! - **in place**, when the developer setting "Switch servers in place" is on and the game says
-//!   it can: the game leaves, cleans up and joins the new server itself, and the job's stage
+//! - **in place**, when the game says it can: the game leaves, cleans up and joins the new server itself, and the job's stage
 //!   follows what it tells. On `done` the job plays on the new server; on `failed`, or
 //!   when the game is stuck at a stage ([`overdue`]), the switch goes on by restart;
 //! - **by restart**, otherwise: the game covers the screen, the launcher closes it the way Stop
@@ -39,11 +38,10 @@ const COVER_WAIT: Duration = Duration::from_secs(5);
 const FOLLOW_TICK: Duration = Duration::from_millis(250);
 
 /// What a switch needs of the build that plays: its package (protocol and home) and what the
-/// player allows of streamed assets, and whether it may switch in place.
+/// player allows of streamed assets.
 pub(crate) struct Plan {
     pub(crate) package: PathBuf,
     pub(crate) assets: Assets,
-    pub(crate) in_place: bool,
 }
 
 /// Starts a switch of the playing game to `to`: the job reads "Switching to …" at once, and the
@@ -86,7 +84,7 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
         return;
     };
     let (_, game) = control.switch_now();
-    let (way, why) = way_of(plan.in_place, game.as_ref());
+    let (way, why) = way_of(game.as_ref());
     job.lock().unwrap().state.log.push(match (way, why) {
         (Way::InPlace, _) => format!("Switching to {} in place.", to.name),
         (Way::Restart, why) => format!("Switching to {} by restarting the game ({why}).", to.name),
@@ -145,11 +143,9 @@ fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
     stage(job, ctx, msg_str!("Playing"));
 }
 
-/// How the switch goes, and why not in place: in place only with the developer setting on and
-/// the game's word that it can now.
-pub(crate) fn way_of(in_place: bool, game: Option<&GameSays>) -> (Way, String) {
+/// How the switch goes, and why not in place: in place only with the game's word that it can now.
+pub(crate) fn way_of(game: Option<&GameSays>) -> (Way, String) {
     match game {
-        _ if !in_place => (Way::Restart, "switching in place is off".into()),
         None => (
             Way::Restart,
             "this game client does not switch in place".into(),
@@ -305,24 +301,12 @@ mod tests {
     }
 
     #[test]
-    fn a_switch_goes_in_place_only_when_both_the_setting_and_the_game_allow_it() {
+    fn a_switch_goes_in_place_only_when_the_game_says_it_can() {
         let can = says(true, None);
-        assert_eq!(way_of(true, Some(&can)).0, Way::InPlace);
-        assert_eq!(
-            way_of(false, Some(&can)).0,
-            Way::Restart,
-            "the setting is off"
-        );
-        assert_eq!(
-            way_of(true, None).0,
-            Way::Restart,
-            "an older game never asks"
-        );
+        assert_eq!(way_of(Some(&can)).0, Way::InPlace);
+        assert_eq!(way_of(None).0, Way::Restart, "an older game never asks");
         let streamed = says(false, Some("streamed"));
-        assert_eq!(
-            way_of(true, Some(&streamed)),
-            (Way::Restart, "streamed".into())
-        );
+        assert_eq!(way_of(Some(&streamed)), (Way::Restart, "streamed".into()));
     }
 
     #[test]

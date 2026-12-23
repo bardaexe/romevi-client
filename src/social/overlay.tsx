@@ -26,6 +26,7 @@ import { scheduleRefresh } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { Bar } from "./bar"
 import { GameTab } from "./game-tab"
+import { useGiveWay } from "./give-way"
 import { Notices } from "./notices"
 import { OverlaySettingsView } from "./settings-tab"
 import { useWayBack } from "./way-back"
@@ -47,7 +48,7 @@ function useShown(): boolean {
 }
 
 /**
- * The overlay over the game: a bar with the tabs, the tab's page, and the portal's friends list
+ * ROME VI over the game: a bar with the tabs, the tab's page, and the portal's friends list
  * down the edge with conversations in its place. On Friends the game shows beside the list. Closed,
  * only its notices are drawn.
  */
@@ -57,6 +58,7 @@ export function Overlay() {
   const rtl = isRtl(useLocale())
   const ready = useStore((s) => s.snap !== null)
   useWayBack(shown)
+  useGiveWay()
   useEffect(() => {
     let off: (() => void) | undefined
     void onLauncherChange(scheduleRefresh).then((stop) => {
@@ -72,10 +74,11 @@ export function Overlay() {
         {shown && ready && (
           <>
             <ProfilePromptDialog />
-            <SwitchNotice />
             <TelemetryNotice />
           </>
         )}
+        {/* Also while it is closed: a switch may be refused after the player went back to the game. */}
+        <SwitchNotice />
         <Notices shown={shown} />
         <Toaster position="top-right" theme="dark" containerAriaLabel={t("shell.notifications")} toastOptions={{ className: "!glass !rounded-lg !text-fg !border-line !text-[13px]" }} />
       </TooltipProvider>

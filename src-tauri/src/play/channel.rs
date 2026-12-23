@@ -554,9 +554,7 @@ fn channel_command(
             PAGES_STRICT_HANDLES,
             pages_strict_handles_value(launch.online.pages_strict_handles),
         );
-        if launch.online.switch_in_place {
-            command.env(SWITCH_IN_PLACE_ENV, "1");
-        }
+        command.env(SWITCH_IN_PLACE_ENV, "1");
     }
     hide_window(&mut command);
     command

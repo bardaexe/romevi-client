@@ -65,6 +65,8 @@ pub(crate) struct JobView {
     progress: Option<crate::job::progress::Progress>,
     log_lines: usize,
     import_error: Option<String>,
+    /// The session of the game that plays, as far as it got.
+    session: Option<crate::bench::play_stats::SoFar>,
 }
 
 impl From<&Job> for JobView {
@@ -91,6 +93,9 @@ impl From<&Job> for JobView {
                 .flatten(),
             log_lines: job.state.omitted_log_lines + job.state.log.len(),
             import_error: localize_opt(job.import_error().map(String::as_str)),
+            session: (job.play.session.as_ref())
+                .filter(|_| job.state.running)
+                .map(|session| session.so_far()),
         }
     }
 }
@@ -108,6 +113,8 @@ pub(crate) struct PlayView {
     local: bool,
     /// The name of the server a switch goes to, while one is under way.
     switching_to: Option<String>,
+    /// The game has covered its screen for that switch: nothing over it is of use any more.
+    covered: bool,
     /// A Join of another server switches the game there now.
     can_switch: bool,
     /// Why the last switch was refused (translated), with its number so the window says each
@@ -140,6 +147,7 @@ impl PlayView {
             name: online.server.name.clone(),
             local,
             switching_to: online.switching_to.as_ref().map(|to| to.name.clone()),
+            covered: (online.control.switch_now().0).is_some_and(|switch| switch.stage.is_some()),
             can_switch: online.switching_to.is_none(),
             switch_error: online
                 .switch_error

@@ -280,8 +280,7 @@ export function snapshot(): Snapshot {
       ready: state.toolsReady,
       missing: state.toolsReady ? [] : [platform === "macos" ? "Xcode Command Line Tools" : "C++ build tools"],
     },
-    // The mock's game never joins a server: no switch to offer.
-    play: null,
+    play: state.play,
     active_builds: 0,
     bulk: state.bulk,
     job: {
@@ -295,6 +294,7 @@ export function snapshot(): Snapshot {
       progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
+      session: state.session,
     },
     updater: {
       state: update.state,

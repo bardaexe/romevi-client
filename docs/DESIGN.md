@@ -542,8 +542,11 @@ players it is ROME VI: no text, commit note or picture calls it by our old worki
   picture (its settings), and a close button.
 - The portal's friends list down the edge (`w-[clamp(248px,20vw,320px)]`), on every tab from 1280 px
   of frame, else on Friends alone. On Friends the game shows beside it, darkened (`bg-black/35`).
-- Game: the build that plays, to read: its numbers, its log, what changed, the player's notes; the
-  one button is *Quit game*, asked about once more.
+- Servers: Join is Switch while the game is on a server. During a switch every Join is off, a friend's
+  too; the overlay closes itself when the game's cover goes up, and stays if it is opened again under
+  it. A refused switch says why, open or closed. The page of the server played on has *Leave the server*.
+- Game: the build that plays, to read: this session's time and frame rate as they move, the last one's,
+  its log, what changed, the player's notes; the one button is *Quit game*, asked about once more.
 - Settings: General (language, the key, privacy), the game's own settings, Voice, Account.
 - Someone's profile opens over the tab's page, as the portal shows it. Nothing opens a browser over
   the game but signing in; a web link is copied, and a notice says so.

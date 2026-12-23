@@ -23,6 +23,7 @@ const play: PlayState = {
   name: "Other",
   local: false,
   switching_to: null,
+  covered: false,
   can_switch: true,
   switch_error: null,
 }

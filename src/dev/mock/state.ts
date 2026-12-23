@@ -69,6 +69,12 @@ export const state = {
     : params.get("playing")
       ? { repo: SAMPLE[MAIN_SAMPLE]?.repo ?? "", stage: "Playing", progress: null }
       : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
+  /** ?playing=1: when the game started, and its readings so far (play.ts). */
+  session: (params.get("playing") ? { at: Date.now() / 1000 - 600, fps: null } : null) as Snapshot["job"]["session"],
+  /** ?server=1 with ?playing: the game plays on a server. */
+  play: (params.get("playing") && params.get("server")
+    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, covered: false, can_switch: true, switch_error: null }
+    : null) as Snapshot["play"],
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),
@@ -106,7 +112,7 @@ export const state = {
   agentAccess: false,
   // ?custom=1: Developer mode's own build (a package folder) is chosen.
   customBuild: params.get("custom") === "1" ? "C:\\romevi\\romevi-client-artifacts\\package" : (null as string | null),
-  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false, switch_in_place: false },
+  developer: { on: params.get("devmode") === "1", keep_log_history: false, verbose_builds: false, diagnostics_builds: false },
   // The agent runner: its switches, and a faked run (agentStart below).
   agentRunner: { on: false, agent: "claude", auto: false, repo: "", running: false, events: [] as AgentEvent[], pending: [] as string[] },
   devInstalls: {} as Record<string, "running" | "done">,

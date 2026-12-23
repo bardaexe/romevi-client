@@ -14,10 +14,11 @@ import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
 import type { ServerJoinable } from "@/lib/types"
 import { isOverlay } from "@/lib/shell"
+import { QuitGame } from "@/features/shared/quit-game"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
 import { onlineFor, useOpenServer } from "./open-server"
-import { CopyIcon, Empty, JoinButton } from "./parts"
+import { CopyIcon, Empty, JoinButton, playingHere } from "./parts"
 
 /** How often an open server page reads the server again, in milliseconds. */
 const REFRESH_MS = 15_000
@@ -93,6 +94,7 @@ function Back() {
 function View({ server, local = false }: { server: ServerJoinable; local?: boolean }) {
   const t = useT()
   const portal = useStore((s) => s.snap?.brand.portal ?? null)
+  const here = useStore((s) => playingHere(s.snap?.play ?? null, local ? null : server.id))
   const country = countryName(server.region)
   const running = server.online && !!server.address && !!server.port
   const full = running && server.max_players ? server.players / server.max_players : 0
@@ -163,6 +165,7 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
                 {t("servers.page.offline")}
               </Button>
             )}
+            {isOverlay && here && <QuitGame leave className="w-full" />}
             {portal && (
               <div className={cn("grid gap-2", !isOverlay && "grid-cols-2")}>
                 <CopyLink url={`${portal}/browse/${server.id}`} />

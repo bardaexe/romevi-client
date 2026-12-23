@@ -8,6 +8,43 @@ import { mockLocal, mockServerPage } from "./online"
 import { CHANGED, changed, mockProgress, params, platform, SKIP, state } from "./state"
 import { mockViceModsBuild } from "./vicemods"
 
+/** Milliseconds between two of the game's readings. */
+const READING_MS = 5000
+/** How long the mock's checks of a new server take, and then its cover, in milliseconds. */
+const CHECK_MS = 2000
+const COVERED_MS = 3000
+
+/** The game that plays prints its frame rate, and its session counts it. */
+if (state.session) {
+  const readings: number[] = []
+  setInterval(() => {
+    const rate = 55 + ((readings.length * 7) % 11)
+    readings.push(rate)
+    const sorted = [...readings].sort((a, b) => a - b)
+    const avg = readings.reduce((sum, value) => sum + value, 0) / readings.length
+    const fast = Math.round((readings.filter((value) => value >= 60).length / readings.length) * 100)
+    state.session = { at: state.session!.at, fps: { n: readings.length, t0: 0, t1: readings.length * 5, avg, med: sorted[sorted.length >> 1], p5: sorted[0], p1: sorted[0], bands: [fast, 100 - fast, 0, 0, 0, 0], iv: 5 } }
+    state.log = [...state.log, `INFO larp_gpu::host: ${rate}.0 fps, ${(1000 / rate).toFixed(1)} ms/frame`]
+    changed()
+  }, READING_MS)
+}
+
+/** The game that plays on a server goes to another: checked, covered, there. `full` is refused. */
+function switchTo(server_id: string, name: string) {
+  const from = state.play!
+  state.play = { ...from, switching_to: name, can_switch: false }
+  setTimeout(() => {
+    state.play = params.get("server") === "full" ? { ...from, switch_error: { id: Date.now(), text: "The server is full." } } : { ...state.play!, covered: true }
+    changed()
+    if (!state.play.covered) return
+    setTimeout(() => {
+      state.play = { ...from, server_id, name }
+      changed()
+    }, COVERED_MS)
+  }, CHECK_MS)
+  return { next: "switching" }
+}
+
 /** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
 function joined() {
   return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
@@ -56,6 +93,7 @@ export async function actPlay(action: Action): Promise<unknown> {
     case "server_info":
       return mockServerPage(action.id)
     case "join_server":
+      if (state.play) return switchTo(action.id, (await mockServerPage(action.id)).name)
       return joined()
     case "join_local":
       if (!mockLocal()) throw "No ROME VI server is running on this PC right now. Start it, then press Join again."
