@@ -11,8 +11,8 @@
 //! own PC, with no ports open, still plays on it: Servers shows it as "On this PC" and Join
 //! starts the game into `127.0.0.1:<port>` like any listed server.
 //!
-//! Only the default port is asked: the launcher does not know where the server's `server.cfg`
-//! is, so other `endpoint_add_udp` ports are not looked for.
+//! Only the default port is asked: the launcher does not know where the server's `server.toml`
+//! is, so other ports it may listen on are not looked for.
 //!
 //! **Its portal id.** A server that holds its license lease names its portal id in its answer
 //! (`id`). Then it goes by that id ([`with_page`]): its online saves are the listed server's
