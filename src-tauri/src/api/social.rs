@@ -32,7 +32,7 @@ pub(crate) const COMMANDS: [&str; 15] = [
 ];
 
 /// The actions `act` takes from the overlay, by area.
-pub(crate) const ACTIONS: [(&str, &[&str]); 4] = [
+pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
     // Quitting the game.
     ("library", &["stop"]),
     // Joining, and a server's page.
@@ -51,20 +51,6 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 4] = [
             "set_language",
             "set_settings",
             "set_system_languages",
-        ],
-    ),
-    // The runtime's settings, which the game takes while it plays, and its keys.
-    (
-        "game_settings",
-        &[
-            "bindings",
-            "larp_settings",
-            "launch_options",
-            "reset_bindings",
-            "set_binding",
-            "set_binding_option",
-            "set_larp_setting",
-            "set_launch_option",
         ],
     ),
 ];
@@ -118,12 +104,14 @@ mod tests {
         "window_look",
     ];
 
-    /// The areas whose actions are all the window's: builds, their files and saves, Developer
+    /// The areas whose actions are all the window's: builds, their settings, files and saves, Developer
     /// mode, folders and links, the launcher's own update.
-    const AREAS_LEFT_OUT: [&str; 9] = [
+    const AREAS_LEFT_OUT: [&str; 10] = [
         "bench",
         "developer",
         "fix",
+        // The game's own settings are its launcher's business (the owner, 2026-12-24).
+        "game_settings",
         "install",
         "launch",
         "mods",
@@ -134,7 +122,7 @@ mod tests {
     ];
 
     /// The actions left out of the areas the overlay has some of.
-    const ACTIONS_LEFT_OUT: [(&str, &[&str]); 4] = [
+    const ACTIONS_LEFT_OUT: [(&str, &[&str]); 3] = [
         (
             "library",
             &[
@@ -194,16 +182,6 @@ mod tests {
                 "use_default_cache_dir",
                 "use_default_install_dir",
                 "use_default_saves_dir",
-            ],
-        ),
-        (
-            "game_settings",
-            &[
-                "apply_larp_recommendation",
-                "larp_recommendation",
-                "set_controller_key",
-                "set_controller_keys",
-                "set_ps_pads",
             ],
         ),
     ];

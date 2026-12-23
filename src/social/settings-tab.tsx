@@ -3,7 +3,6 @@
 
 import { create } from "zustand"
 import { FlatGroups, Group } from "@/components/ui/group"
-import { LarpGameSettings } from "@/features/game-settings/larp-game-settings"
 import { AccountGroups } from "@/features/settings/account"
 import { DiscordRows } from "@/features/settings/general-section"
 import { LanguageRow } from "@/features/settings/language-row"
@@ -14,13 +13,11 @@ import { TelemetryRow } from "@/features/shared/telemetry-notice"
 import { useT, type Key } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
-import { useJob, useProject } from "@/state/snapshot"
 
-type SettingsTab = "general" | "game" | "voice" | "account"
+type SettingsTab = "general" | "voice" | "account"
 
 const SECTIONS = [
   { id: "general", labelKey: "club.settings.general", hintKey: "club.settings.generalHint" },
-  { id: "game", labelKey: "club.settings.game", hintKey: "club.settings.gameHint" },
   { id: "voice", labelKey: "club.settings.voice", hintKey: "settings.voice.description" },
   { id: "account", labelKey: "club.settings.account", hintKey: "settings.account.description" },
 ] as const satisfies readonly { id: SettingsTab; labelKey: Key; hintKey: Key }[]
@@ -32,21 +29,17 @@ export const useSettingsTab = create<{ tab: SettingsTab; show(tab: SettingsTab):
 }))
 
 /**
- * What can be changed while the game plays: the launcher's own settings without folders, storage
- * and builds, and the settings of the game itself, which its runtime takes at once.
+ * What can be changed while the game plays: ROME VI's own settings, without folders, storage and
+ * builds. The settings of the game itself stay in the launcher that starts it.
  */
 export function OverlaySettingsView() {
   const t = useT()
   const { tab, show } = useSettingsTab()
-  const job = useJob()
-  const project = useProject(job?.running && job.stage_kind === "playing" ? job.repo : null)
-  // The game's own settings are of the build that plays.
-  const sections = SECTIONS.filter((section) => section.id !== "game" || project?.launch_profile)
-  const current = sections.find((section) => section.id === tab) ?? sections[0]
+  const current = SECTIONS.find((section) => section.id === tab) ?? SECTIONS[0]
   return (
     <div className="flex h-full">
       <nav aria-label={t("club.tabs.settings")} className="w-[232px] shrink-0 border-e border-line px-[10px] pt-8">
-        {sections.map((section) => (
+        {SECTIONS.map((section) => (
           <button
             key={section.id}
             type="button"
@@ -74,7 +67,6 @@ export function OverlaySettingsView() {
                 <DiscordRows />
               </Group>
             )}
-            {current.id === "game" && project && <LarpGameSettings project={project} />}
             {current.id === "voice" && <VoiceSection />}
             {current.id === "account" && <AccountGroups />}
           </section>

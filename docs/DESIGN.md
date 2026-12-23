@@ -547,7 +547,8 @@ players it is ROME VI: no text, commit note or picture calls it by our old worki
   it. A refused switch says why, open or closed. The page of the server played on has *Leave the server*.
 - Game: the build that plays, to read: this session's time and frame rate as they move, the last one's,
   its log, what changed, the player's notes; the one button is *Quit game*, asked about once more.
-- Settings: General (language, the key, privacy), the game's own settings, Voice, Account.
+- Settings: ROME VI's own: General (language, the key, privacy), Voice, Account. The game's settings are
+  its launcher's, and are not in it.
 - Someone's profile opens over the tab's page, as the portal shows it. Nothing opens a browser over
   the game but signing in; a web link is copied, and a notice says so.
 - Escape goes back one step (a dialog, a profile, a conversation, a ticket, a server's page), then

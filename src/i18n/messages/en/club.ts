@@ -44,8 +44,6 @@ export default {
   settings: {
     general: "General",
     generalHint: "Language, the key that opens ROME VI in the game, and privacy.",
-    game: "Graphics and controls",
-    gameHint: "The game's own settings. Most of them change at once.",
     voice: "Voice",
     account: "Account",
   },
