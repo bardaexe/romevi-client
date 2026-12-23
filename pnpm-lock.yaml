@@ -21,8 +21,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@romevi/social':
-        specifier: github:bardaexe/romevi-portal#c3c603fecbafc5f22eec3deb8608c9fd8f444b4c&path:/web/packages/social
-        version: https://codeload.github.com/bardaexe/romevi-portal/tar.gz/c3c603fecbafc5f22eec3deb8608c9fd8f444b4c#path:/web/packages/social(@types/react@19.3.3)(lucide-react@1.81.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+        specifier: github:bardaexe/romevi-portal#e69a547632d7909903806aa2ea7e2cc4602f3b74&path:/web/packages/social
+        version: https://codeload.github.com/bardaexe/romevi-portal/tar.gz/e69a547632d7909903806aa2ea7e2cc4602f3b74#path:/web/packages/social(@types/react@19.3.3)(lucide-react@1.81.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@tauri-apps/api':
         specifier: ^2.12.5
         version: 2.12.5
@@ -971,8 +971,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@romevi/social@https://codeload.github.com/bardaexe/romevi-portal/tar.gz/c3c603fecbafc5f22eec3deb8608c9fd8f444b4c#path:/web/packages/social':
-    resolution: {path: /web/packages/social, tarball: https://codeload.github.com/bardaexe/romevi-portal/tar.gz/c3c603fecbafc5f22eec3deb8608c9fd8f444b4c}
+  '@romevi/social@https://codeload.github.com/bardaexe/romevi-portal/tar.gz/e69a547632d7909903806aa2ea7e2cc4602f3b74#path:/web/packages/social':
+    resolution: {path: /web/packages/social, tarball: https://codeload.github.com/bardaexe/romevi-portal/tar.gz/e69a547632d7909903806aa2ea7e2cc4602f3b74}
     version: 0.1.0
     peerDependencies:
       lucide-react: ^1.81.0
@@ -2810,7 +2810,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@romevi/social@https://codeload.github.com/bardaexe/romevi-portal/tar.gz/c3c603fecbafc5f22eec3deb8608c9fd8f444b4c#path:/web/packages/social(@types/react@19.3.3)(lucide-react@1.81.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
+  '@romevi/social@https://codeload.github.com/bardaexe/romevi-portal/tar.gz/e69a547632d7909903806aa2ea7e2cc4602f3b74#path:/web/packages/social(@types/react@19.3.3)(lucide-react@1.81.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sonner@2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))':
     dependencies:
       '@base-ui/react': 1.10.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-query': 5.108.9(@types/react@19.3.3)(react@19.3.1)
