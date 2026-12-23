@@ -107,7 +107,7 @@ app = 6
 
 # A feature may import another feature only when listed here.
 [ui.neighbours]
-"features/friends" = ["features/servers"]
+"features/social" = ["features/servers"]
 "features/project" = ["features/bench", "features/game-settings", "features/mods"]
 # The Library page holds the selected build's tabs (and reads their activity helpers).
 "features/library" = ["features/project"]

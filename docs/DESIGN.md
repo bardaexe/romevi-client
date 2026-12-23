@@ -17,8 +17,7 @@ Tokens live in `src/styles.css` (`@theme`). Use the token classes (`text-body`, 
 - The bar: `h-16 border-b border-line`, frosted (`bg-page/55 backdrop-blur-lg`). The logo
   (`<Brand size="lg" />`) on the left at `ps-4`, level with the sidebar's icons (macOS `ps-[88px]`:
   its traffic lights sit at the bar's left end, `trafficLightPosition` 20, 26 in
-  `tauri.macos.conf.json`). On the right the page nav, the Messages button (every width; see
-  [Messages](#messages)) and, below `xl`, the friends button (`pe-6`), then the window controls in the corner (`self-start`, 28 px tall, Windows and Linux).
+  `tauri.macos.conf.json`). On the right the page nav and, below `xl`, the friends button (`pe-6`), then the window controls in the corner (`self-start`, 28 px tall, Windows and Linux).
   The whole bar drags the window.
 - The side panels are frosted glass too: `bg-page/55 backdrop-blur-lg` with their hairline
   (`border-e` / `border-s border-line`). 16 px of blur, under the 20 px where blur gets costly;
@@ -490,76 +489,42 @@ the others once answered, closed or expired (two minutes). Mock: `?profileask=1`
 
 ![Servers, a profile prompt](design/screens/servers-profile-prompt-windows.png)
 
-### Friends
+### Friends and messages
 
-`src/features/friends/friends-panel.tsx`, as the portal's friends list (romevi-portal
-`web/src/components/friends/friends-panel.tsx`), from the portal's launcher routes
-(`src-tauri/src/online/friends.rs`). Read at start, every 30 s and when the window gets the
-focus; mock `?friends=none` or `?friends=down`.
+Friends, messages and support are the portal's own components (`@romevi/social`, from
+romevi-portal `web/packages/social` at the commit `package.json` pins), not a copy: a change to
+their look is made there and arrives by moving the pin. The launcher brings what differs
+(`src/features/social/host.tsx`): the calls (`src/api/social.ts`, answered by
+`src-tauri/src/online/social.rs`), the words (`social` in the language packs) and where names lead
+(a server's page here, a profile's page on the portal in the browser). `src/styles.css` holds the
+tokens and utilities the package names in its `styles.json`. New messages arrive on the package's
+own connection to Stream, at once.
 
-- Wide windows (`xl`): a rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
-  below the bar, frosted like the sidebar (`bg-page/55 backdrop-blur-lg`) with a hairline on its
-  inner edge (`border-s border-line`), as in the portal; its "FRIENDS" label is the sidebar's
-  group-label style. Narrower windows: a 36 px `Users` button
-  after the nav opens the same panel as a sheet from the right, with an accent dot while requests
-  wait.
-- Header: the label, then an add button (`UserPlus`) that opens an `@username` field with a send
-  button and a hint line (`text-bad` for the portal's answer). A search field (`h-8 bg-fill-1`)
-  narrows every section.
-- Rows are the sidebar's project row: `h-[52px]`, 32 px avatar (the portal's default picture, `public/default-avatar.jpg`, when they have none, as
-  on the portal; their initial only if that fails), name in
-  `text-body font-semibold`, a 12/16 line under it. Sections with group labels and counts:
-  Requests (accept in `ok`, decline), Playing (the server's 14 px icon and name, opening its page,
-  and a Join button; "On a private server" for an unlisted one), Not playing (online ones first,
-  reading "Online"; offline ones dimmed), Sent (cancel). Online friends (playing, or the portal or
-  launcher open in the last three minutes) carry an 11 px `bg-ok` dot with a `ring-page` ring on
-  the avatar's bottom-end corner. A friend's `…` menu removes them, after a confirm dialog.
-- Signed out: an icon, "See where your friends play", one line and *Sign in* (primary `sm`).
+- Wide windows (`xl`): the portal's rail on the right of `<main>`, `w-[clamp(248px,20vw,288px)]`,
+  frosted like the sidebar (`bg-page/55 backdrop-blur-lg`). A conversation opens in its place, from
+  a friend's message button or a group's row; Back returns to the list. Narrower windows: the
+  portal's button after the nav opens the same list as a sheet, with an accent dot while requests
+  or messages wait. There is no other place for messages.
+- A friend on a listed server has a Join button, which starts the game there.
+- Signed out: an icon, "See where your friends play", one line and *Sign in* (primary `sm`)
+  (`signed-out.tsx`).
+- Mock (`src/dev/mock/social.ts`): `?friends=none` or `down`, `?chat=off`; writing to Ana, she
+  answers.
 
+![Friends](design/screens/friends-windows.png)
 ![Friends signed out](design/screens/friends-signedout-windows.png)
 ![Friends in a narrower window](design/screens/friends-sheet-windows.png)
+![A conversation](design/screens/friends-conversation-windows.png)
+![A group's settings](design/screens/friends-group-windows.png)
 
-### Messages
+### Support
 
-`src/features/inbox/`, the player's messages on the portal from the portal's launcher routes
-(`src-tauri/src/online/messages.rs`, `tickets.rs`): conversations with friends (direct and
-groups, as the portal's friends rail shows them) and support tickets with staff answers (as its
-Support page). The inbox is read at start, every minute while the window shows, on focus and on
-sign-in; an open conversation every 10 s. Mock `?inbox=none`, `nochat` or `down`.
+`src/features/social/support-view.tsx`: a page of its own in the nav. The page column and header of
+every page around the portal's list of the player's tickets, its *New ticket* form, and a ticket
+with its answers, the reply box and *Close ticket*.
 
-- A 36 px `MessageSquare` button in the bar, before the friends button, on every width; while
-  messages are unread or support answered, a 16 px accent count on its corner (`9+` past nine).
-  It opens a sheet from the right (`w-[min(380px,100vw)]`, the friends sheet's overlay and frame).
-The sheet draws its parts 1-to-1 as the portal does (its friends rail and thread in
-`web/src/features/chat/` and `friends/`, its Support pages in `support/`); a change to either
-look changes both.
-
-- The list: the portal's email notice while the account's email is not confirmed (`MailWarning`
-  in `warn`, a link to the account page), then Conversations and Support, in the portal's 52 px
-  friends-list rows (hover fill inset 10 px, `rounded-lg`). A conversation: a 32 px avatar, or a
-  group's `Users` tile in `bg-accent-soft text-accent-fg`; the title in `text-body
-  font-semibold`, `text-fg-2` once read; the last message under it ("Name: " before it in groups,
-  "n people" in a group without one); an 18 px accent unread pill at the end (`99+`). A ticket: a
-  `LifeBuoy` tile, the subject, "#n · category · updated 2 hours ago", and the portal's outlined
-  status tag (Answered in accent, Open in warn, Closed quiet). While loading, three pulsing rows.
-- A conversation replaces the list, as the portal's thread: a 56 px header (Back, the other
-  person's avatar with "@username", or the group's tile with "n people", then Close); messages
-  as rows, not bubbles: avatar, name and time ("9:30 AM" today, the weekday this week, else
-  "Dec 1"), the text in `text-fg-2`; one person's messages within five minutes join under one
-  header, their time on hover; a line with "Today", "Yesterday" or the date between days; "No
-  messages yet. Say hello." when empty. The reply box: one line that grows to 180 px in a
-  `rounded-lg` frame, a primary 32 px Send, "Message Name" as its hint, characters left near the
-  2000 limit (Enter sends, Shift+Enter a new line). Opening it marks it read on the portal too.
-  Someone the player can't message: the portal's line saying why instead.
-- A ticket, as the portal's ticket page: the header with "#n" and the status tag, each message a
-  card (support's in `border-accent/25 bg-accent/[0.04]`, signed "ROME VI Support" or "Name
-  (staff)"; the player's "@username"), its time "Dec 17, 2026, 9:30 AM", then *Reply on the
-  portal* (primary while support answered) opening its page there.
-- New messages and answers raise a toast with *Open*, except for what the sheet shows.
-- Signed out: an icon, "Your messages", one line and *Sign in*.
-
-![Messages](design/screens/messages-sheet-windows.png)
-![A conversation](design/screens/messages-conversation-windows.png)
+![Support](design/screens/support-windows.png)
+![A ticket](design/screens/support-ticket-windows.png)
 
 ### Add a build › On this PC
 
@@ -675,9 +640,10 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `servers-local-page-open` | `/?local=page` | SERVERS, then the On this PC row |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
 | `servers-profile-prompt` | `/?profileask=1` | SERVERS |
+| `friends`, `support` | `/` at 1440 x 900 (`support`: 1280 x 800) | SUPPORT |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |
-| `messages-sheet` | `/` | SERVERS, then the Messages button |
-| `messages-conversation` | `/` | SERVERS, the Messages button, then Ana |
+| `friends-conversation`, `friends-group` | `/` | SERVERS, Ana's message button; Dock racers, then its settings |
+| `support-ticket` | `/` | SUPPORT, then the first ticket |
 | `settings-*` | `/` | SETTINGS, then the section |
 | `updater-*` | `/?view=updater&update=available` (or `fail`) | window 460 x 280 |

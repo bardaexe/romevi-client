@@ -85,87 +85,20 @@ pub(crate) async fn lan_servers() -> Result<Vec<crate::online::local::LocalServe
         .map_err(|error| error.to_string())
 }
 
-/// The player's friends on the portal (romevi/friends.rs); null when signed out.
+/// A call of the friends, messages and support views (online/social.rs), answered with the
+/// portal's own JSON. A refusal is `{status, code, message}`.
 #[tauri::command]
-pub(crate) async fn friends_list() -> Result<Option<crate::online::friends::Friends>, String> {
-    tauri::async_runtime::spawn_blocking(crate::online::friends::list)
+pub(crate) async fn social(
+    call: crate::online::social::Call,
+) -> Result<serde_json::Value, crate::online::social::Failure> {
+    use crate::online::social::Failure;
+    tauri::async_runtime::spawn_blocking(move || crate::online::social::call(&call))
         .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// Asks a player to be friends, by username: `requested`, or `friends` when they had asked.
-#[tauri::command]
-pub(crate) async fn friends_request(username: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::friends::request(&username))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-#[tauri::command]
-pub(crate) async fn friends_accept(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::friends::accept(&id))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// Removes a friend, declines their request or cancels the player's own.
-#[tauri::command]
-pub(crate) async fn friends_remove(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::friends::remove(&id))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// The player's messages on the portal (online/messages.rs): conversations and support
-/// tickets; null when signed out.
-#[tauri::command]
-pub(crate) async fn messages_inbox() -> Result<Option<crate::online::messages::Inbox>, String> {
-    tauri::async_runtime::spawn_blocking(crate::online::messages::inbox)
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// One conversation with its latest messages.
-#[tauri::command]
-pub(crate) async fn messages_thread(id: String) -> Result<crate::online::messages::Thread, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::messages::thread(&id))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// Writes in a conversation as the player.
-#[tauri::command]
-pub(crate) async fn messages_send(id: String, text: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::messages::send(&id, &text))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// Marks a conversation read, on the portal too.
-#[tauri::command]
-pub(crate) async fn messages_read(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::messages::mark_read(&id))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
-}
-
-/// One support ticket with its messages and its page on the portal (online/tickets.rs).
-#[tauri::command]
-pub(crate) async fn messages_ticket(
-    id: String,
-) -> Result<crate::online::tickets::TicketDetail, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::tickets::ticket(&id))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| crate::core::i18n::localize(&error))
+        .map_err(|error| Failure::here(error.to_string()))?
+        .map_err(|failure| Failure {
+            message: crate::core::i18n::localize(&failure.message),
+            ..failure
+        })
 }
 
 /// The signed-in ROME VI account (romevi/account.rs), refreshed from the portal; null when

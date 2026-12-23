@@ -1,9 +1,9 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The portal in the mock: the server list, the server on this PC, friends and the account.
+// The portal in the mock: the server list, the server on this PC and the account.
 
-import type { Account, Friends, LocalServer, ProfileAnswer, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, LocalServer, ProfileAnswer, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
 import { changed, state } from "./state"
 
 /** How long the mock portal takes to sign in, and to take a profile answer, in milliseconds. */
@@ -82,34 +82,7 @@ export function mockLan(): LocalServer[] {
   return [{ id: "local-7a1c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "192.168.1.20:46060", port: 46060, name: "Living room", mode: "free-roam", players: 2, capacity: 8, page: null }]
 }
 
-/** The friends list in the mock (romevi/friends.rs): `?friends=none` for none, `?friends=down` for an error. */
-let mockFriendList: Friends = {
-  friends: [
-    { id: "f1", username: "ana", nickname: "Ana", avatar_url: null, online: true, playing: true, server: { id: "1", name: "Vice Roleplay", icon_url: null } },
-    { id: "f2", username: "marco", nickname: "Marco", avatar_url: null, online: true, playing: true, server: null },
-    { id: "f3", username: "jules", nickname: "Jules", avatar_url: null, online: true, playing: false, server: null },
-  ],
-  incoming: [{ id: "f4", username: "kai", nickname: "Kai", avatar_url: null }],
-  outgoing: [{ id: "f5", username: "rin", nickname: "Rin", avatar_url: null }],
-}
-
-function mockFriends(): Friends | null {
-  if (!mockAccount) return null
-  const mode = new URLSearchParams(location.search).get("friends")
-  if (mode === "down") throw "Could not reach the ROME VI portal."
-  if (mode === "none") return { friends: [], incoming: [], outgoing: [] }
-  return mockFriendList
-}
-
-function mockDropPerson(id: string) {
-  mockFriendList = {
-    friends: mockFriendList.friends.filter((f) => f.id !== id),
-    incoming: mockFriendList.incoming.filter((p) => p.id !== id),
-    outgoing: mockFriendList.outgoing.filter((p) => p.id !== id),
-  }
-}
-
-/** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, friends_*, account_*, profile_answer). */
+/** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, account_*, profile_answer). */
 export const online = {
   publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
   localServer: async (): Promise<LocalServer | null> => mockLocal(),
@@ -123,25 +96,6 @@ export const online = {
     mockLinkTaken = true
     return { id, join: joined !== null }
   },
-  friendsList: async (): Promise<Friends | null> => mockFriends(),
-  friendsRequest: async (username: string): Promise<"requested" | "friends"> => {
-    const name = username.trim().replace(/^@/, "").toLowerCase()
-    if (name === "nobody") throw "No player has that username."
-    const asked = mockFriendList.incoming.find((p) => p.username === name)
-    if (asked) {
-      mockDropPerson(asked.id)
-      mockFriendList.friends.push({ ...asked, online: false, playing: false, server: null })
-      return "friends"
-    }
-    mockFriendList.outgoing.push({ id: `new-${name}`, username: name, nickname: name, avatar_url: null })
-    return "requested"
-  },
-  friendsAccept: async (id: string): Promise<void> => {
-    const person = mockFriendList.incoming.find((p) => p.id === id)
-    mockDropPerson(id)
-    if (person) mockFriendList.friends.push({ ...person, online: false, playing: false, server: null })
-  },
-  friendsRemove: async (id: string): Promise<void> => mockDropPerson(id),
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
   accountStatus: async (): Promise<Account | null> => mockAccount,
   accountSignIn: async (): Promise<Account> => {

@@ -52,17 +52,15 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        src-tauri/src/game_settings/bindings.rs, game_settings/package_features.rs,
        game_settings/pc.rs
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,
-       client_runtimes.rs, feed.rs, friends.rs, join.rs, links.rs, local.rs, mod.rs,
+       client_runtimes.rs, feed.rs, join.rs, links.rs, local.rs, mod.rs,
        profiles.rs, quic.rs, quic/data.rs, servers.rs, asset_download.rs, assets.rs,
-       messages.rs, tickets.rs, choices.rs, and the others)
+       social.rs, tickets.rs, choices.rs, and the others)
      src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs
-     src/api/inbox.ts, src/api/types/inbox.ts, src/dev/mock/inbox.ts
-     src/features/inbox/ (conversation-view.tsx, inbox-button.tsx, inbox-format.ts,
-       inbox-format.test.ts, inbox-list.tsx, inbox-panel.tsx, inbox-parts.tsx, inbox-store.ts,
-       ticket-view.tsx)
+     src/api/social.ts, src/api/social.test.ts, src/api/types/social.ts,
+       src/dev/mock/social.ts
+     src/features/social/ (friends.tsx, host.tsx, open-ticket.ts, signed-out.tsx, social.test.tsx,
+       styles.test.mjs, support-view.tsx)
      src/app/shell/backdrop.tsx, src/components/ui/picture.tsx
-     src/features/friends/ (friend-sections.tsx, friends-panel.tsx, friends-parts.tsx,
-       friends-rail.tsx, friends-store.ts)
      src/features/game-settings/ (controls-settings.tsx, game-settings-rules.ts,
        game-settings-rules.test.ts, key-capture.ts, key-capture.test.ts,
        launch-options.tsx, shaders-settings.tsx)
@@ -71,12 +69,13 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, profile-prompt.tsx,
        profile-prompt.test.tsx, server-page.tsx, servers-view.tsx,
        switch-dialog.tsx)
-     src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx
+     src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx,
+       src/features/shared/pc-check.tsx, src/features/shared/pc-check.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
        src/features/settings/site-consent.tsx, site-consent.test.tsx
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
-     src/i18n/messages/en/friends.ts, inbox.ts, servers.ts, system.ts; src/i18n/test-packs.ts
+     src/i18n/messages/en/social.ts, signedOut.ts, servers.ts, system.ts; src/i18n/test-packs.ts
      src/lib/layout.ts, regions.ts; src/state/account.ts
 
    Later, the folders src-tauri/crates/romevi-online/ and src/romevi/, which will gather

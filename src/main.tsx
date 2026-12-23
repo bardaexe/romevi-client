@@ -4,6 +4,7 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./App"
+import { LauncherSocial } from "./features/social/host"
 import { IngameBar } from "./features/overlay/ingame-bar"
 import { UpdateScreen } from "./features/updater/update-screen"
 import { inTauri } from "./api/backend"
@@ -33,6 +34,6 @@ document.addEventListener("contextmenu", (event) => {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {bar ? <IngameBar /> : updater ? <UpdateScreen /> : <App />}
+    {bar ? <IngameBar /> : updater ? <UpdateScreen /> : <LauncherSocial><App /></LauncherSocial>}
   </StrictMode>,
 )

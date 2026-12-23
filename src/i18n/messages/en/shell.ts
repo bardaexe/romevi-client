@@ -14,6 +14,7 @@ export default {
     mods: "Mods",
     label: "Pages",
     library: "Library",
+    support: "Support",
     settings: "Settings",
   },
   list: {

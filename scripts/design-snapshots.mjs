@@ -231,7 +231,7 @@ const SHOTS = [
       ;document.querySelector("button[aria-label='Vice Roleplay']")?.click()`,
     wait: 800,
   },
-  // The friends list signed out (friends-panel.tsx): the rail asks to sign in.
+  // The friends list signed out (signed-out.tsx): the rail asks to sign in.
   { name: "friends-signedout", platforms: ["windows"], query: "account=signed-out", run: `(await store()).setView("servers")`, wait: 600 },
   // A narrower window: no rail; the nav's friends button opens the list from the right.
   {
@@ -243,23 +243,33 @@ const SHOTS = [
       ;document.querySelector("button[aria-label^='Friends']")?.click()`,
     wait: 800,
   },
-  // Messages (src/features/inbox/): the sheet from the bar's Messages button, then a conversation.
+  // Friends, messages and support (src/features/social/): the portal's own components.
+  { name: "friends", platforms: ["windows"], query: "", size: [1440, 900], run: `(await store()).setView("support")`, wait: 1500 },
   {
-    name: "messages-sheet",
+    name: "friends-conversation",
     platforms: ["windows"],
     query: "",
-    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
-      ;document.querySelector("button[aria-label^='Messages']")?.click(); await new Promise((r) => setTimeout(r, 600))`,
-    wait: 800,
+    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 1500))
+      ;document.querySelector("button[aria-label='Message Ana']")?.click()`,
+    wait: 1200,
   },
   {
-    name: "messages-conversation",
+    name: "friends-group",
     platforms: ["windows"],
     query: "",
-    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 600))
-      ;document.querySelector("button[aria-label^='Messages']")?.click(); await new Promise((r) => setTimeout(r, 600))
-      ;[...document.querySelectorAll("[role=dialog] li button")].find((b) => b.textContent.includes("Ana"))?.click()`,
-    wait: 800,
+    run: `(await store()).setView("servers"); await new Promise((r) => setTimeout(r, 1500))
+      ;[...document.querySelectorAll("aside li button")].find((b) => b.textContent.includes("Dock racers"))?.click(); await new Promise((r) => setTimeout(r, 1000))
+      ;document.querySelector("button[aria-label='Group settings']")?.click()`,
+    wait: 1200,
+  },
+  { name: "support", platforms: ["windows"], query: "", run: `(await store()).setView("support")`, wait: 1500 },
+  {
+    name: "support-ticket",
+    platforms: ["windows"],
+    query: "",
+    run: `(await store()).setView("support"); await new Promise((r) => setTimeout(r, 1500))
+      ;document.querySelector("main [role=link]")?.click()`,
+    wait: 1200,
   },
   { name: "settings-general", platforms: ["windows", "macos"], query: "", run: `(await store()).setView("settings")` },
   {
@@ -408,6 +418,8 @@ async function shoot(cdp, shot, platform) {
   await evaluate(cdp, "document.fonts.ready.then(() => true)")
   if (shot.run) await evaluate(cdp, `(async () => { ${PRELUDE}; ${shot.run}; return true })()`)
   await sleep(900 + (shot.wait ?? 0))
+  // Pictures still on their way (a busy PC); one that never comes is shot as the window shows it.
+  await waitFor(cdp, "[...document.images].every((image) => image.complete || !image.checkVisibility())", 10000).catch(() => undefined)
   const clip = shot.clip && { x: shot.clip[0], y: shot.clip[1], width: shot.clip[2], height: shot.clip[3], scale: 1 }
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, ...(clip && { clip }) })
   const file = join(OUT, `${shot.name}-${platform}.png`)

@@ -5,7 +5,8 @@
 // (src/dev/mock.ts) outside it. Which one is chosen once; every function in src/api goes through
 // `backend()` or `act`.
 
-import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, ChatThread, Friends, Inbox, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, TicketDetail, UpdateNotes } from "@/lib/types"
+import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
+import type { ChatClient } from "@romevi/social"
 import type { BarInfo } from "./types/ingame-bar"
 
 /** True inside the Tauri window; false in a plain browser (development, with a mock launcher). */
@@ -26,15 +27,10 @@ export interface Backend {
   publicServers(query: string, offset: number): Promise<ServerPage>
   localServer(): Promise<LocalServer | null>
   lanServers(): Promise<LocalServer[]>
-  friendsList(): Promise<Friends | null>
-  friendsRequest(username: string): Promise<"requested" | "friends">
-  friendsAccept(id: string): Promise<void>
-  friendsRemove(id: string): Promise<void>
-  messagesInbox(): Promise<Inbox | null>
-  messagesThread(id: string): Promise<ChatThread>
-  messagesSend(id: string, text: string): Promise<void>
-  messagesRead(id: string): Promise<void>
-  messagesTicket(id: string): Promise<TicketDetail>
+  /** A call of the friends, messages and support views; a refusal is thrown as a `SocialRefusal`. */
+  social(call: SocialCall): Promise<unknown>
+  /** Only the browser mock's: its stand-in for the live connection of messages. */
+  chatClient?(apiKey: string): Promise<ChatClient>
   accountStatus(): Promise<Account | null>
   accountSignIn(): Promise<Account>
   accountSignOut(): Promise<void>
@@ -73,15 +69,7 @@ const tauriBackend: Backend = {
   publicServers: (query, offset) => invoke("public_servers", { query, offset }),
   localServer: () => invoke("local_server"),
   lanServers: () => invoke("lan_servers"),
-  friendsList: () => invoke("friends_list"),
-  friendsRequest: (username) => invoke("friends_request", { username }),
-  friendsAccept: async (id) => void (await invoke("friends_accept", { id })),
-  friendsRemove: async (id) => void (await invoke("friends_remove", { id })),
-  messagesInbox: () => invoke("messages_inbox"),
-  messagesThread: (id) => invoke("messages_thread", { id }),
-  messagesSend: async (id, text) => void (await invoke("messages_send", { id, text })),
-  messagesRead: async (id) => void (await invoke("messages_read", { id })),
-  messagesTicket: (id) => invoke("messages_ticket", { id }),
+  social: (call) => invoke("social", { call }),
   accountStatus: () => invoke("account_status"),
   accountSignIn: () => invoke("account_sign_in"),
   accountSignOut: async () => void (await invoke("account_sign_out")),

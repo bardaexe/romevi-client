@@ -8,10 +8,8 @@ import { ServersView } from "@/features/servers/servers-view"
 import { ConnectLink, SwitchNotice } from "@/features/servers/connect-link"
 import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { useLocalServer } from "@/features/servers/local-server"
-import { FriendsButton, FriendsRail } from "@/features/friends/friends-rail"
-import { useFriendsPolling } from "@/features/friends/friends-store"
-import { InboxButton } from "@/features/inbox/inbox-button"
-import { useInboxPolling } from "@/features/inbox/inbox-store"
+import { FriendsButton, FriendsRail } from "@/features/social/friends"
+import { SupportView } from "@/features/social/support-view"
 import { useEffect } from "react"
 import { Direction } from "radix-ui"
 import { Toaster } from "sonner"
@@ -49,8 +47,6 @@ export function App() {
   useSupportPrompt()
   useAutoplay()
   useForcedUpdate()
-  useFriendsPolling()
-  useInboxPolling()
   // A server on this PC is looked for when the window opens, so Servers shows it at once; Servers
   // keeps looking while it shows (local-server.ts).
   useEffect(() => void useLocalServer.getState().probe(), [])
@@ -85,8 +81,7 @@ export function App() {
             <Brand size="lg" />
             <div className="ms-auto flex items-center gap-4 pe-6 rtl:flex-row-reverse">
               <TopNav onArt={view === "library"} />
-              {ready && <InboxButton onArt={view === "library"} className="-my-1" />}
-              {ready && <FriendsButton onArt={view === "library"} className="-my-1 xl:hidden" />}
+              {ready && <FriendsButton onArt={view === "library"} />}
             </div>
             {!mac && (
               <div dir="ltr" className="self-start">
@@ -100,7 +95,7 @@ export function App() {
               {view === "library" ? (
                 ready ? <LibraryView /> : <LibrarySkeleton />
               ) : (
-                <div className="h-full">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : <SettingsView />}</div>
+                <div className="h-full">{!ready ? null : view === "mods" ? <ModsView /> : view === "servers" ? <ServersView /> : view === "support" ? <SupportView /> : <SettingsView />}</div>
               )}
               {ready && <OfflineStrip />}
             </main>

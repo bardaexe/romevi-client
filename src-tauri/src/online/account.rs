@@ -529,7 +529,7 @@ pub(crate) fn refresh() -> Option<Account> {
 pub(crate) fn join_ticket(audience: &str, server: &str) -> Result<JoinTicket, String> {
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
-    let url = super::messages::url("/join");
+    let url = super::social::url("/join");
     let bearer = format!("Bearer {token}");
     let response = super::pc_check::past_check(|| {
         let request = agent().post(&url).set("Authorization", &bearer);
@@ -580,7 +580,7 @@ pub(crate) fn profile_request(id: &str) -> Result<Option<serde_json::Value>, Str
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
     let response = agent()
-        .get(&super::messages::url(&format!("/profile-requests/{id}")))
+        .get(&super::social::url(&format!("/profile-requests/{id}")))
         .set("Authorization", &format!("Bearer {token}"))
         .call();
     match response {
@@ -601,7 +601,7 @@ pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Resu
     let token = token()
         .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
     let response = agent()
-        .post(&super::messages::url(&format!("/profile-requests/{id}")))
+        .post(&super::social::url(&format!("/profile-requests/{id}")))
         .set("Authorization", &format!("Bearer {token}"))
         .send_json(body.clone());
     match response {

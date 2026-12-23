@@ -11,7 +11,7 @@ import type { BulkKind, PlayChoice, Project, Snapshot } from "@/lib/types"
 import { keepUnchanged } from "./keep-unchanged"
 import { followLanguage } from "./language"
 
-export type View = "library" | "servers" | "mods" | "settings"
+export type View = "library" | "servers" | "mods" | "support" | "settings"
 export type ProjectTab = "overview" | "graphics" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =

@@ -13,9 +13,9 @@
 //! - [`pc_check`]: what the anti-cheat's check of the PC came to, and the mark it asks to keep.
 //! - [`feed`]: the signed feeds for the four build channels and for the launcher itself.
 //! - [`servers`]: the public server list, from the portal.
-//! - [`friends`]: the player's friends on the portal, and where they play.
-//! - [`messages`]: the player's conversations on the portal, read and written there, and their
-//!   inbox (conversations and [`tickets`], the support tickets and staff answers).
+//! - [`social`]: friends, messages, profiles and support tickets: the calls of the portal's shared
+//!   UI, sent with the launcher's token.
+//! - [`tickets`]: a problem report sent to support as a ticket.
 //! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
 //! - [`lan`]: servers on the home network (and this PC, any port), found without the portal.
@@ -41,7 +41,6 @@ pub(crate) mod channels;
 mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
-pub(crate) mod friends;
 pub(crate) mod guard;
 pub(crate) mod join;
 mod keylog;
@@ -49,7 +48,6 @@ pub(crate) mod lan;
 pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod local;
-pub(crate) mod messages;
 pub(crate) mod pc_check;
 pub(crate) mod portal_reach;
 pub(crate) mod preflight;
@@ -61,6 +59,7 @@ pub(crate) mod server_info;
 pub(crate) mod servers;
 pub(crate) mod sign_in;
 pub(crate) mod sites;
+pub(crate) mod social;
 mod stun;
 pub(crate) mod switch;
 pub(crate) mod tickets;

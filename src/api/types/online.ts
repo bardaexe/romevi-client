@@ -1,7 +1,7 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The ROME VI portal: the account, the server list, friends.
+// The ROME VI portal: the account, the server list.
 
 /** The ROME VI account the launcher is signed in with (romevi/account.rs `Account`). */
 export interface Account {
@@ -82,30 +82,6 @@ export interface LocalServer {
   /** Its page on the portal when the portal lists it: what the owner set there, with this
    * server's own players, slots and address (`127.0.0.1`), and online. */
   page: ServerJoinable | null
-}
-
-/** A player on the portal (romevi/friends.rs `Person`). */
-export interface FriendPerson {
-  id: string
-  username: string
-  nickname: string
-  /** An absolute address on the portal; null: no picture of their own. */
-  avatar_url: string | null
-}
-
-/** A friend, and the listed server they play on (romevi/friends.rs `Friend`). */
-export interface Friend extends FriendPerson {
-  /** Has the portal or the launcher open, or plays. */
-  online: boolean
-  playing: boolean
-  server: { id: string; name: string; icon_url: string | null } | null
-}
-
-/** The friends list (romevi/friends.rs `Friends`). */
-export interface Friends {
-  friends: Friend[]
-  incoming: FriendPerson[]
-  outgoing: FriendPerson[]
 }
 
 export interface ServerPage {

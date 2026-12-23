@@ -9,10 +9,11 @@ const ITEMS = [
   { view: "library", key: "shell.nav.builds" },
   { view: "servers", key: "shell.nav.servers" },
   { view: "mods", key: "shell.nav.mods" },
+  { view: "support", key: "shell.nav.support" },
   { view: "settings", key: "shell.nav.settings" },
 ] as const satisfies readonly { view: View; key: string }[]
 
-/** PLAY (the Builds page) · SERVERS · MODS · SETTINGS (MODS in Developer mode only), top right over every page; the current one is underlined in VIPortLive pink. */
+/** PLAY (the Builds page) · SERVERS · MODS · SUPPORT · SETTINGS (MODS in Developer mode only), top right over every page; the current one is underlined in VIPortLive pink. */
 export function TopNav({ onArt }: { onArt: boolean }) {
   const t = useT()
   const view = useStore((s) => s.view)

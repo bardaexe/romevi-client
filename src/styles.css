@@ -7,6 +7,9 @@
 @import "@fontsource-variable/vazirmatn";
 @import "@fontsource/yellowtail/400.css";
 
+/* The portal's friends, messages and support, drawn with the tokens and utilities below. */
+@source "../node_modules/@romevi/social/src";
+
 /*
  * ROME VI design tokens.
  *
@@ -160,6 +163,12 @@
   [data-selectable] {
     user-select: text;
   }
+  /* What opens over the top bar is pressed, not dragged. */
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"] {
+    -webkit-app-region: no-drag;
+  }
   :focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
@@ -293,6 +302,65 @@
   backdrop-filter: blur(20px) saturate(160%);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   border: 1px solid var(--color-line);
+}
+
+/*
+ * The portal's motion (romevi-portal web/src/index.css), which its shared friends, messages and
+ * support are written with (@romevi/social, styles.json): kept as they are there.
+ */
+@utility pressable {
+  transition-property: background-color, color, border-color, box-shadow, opacity, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  &:active:not(:disabled):not([data-disabled]) {
+    transform: translateY(1px);
+  }
+}
+
+@utility popup-motion {
+  transform-origin: var(--transform-origin);
+  transition-property: transform, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@utility modal-motion {
+  translate: -50% -50%;
+  transition-property: scale, opacity, transform;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.98;
+    transform: translateY(8px);
+  }
+}
+
+@utility backdrop-motion {
+  transition: opacity 180ms var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+
+/* From the trailing edge: the right, or the left in a right-to-left language. */
+@utility sheet-motion-right {
+  --sheet-from: 100%;
+  transition: transform 250ms var(--ease-out);
+  [dir="rtl"] & {
+    --sheet-from: -100%;
+  }
+  &[data-starting-style],
+  &[data-ending-style] {
+    transform: translateX(var(--sheet-from));
+  }
 }
 
 @utility drag {

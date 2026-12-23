@@ -11,6 +11,7 @@
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?profileask=1: a server asks for the player's picture, nickname and email (romevi/profiles.rs).
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
+// ?friends=none · down, ?chat=off: friends, messages and support (mock/social.ts); ?account=signed-out: no sign-in.
 // ?devmode=1: Developer mode on (the Overview's Mods row, Source and Installed from show only then).
 // ?larp=vodka: its game settings as ROME VI's runtime (VODKA) writes them, each option documented in the file.
 //
@@ -26,12 +27,12 @@ import { actInstall } from "./mock/install"
 import { actLaunch } from "./mock/launch"
 import { actLibrary, mockActivityFeed, mockProbe, mockUpdateNotes, mockVersions } from "./mock/library"
 import { actMods } from "./mock/mods"
-import { inbox } from "./mock/inbox"
 import { online } from "./mock/online"
 import { mockBarDo, mockBarInfo } from "./mock/overlay"
 import { actPlay } from "./mock/play"
 import { actSaves } from "./mock/saves"
 import { actSettings } from "./mock/settings"
+import { chatClient, social } from "./mock/social"
 import { snapshot } from "./mock/snapshot"
 import { CHANGED, changed, listeners, SKIP, state } from "./mock/state"
 import { actSystem } from "./mock/system"
@@ -65,7 +66,8 @@ export const mockBackend = {
   buildActivityFeed: async (id: string) => mockActivityFeed(id),
   probeLink: (link: string) => mockProbe(link),
   ...online,
-  ...inbox,
+  social,
+  chatClient,
   benchSend,
   snapshot: async () => snapshot(),
   act,

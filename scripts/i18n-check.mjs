@@ -86,9 +86,19 @@ function compare(english, translated, where, source = false, partial = false) {
   }
 }
 
+/** Namespaces whose English is a package's: Node strips no types under node_modules, so its message file is read here. */
+const PACKAGES = { social: join(ROOT, "node_modules", "@romevi", "social", "src", "messages.ts") }
+
+async function loadPackage(file) {
+  const { stripTypeScriptTypes } = await import("node:module")
+  const code = stripTypeScriptTypes(await readFile(file, "utf8"))
+  return (await import(`data:text/javascript,${encodeURIComponent(code)}`)).english
+}
+
 async function load(locale, namespace) {
   const file = join(MESSAGES, locale, `${namespace}.ts`)
   try {
+    if (locale === SOURCE && PACKAGES[namespace]) return await loadPackage(PACKAGES[namespace])
     return (await import(pathToFileURL(file).href)).default
   } catch (error) {
     errors.push(`${relative(ROOT, file)}: could not be read (${error.message.split("\n")[0]})`)
