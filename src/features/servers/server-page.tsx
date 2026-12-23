@@ -14,10 +14,10 @@ import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
 import type { ServerJoinable } from "@/lib/types"
 import { isOverlay } from "@/lib/shell"
-import { QuitGame } from "@/features/shared/quit-game"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
 import { onlineFor, useOpenServer } from "./open-server"
+import { LeaveButton } from "./leave-button"
 import { CopyIcon, Empty, JoinButton, playingHere } from "./parts"
 
 /** How often an open server page reads the server again, in milliseconds. */
@@ -165,7 +165,7 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
                 {t("servers.page.offline")}
               </Button>
             )}
-            {isOverlay && here && <QuitGame leave className="w-full" />}
+            {isOverlay && here && <LeaveButton className="w-full" />}
             {portal && (
               <div className={cn("grid gap-2", !isOverlay && "grid-cols-2")}>
                 <CopyLink url={`${portal}/browse/${server.id}`} />

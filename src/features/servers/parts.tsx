@@ -8,6 +8,7 @@ import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
+import { onServer } from "@/lib/play"
 import type { PlayState } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
@@ -24,9 +25,10 @@ const SWITCH_ASK_OFF = "romevi.switch-ask-off"
 /** Whether the game plays on this server now: by its portal id, its address on the home network,
  * or (`id` null without `lan`) the server on this PC. */
 export function playingHere(play: PlayState | null, id: string | null, lan?: string): boolean {
-  if (!play) return false
-  if (lan) return play.address === lan
-  return id === null ? play.local : play.server_id === id
+  const on = onServer(play)
+  if (!on) return false
+  if (lan) return on.address === lan
+  return id === null ? on.local : on.server_id === id
 }
 
 /** Join: starts the build the player is on into the server (api/actions/play.rs join_channel);
@@ -39,7 +41,8 @@ export function JoinButton({ id, full, lan, name, size = "sm", className }: { id
   const [joining, setJoining] = useState(false)
   const [asking, setAsking] = useState(false)
   const here = playingHere(play, id, lan)
-  const switching = !!play && !here
+  const from = onServer(play)
+  const switching = !!from && !here
   const go = async () => {
     setJoining(true)
     const starting = t(switching ? "servers.switching" : "servers.joining", { name })
@@ -53,15 +56,15 @@ export function JoinButton({ id, full, lan, name, size = "sm", className }: { id
         size={size}
         variant="primary"
         className={cn("relative z-10", size === "sm" && "min-w-[72px]", className)}
-        disabled={joining || full || here || (switching && !play.can_switch)}
+        disabled={joining || full || here || (!!play && !play.can_switch)}
         onClick={() => (switching && !localStorage.getItem(SWITCH_ASK_OFF) ? setAsking(true) : void go())}
       >
         {joining ? <Spinner className="size-3.5 text-white" /> : label}
       </Button>
-      {play && (
+      {from && (
         <SwitchDialog
           open={asking}
-          from={play.name}
+          from={from.name}
           to={name}
           close={() => setAsking(false)}
           confirm={(dontAsk) => {

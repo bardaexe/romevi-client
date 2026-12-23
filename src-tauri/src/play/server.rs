@@ -41,6 +41,21 @@ pub(crate) struct PublicPage {
 }
 
 impl OnlineServer {
+    /// No server: what a game in single player is on.
+    pub(super) fn none() -> Self {
+        Self {
+            address: String::new(),
+            id: String::new(),
+            world: String::new(),
+            name: String::new(),
+            players: 0,
+            max_players: 0,
+            key: None,
+            punch: None,
+            listed: None,
+        }
+    }
+
     /// Discord shows that the game plays on this server from now on.
     pub(crate) fn show_on_discord(&self) {
         use crate::integrations::discord;

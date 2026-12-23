@@ -48,6 +48,7 @@ export type PlayAction =
   /** One server by its portal id (Join, a romevi://connect link): its page, for the player to confirm. */
   | { type: "server_info"; id: string }
   /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
+  | { type: "leave_server" }
   | { type: "join_server"; id: string; repo?: string | null }
   /** Starts the installed channel build into the server running on this PC; refused when none answers. */
   | { type: "join_local"; repo?: string | null }

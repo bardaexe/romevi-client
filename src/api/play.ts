@@ -51,6 +51,11 @@ export function joinServer(id: string, repo?: string | null): Promise<PlayNext> 
   return act({ area: "play", type: "join_server", id, repo })
 }
 
+/** Takes the game that plays on a server back to single player; `play` says how far it got. */
+export function leaveServer(): Promise<{ next: "leaving" }> {
+  return act({ area: "play", type: "leave_server" })
+}
+
 /** Starts the installed channel build into the server running on this PC; refused when none answers. */
 export function joinLocal(repo?: string | null): Promise<PlayNext> {
   return act({ area: "play", type: "join_local", repo })

@@ -112,7 +112,7 @@ impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
-        self.join_after_switch();
+        self.start_after_exit();
         let projects = self.library.projects.lock().unwrap().clone();
         if let Some(Ok(list)) = &projects {
             if !self.library.kept_synced {

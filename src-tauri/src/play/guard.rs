@@ -210,6 +210,26 @@ impl Guard {
         guard
     }
 
+    /// The anti-cheat beside a game that already runs as process `game` and goes from single player
+    /// to a server again: with its session when the portal gave one in time.
+    pub(crate) fn again(
+        repo: &str,
+        package: &Path,
+        game: u32,
+        developer: bool,
+        say: &dyn Fn(String),
+    ) -> Option<Self> {
+        if developer || crate::online::channels::is_custom(repo) {
+            say(OFF.into());
+            return None;
+        }
+        let manifest = std::fs::read_to_string(release_manifest_file(repo)).ok();
+        let guard = Self::start(package, manifest, say)?;
+        guard.game_started(game);
+        guard.wait_for_session();
+        Some(guard)
+    }
+
     /// Starts the anti-cheat for the build in `package`, when there is one.
     fn start(package: &Path, manifest: Option<String>, say: &dyn Fn(String)) -> Option<Self> {
         let found = guard::prepare(&folder(), say)?;
@@ -257,6 +277,51 @@ impl Drop for Guard {
         let mut now = self.0.now();
         now.over = true;
         now.tell(&json!({ "say": "end" }));
+    }
+}
+
+/// Where a Play's anti-cheat is kept while the game runs: leaving a server ends it, and joining one
+/// from single player starts it again.
+#[derive(Clone, Default)]
+pub(crate) struct Seat(Arc<Mutex<Option<Guard>>>);
+
+impl Seat {
+    fn now(&self) -> std::sync::MutexGuard<'_, Option<Guard>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.now().is_none()
+    }
+
+    /// Puts `guard` there; the one before ends.
+    pub(crate) fn put(&self, guard: Option<Guard>) {
+        let before = std::mem::replace(&mut *self.now(), guard);
+        drop(before);
+    }
+}
+
+/// The anti-cheat in its seat for one Play: however the Play ends, it ends with it.
+pub(super) struct Beside(Seat);
+
+impl Beside {
+    pub(super) fn of(seat: Seat, guard: Option<Guard>) -> Self {
+        seat.put(guard);
+        Self(seat)
+    }
+
+    /// The game was started as process `pid`.
+    pub(super) fn game_started(&self, pid: u32) {
+        self.0
+            .now()
+            .iter()
+            .for_each(|guard| guard.game_started(pid));
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        self.0.put(None);
     }
 }
 

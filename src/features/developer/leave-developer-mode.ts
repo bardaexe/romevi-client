@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { onServer } from "@/lib/play"
 import { setDeveloper } from "@/api/developer"
 import { askTelemetryNotice } from "@/features/shared/telemetry-notice"
 import { run } from "@/state/refresh"
@@ -13,6 +14,6 @@ import { useStore } from "@/state/store"
  */
 export async function leaveDeveloperMode() {
   const snap = useStore.getState().snap
-  if (snap?.play && !snap.settings.telemetry_notice_accepted && !(await askTelemetryNotice())) return
+  if (snap && onServer(snap.play) && !snap.settings.telemetry_notice_accepted && !(await askTelemetryNotice())) return
   await run(setDeveloper({ developer_mode: false }))
 }

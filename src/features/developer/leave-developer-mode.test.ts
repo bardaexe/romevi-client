@@ -19,14 +19,14 @@ beforeEach(() => {
 })
 
 it("asks for the notice first while the game is on a server", async () => {
-  state.snap.play = {}
+  state.snap.play = { address: "203.0.113.4:46060" }
   await leaveDeveloperMode()
   expect(askTelemetryNotice).toHaveBeenCalledOnce()
   expect(setDeveloper).toHaveBeenCalledWith({ developer_mode: false })
 })
 
 it("leaves Developer mode on when the notice is not accepted", async () => {
-  state.snap.play = {}
+  state.snap.play = { address: "203.0.113.4:46060" }
   askTelemetryNotice.mockResolvedValue(false)
   await leaveDeveloperMode()
   expect(setDeveloper).not.toHaveBeenCalled()
@@ -34,8 +34,11 @@ it("leaves Developer mode on when the notice is not accepted", async () => {
 
 it("does not ask off a server, or once the notice is accepted", async () => {
   await leaveDeveloperMode()
-  state.snap = { play: {}, settings: { telemetry_notice_accepted: true } }
+  // In single player with ROME VI in the game.
+  state.snap.play = { address: "" }
+  await leaveDeveloperMode()
+  state.snap = { play: { address: "203.0.113.4:46060" }, settings: { telemetry_notice_accepted: true } }
   await leaveDeveloperMode()
   expect(askTelemetryNotice).not.toHaveBeenCalled()
-  expect(setDeveloper).toHaveBeenCalledTimes(2)
+  expect(setDeveloper).toHaveBeenCalledTimes(3)
 })

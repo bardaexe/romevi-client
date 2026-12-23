@@ -12,6 +12,7 @@ import { QuitGame } from "@/features/shared/quit-game"
 import { useT } from "@/i18n"
 import { shortCommit } from "@/lib/format"
 import { PAGE_COLUMN } from "@/lib/layout"
+import { onServer } from "@/lib/play"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useJob, useProject } from "@/state/snapshot"
@@ -70,7 +71,7 @@ export function GameTab() {
 
 function Overview({ project }: { project: Project }) {
   const t = useT()
-  const play = useStore((s) => s.snap?.play ?? null)
+  const play = useStore((s) => onServer(s.snap?.play))
   const session = useJob()?.session ?? null
   const last = project.sessions.at(-1)
   return (

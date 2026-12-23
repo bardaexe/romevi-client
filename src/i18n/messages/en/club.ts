@@ -37,8 +37,9 @@ export default {
     noNotes: "You have written no notes about this build.",
     quit: "Quit game",
     quitTitle: "Quit the game?",
+    quitSingle: "The game closes. What it has not saved is lost.",
+    /** Back to single player, without a question. */
     leave: "Leave the server",
-    leaveTitle: "Leave the server?",
     quitText: "You leave the server, and the game closes.",
   },
   settings: {

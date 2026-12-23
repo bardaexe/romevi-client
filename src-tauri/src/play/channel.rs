@@ -18,12 +18,11 @@ use crate::online::asset_download::Prepared;
 use crate::online::join::GameLink;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
-use crate::play::guard::Guard;
-use crate::play::online_play::{package_home, OnlinePlaying, SWITCH_IN_PLACE_ENV};
+use crate::play::game_start::{self, GameStart};
+use crate::play::guard::{Beside, Guard};
+use crate::play::online_play::{package_home, OnlinePlaying};
 use crate::play::plan::Launch;
 use crate::play::record::record_play_spawn;
-use crate::play::standalone::pages_strict_handles_value;
-use crate::play::standalone::PAGES_STRICT_HANDLES;
 use crate::play::start_record::{self, Watch};
 use crate::play::warm::shader_prep_took;
 use crate::play::OnlineServer;
@@ -287,25 +286,29 @@ pub(crate) fn play_channel(
         )
         .into());
     }
-    let guard = start_guard(job, ctx, project, &package, launch);
-    let overlay = crate::online::overlay::Playing::from(package.clone());
-    let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch)?;
-    let mut command = channel_command(&package, server.as_ref(), launch, &link, cache.as_deref());
+    let seat = job.lock().unwrap().play.guard.clone();
+    let beside = Beside::of(seat, start_guard(job, ctx, project, &package, launch));
+    let with_us = game_start::has_romevi(server.as_ref());
+    let overlay = with_us.then(|| crate::online::overlay::Playing::from(package.clone()));
+    let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch, with_us)?;
+    let mut command = game_start::command(&GameStart {
+        package: &package,
+        server: server.as_ref(),
+        launch,
+        link: &link,
+        cache: cache.as_deref(),
+    });
     command.envs(assets.env);
     let state = project_state(&project.repo);
     let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
     let record = start_record::begin(&state, &mut command, say);
     let (reached, mut watch) = (link.reached(), None);
-    playing(job, ctx, server.as_ref(), &link);
-    // launch.ps1 sends the game's output to logs\play.log, not to the launcher: the file is
-    // followed while the game runs, so its frame-rate readings and telemetry reach the session.
-    // The last start's file goes first, so none of its lines count again.
-    let play_log = package.join("logs").join("play.log");
-    let _ = std::fs::remove_file(&play_log);
-    let follower = PlayLogFollower::start(job, ctx, play_log);
+    let online = with_us.then(|| OnlinePlaying::starting(server.as_ref(), link.control()));
+    playing(job, ctx, server.as_ref(), online);
+    let follower = follow_log(job, ctx, &package);
     let result = run_with(job, ctx, &mut command, |pid| {
         record_play_spawn(job, project, pid);
-        guard.iter().for_each(|guard| guard.game_started(pid));
+        beside.game_started(pid);
         watch = Some(Watch::of_game(
             record,
             &state,
@@ -328,9 +331,9 @@ pub(crate) fn play_channel(
                 .push(format!("Could not record the launch: {error}"));
         }
     });
-    drop(guard);
     follower.finish();
     let switching = after_run(job, &link);
+    drop(beside);
     // The game closes itself when it is not on the server, and says why first: that is what
     // the player sees, not its exit code.
     let offline = link.offline_reason();
@@ -361,18 +364,32 @@ fn start_guard(
     Guard::beside(project, package, launch, &say)
 }
 
-/// The game is about to start: the log says where, the job plays (and can be stopped), and an
-/// online game's server and link are kept with the job for a switch.
-fn playing(job: &Arc<Mutex<Job>>, ctx: &Ctx, server: Option<&OnlineServer>, link: &GameLink) {
+/// Follows the game's log while it runs: launch.ps1 sends the output to logs\play.log, not to the
+/// launcher, and its frame-rate readings and telemetry belong to the session. The last start's file
+/// goes first, so none of its lines count again.
+fn follow_log(job: &Arc<Mutex<Job>>, ctx: &Ctx, package: &Path) -> PlayLogFollower {
+    let play_log = package.join("logs").join("play.log");
+    let _ = std::fs::remove_file(&play_log);
+    PlayLogFollower::start(job, ctx, play_log)
+}
+
+/// The game is about to start: the log says where, the job plays (and can be stopped), and the server
+/// and link of a game with ROME VI in it are kept with the job for a switch.
+fn playing(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    server: Option<&OnlineServer>,
+    online: Option<OnlinePlaying>,
+) {
     job.lock().unwrap().state.log.push(match server {
         Some(server) => format!("Joining {} ({}).", server.name, server.address),
-        None => "Starting single player: the plain game, without the framework or a server.".into(),
+        None => "Starting single player: the game as it is, without a server.".into(),
     });
     stage(job, ctx, msg_str!("Playing"));
     let mut locked = job.lock().unwrap();
     locked.process.stoppable = true;
     locked.state.last_log.clear();
-    locked.play.online = server.map(|server| OnlinePlaying::new(server.clone(), link.control()));
+    locked.play.online = online;
 }
 
 /// The game ended: the job no longer plays, and the log says when the server ended the lease.
@@ -382,7 +399,7 @@ fn after_run(job: &Arc<Mutex<Job>>, link: &GameLink) -> bool {
     locked_job.process.stoppable = false;
     locked_job.process.pid = None;
     locked_job.play.online = None;
-    let switching = locked_job.play.join_after_exit.is_some();
+    let switching = locked_job.play.after_exit.is_some();
     if link.lease_lost() && !switching {
         let message = "The server stopped answering the launcher, or ended this session.";
         locked_job.state.log.push(message.into());
@@ -454,10 +471,14 @@ fn start_link(
     package: &Path,
     server: Option<&OnlineServer>,
     launch: &Launch,
+    with_us: bool,
 ) -> Result<(GameLink, Prepared), String> {
     use crate::job::progress::Phase;
     let Some(server) = server else {
-        return Ok((GameLink::single_player()?, Prepared::default()));
+        return Ok((
+            game_start::single_player_link(with_us)?,
+            Prepared::default(),
+        ));
     };
     stage(job, ctx, msg_str!("Checking the server"));
     let protocol = crate::online::build_protocol::of_package(package);
@@ -501,63 +522,6 @@ fn start_link(
             .extend(assets.log.iter().cloned());
         Ok((server.game_link()?, assets))
     })
-}
-
-/// The package's `bin\launch.ps1` for this start: online into `server`, or single player
-/// without one, with the link's environment, the shared shader cache and the build's options.
-fn channel_command(
-    package: &Path,
-    server: Option<&OnlineServer>,
-    launch: &Launch,
-    link: &crate::online::join::GameLink,
-    cache: Option<&Path>,
-) -> Command {
-    let mut command = Command::new("powershell.exe");
-    command
-        .current_dir(package)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(package.join("bin").join("launch.ps1"))
-        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
-        // the same program without it, as the plain game, for single player.
-        .arg(if server.is_some() {
-            "-Multiplayer"
-        } else {
-            "-SinglePlayer"
-        });
-    if launch.series_s {
-        command.arg("-SeriesS");
-    }
-    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
-    if !launch.graphics.runtime.skip_intro {
-        command.arg("-Intro");
-    }
-    let env = match server {
-        Some(_) => link.env(),
-        None => link.session_env(),
-    };
-    for (key, value) in env {
-        command.env(key, value);
-    }
-    if let Some(cache) = cache {
-        command.env(CHANNEL_CACHE_VAR, cache);
-    }
-    if let Some(server) = server {
-        command.env("ROMEVI_GAME_MODE", "free-roam");
-        command.env("ROMEVI_SERVER_WORLD", &server.world);
-        command.env(
-            PAGES_STRICT_HANDLES,
-            pages_strict_handles_value(launch.online.pages_strict_handles),
-        );
-        command.env(SWITCH_IN_PLACE_ENV, "1");
-    }
-    hide_window(&mut command);
-    command
 }
 
 /// A channel build's launch configuration, from its settings file (larp_settings.rs) and the

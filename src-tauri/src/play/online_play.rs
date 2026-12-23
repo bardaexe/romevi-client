@@ -12,14 +12,33 @@ use std::path::{Path, PathBuf};
 /// cannot, and every switch goes by restart.
 pub(crate) const SWITCH_IN_PLACE_ENV: &str = "ROMEVI_SWITCH_IN_PLACE";
 
-/// A running game on a server.
+/// Where a running game is on its way to.
+#[derive(Clone, Debug)]
+pub(crate) enum Going {
+    /// Another server.
+    To(OnlineServer),
+    /// Back to single player.
+    Home,
+}
+
+/// What starts once this game has closed.
+#[derive(Clone, Debug)]
+pub(crate) enum Next {
+    Join(OnlineServer),
+    SinglePlayer,
+}
+
+/// A running game with its link: on a server, or in single player with ROME VI in it.
 pub(crate) struct OnlinePlaying {
-    /// The server the game is on now (after a switch in place, the new one).
+    /// The server the game is on now (after a switch in place, the new one); in single player the
+    /// one it left, or none.
     pub(crate) server: OnlineServer,
     /// The game's link, to queue a switch on.
     pub(crate) control: LinkControl,
-    /// The server a switch goes to, while one is under way.
-    pub(crate) switching_to: Option<OnlineServer>,
+    /// The game is in single player: a join from there goes the way of a switch.
+    pub(crate) left: bool,
+    /// Where it goes, while it is on its way.
+    pub(crate) going: Option<Going>,
     /// Why the last switch was refused (its number, so the window says each once), while the
     /// game stays where it is.
     pub(crate) switch_error: Option<(u64, String)>,
@@ -30,19 +49,34 @@ impl OnlinePlaying {
         Self {
             server,
             control,
-            switching_to: None,
+            left: false,
+            going: None,
             switch_error: None,
         }
     }
 
-    /// A switch was refused: the game stays here, and the window hears why once.
+    /// A game that starts into `server`, or without one in single player.
+    pub(crate) fn starting(server: Option<&OnlineServer>, control: LinkControl) -> Self {
+        Self {
+            left: server.is_none(),
+            ..Self::new(server.cloned().unwrap_or_else(OnlineServer::none), control)
+        }
+    }
+
+    /// Whether a join goes the way of a switch: on a server, or in single player when ROME VI is in
+    /// the game, which then asks for one.
+    pub(crate) fn takes_a_switch(&self) -> bool {
+        !self.left || self.control.switch_now().1.is_some()
+    }
+
+    /// A switch, or leaving, was refused: the game stays here, and the window hears why once.
     pub(crate) fn refused(&mut self, why: String) {
         let number = self
             .switch_error
             .as_ref()
             .map_or(1, |(number, _)| number + 1);
         self.switch_error = Some((number, why));
-        self.switching_to = None;
+        self.going = None;
     }
 }
 
@@ -91,5 +125,15 @@ mod tests {
         // Servers on this PC name no portal id: only the address tells them apart.
         let local = server("local-ab", "127.0.0.1:46060");
         assert!(!same_server(&local, &server("local-cd", "127.0.0.1:46061")));
+    }
+
+    #[test]
+    fn a_join_from_single_player_is_a_switch_once_the_game_asks_for_one() {
+        let link = crate::online::join::GameLink::idle().unwrap();
+        let playing = OnlinePlaying::starting(None, link.control());
+        assert!(playing.left && playing.server.address.is_empty());
+        assert!(!playing.takes_a_switch(), "it has not asked yet");
+        let on = server("", "203.0.113.4:46060");
+        assert!(OnlinePlaying::starting(Some(&on), link.control()).takes_a_switch());
     }
 }

@@ -12,6 +12,7 @@
 //! - [`native_nvidia`]: a build's own NVIDIA play.
 //! - [`standalone`]: a build that starts without the game.
 //! - [`channel`]: a ROME VI channel build's Play.
+//! - [`game_start`]: what its game runtime is started by, into a server or in single player.
 //! - [`follow`]: following the game while it runs.
 //! - [`vicemods`]: Play through Vice Mods VI.
 //! - [`own`]: a project's own launcher.
@@ -46,6 +47,7 @@ pub(crate) mod env;
 pub(crate) mod env_preset;
 pub(crate) mod follow;
 pub(crate) mod fullscreen;
+mod game_start;
 pub(crate) mod guard;
 pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;

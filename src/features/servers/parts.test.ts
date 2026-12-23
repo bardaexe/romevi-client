@@ -15,6 +15,7 @@ const play: PlayState = {
   name: "A",
   local: false,
   switching_to: null,
+  leaving: false,
   covered: false,
   can_switch: true,
   switch_error: null,
@@ -29,4 +30,6 @@ it("knows the server the game plays on, and every other one is a switch", () => 
   expect(playingHere(play, null, "192.168.1.21:46060")).toBe(false)
   expect(playingHere(play, null)).toBe(false)
   expect(playingHere({ ...play, local: true }, null)).toBe(true)
+  // Back in single player it is on none.
+  expect(playingHere({ ...play, server_id: "", address: "", name: "" }, "")).toBe(false)
 })

@@ -196,7 +196,7 @@ export interface ServerSites {
   refused: string[]
 }
 
-/** The game playing on a server, and a switch to another (src-tauri/src/api/actions/switch.rs). */
+/** The game that was started into a server: which one it is on, and where it goes (src-tauri/src/api/actions/switch.rs). Back in single player it is on none: `address` and `name` are empty (lib/play.ts `onServer`). */
 export type PlayState = {
   /** The portal's id, or `local-<world>` for a server on this PC that names none. */
   server_id: string
@@ -205,6 +205,8 @@ export type PlayState = {
   name: string
   /** The server runs on this PC. */
   local: boolean
+  /** The game goes back to single player; how far it got is the job's stage. */
+  leaving: boolean
   /** The server a switch goes to, while one is under way. */
   switching_to: string | null
   /** The game has covered its screen for that switch. */

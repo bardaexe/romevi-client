@@ -6,6 +6,7 @@
 use crate::app::App;
 use crate::app::Job;
 use crate::core::i18n::{localize, localize_opt};
+use crate::play::online_play::{Going, OnlinePlaying};
 use serde::Serialize;
 
 /// The queue of the same job for several projects (bulk.rs).
@@ -100,8 +101,8 @@ impl From<&Job> for JobView {
     }
 }
 
-/// The game playing on a server: which one, and a switch to another
-/// (`api/actions/switch.rs`).
+/// The game playing on a server: which one, and where it goes, another or single player
+/// (`api/actions/switch.rs`). Back in single player it is of no server: no address, and no name.
 #[derive(Serialize)]
 pub(crate) struct PlayView {
     /// The server's id (the portal's, or `local-<world>` for one on this PC that names none).
@@ -113,6 +114,8 @@ pub(crate) struct PlayView {
     local: bool,
     /// The name of the server a switch goes to, while one is under way.
     switching_to: Option<String>,
+    /// The game goes back to single player.
+    leaving: bool,
     /// The game has covered its screen for that switch: nothing over it is of use any more.
     covered: bool,
     /// A Join of another server switches the game there now.
@@ -132,6 +135,9 @@ impl PlayView {
     /// The view of the job's online game, while one plays.
     pub(crate) fn of(job: &Job) -> Option<Self> {
         let online = job.play.online.as_ref().filter(|_| job.state.running)?;
+        if online.left {
+            return Some(Self::from_single_player(online));
+        }
         let host = online
             .server
             .address
@@ -146,9 +152,24 @@ impl PlayView {
             address: online.server.address.clone(),
             name: online.server.name.clone(),
             local,
-            switching_to: online.switching_to.as_ref().map(|to| to.name.clone()),
+            ..Self::from_single_player(online)
+        })
+    }
+
+    /// Of no server, with where the game goes.
+    fn from_single_player(online: &OnlinePlaying) -> Self {
+        Self {
+            server_id: String::new(),
+            address: String::new(),
+            name: String::new(),
+            local: false,
+            switching_to: match &online.going {
+                Some(Going::To(to)) => Some(to.name.clone()),
+                Some(Going::Home) | None => None,
+            },
+            leaving: matches!(online.going, Some(Going::Home)),
             covered: (online.control.switch_now().0).is_some_and(|switch| switch.stage.is_some()),
-            can_switch: online.switching_to.is_none(),
+            can_switch: online.going.is_none(),
             switch_error: online
                 .switch_error
                 .as_ref()
@@ -156,7 +177,7 @@ impl PlayView {
                     id: *id,
                     text: localize(text),
                 }),
-        })
+        }
     }
 }
 

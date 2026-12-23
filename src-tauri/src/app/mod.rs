@@ -29,6 +29,7 @@ pub(crate) mod find_actions;
 mod http_agents_tests;
 pub(crate) mod job;
 pub(crate) mod jobs;
+pub(crate) mod leave;
 pub(crate) mod library;
 pub(crate) mod maintenance;
 #[cfg(all(test, windows))]

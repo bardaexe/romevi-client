@@ -51,6 +51,8 @@ pub(crate) enum PlayAction {
         #[serde(default)]
         repo: Option<String>,
     },
+    /// Takes the game that plays on a server back to single player, asking nothing.
+    LeaveServer,
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json
     /// `single_player`): its options, settings, keys and shader cache as for Join.
@@ -106,6 +108,7 @@ impl App {
                 self.join_local(crate::online::local::PORTS, repo.as_deref())?
             }
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
+            PlayAction::LeaveServer => self.leave_server()?,
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
@@ -118,11 +121,8 @@ impl App {
                     )
                     .into());
                 }
-                self.jobs.single_player = true;
                 self.settings.saved.selected = Some(project.repo.clone());
-                self.start(&ctx, project, Kind::Play(saves::LaunchSave::Continue));
-                // A start refused (another job began meanwhile) leaves nothing behind.
-                self.jobs.single_player = false;
+                self.start_single_player(project);
                 json!({ "next": "started" })
             }
             PlayAction::Play { repo } => {
@@ -246,6 +246,15 @@ impl App {
         };
         ctx.request_repaint();
         Ok(Outcome::Value(value))
+    }
+
+    /// Starts `project` as the plain game, without a server.
+    pub(super) fn start_single_player(&mut self, project: Project) {
+        self.jobs.single_player = true;
+        let ctx = self.ctx.clone();
+        self.start(&ctx, project, Kind::Play(saves::LaunchSave::Continue));
+        // A start refused (another job began meanwhile) leaves nothing behind.
+        self.jobs.single_player = false;
     }
 
     /// Developer mode's "Launch single-player" for `repo`: an installed channel build whose

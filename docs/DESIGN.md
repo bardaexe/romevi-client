@@ -544,7 +544,8 @@ players it is ROME VI: no text, commit note or picture calls it by our old worki
   of frame, else on Friends alone. On Friends the game shows beside it, darkened (`bg-black/35`).
 - Servers: Join is Switch while the game is on a server. During a switch every Join is off, a friend's
   too; the overlay closes itself when the game's cover goes up, and stays if it is opened again under
-  it. A refused switch says why, open or closed. The page of the server played on has *Leave the server*.
+  it. A refused switch says why, open or closed. The page of the server played on has *Leave the
+  server*: one press, no question, back to single player; the button reads how far that got.
 - Game: the build that plays, to read: this session's time and frame rate as they move, the last one's,
   its log, what changed, the player's notes; the one button is *Quit game*, asked about once more.
 - Settings: ROME VI's own: General (language, the key, privacy), Voice, Account. The game's settings are

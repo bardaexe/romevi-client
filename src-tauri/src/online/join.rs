@@ -147,6 +147,12 @@ impl LinkShared {
         self.on.lock().map(|on| on.clone()).unwrap_or_default()
     }
 
+    /// Whether the game may record gameplay telemetry now: only on a server, and with the player's
+    /// word ([`Self::consent`]).
+    fn records(&self) -> bool {
+        !self.playing().server.is_empty() && (self.consent)()
+    }
+
     /// The game is on `target` from now on.
     fn now_on(&self, target: &Target) {
         if let Ok(mut on) = self.on.lock() {
@@ -177,6 +183,30 @@ impl LinkControl {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         switching.queue(to, way)
+    }
+
+    /// Queues going back to single player: from the game's `left` on it is on no server, and a
+    /// `join` is refused until a server is chosen. Its number.
+    pub(crate) fn queue_leave(&self, way: Way) -> u64 {
+        let mut switching = self
+            .shared
+            .switching
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        switching.queue_leave(way)
+    }
+
+    /// The game is in single player: its link joins nothing now, and what it held of the server
+    /// is given back.
+    pub(crate) fn on_no_server(&self) {
+        if let Ok(mut target) = self.shared.target.lock() {
+            *target = Target::default();
+        }
+        self.shared.now_on(&Target::default());
+        let held = self.shared.leases.lock();
+        let held = held.map(|mut leases| std::mem::take(&mut *leases));
+        // Each closes as it is dropped, with the list free again.
+        drop(held);
     }
 
     /// The switch queued, and what the game said it can do (none from an older game).
@@ -212,28 +242,26 @@ impl GameLink {
         key: Option<&str>,
         punch: Option<Vec<String>>,
     ) -> Result<Self, String> {
-        let joiner: Joiner = Box::new(|address, id, key, protocol, stun| match stun {
-            Some(stun) => super::punch::join_punched(address, id, key, protocol, stun),
-            None => join(address, id, key, protocol),
-        });
-        let target = Target {
+        Self::to(Target {
             server: server.to_owned(),
             server_id: server_id.to_owned(),
             key: key.map(str::to_owned),
             punch,
-        };
-        Self::start_with(
-            target,
-            joiner,
-            Box::new(super::account::telemetry_token),
-            Box::new(gameplay_telemetry),
-            Prompts::launchers(),
-        )
+        })
+    }
+
+    /// Opens the pipe for a game in single player with ROME VI in it: it is on no server, so it joins
+    /// nothing, records nothing and gets no telemetry token until a switch names one
+    /// ([`LinkControl::queue_switch`]). The player's overlay is answered as online. Only its
+    /// [`Self::session_env`] goes to the game.
+    pub(crate) fn idle() -> Result<Self, String> {
+        Self::to(Target::default())
     }
 
     /// Opens the pipe for a single-player game (Developer mode's "Launch single-player"): the
     /// launcher's private link the runtime starts with, which joins no server, hands out no
-    /// telemetry token and asks nothing. Only its [`Self::session_env`] goes to the game.
+    /// telemetry token and asks nothing. Only its [`Self::session_env`] goes to the game. For a
+    /// build whose single player is the plain game; else [`Self::idle`].
     pub(crate) fn single_player() -> Result<Self, String> {
         const NONE: &str = "A single-player game joins no server.";
         Self::start_with(
@@ -245,6 +273,20 @@ impl GameLink {
                 prompt: Box::new(|| Value::Null),
                 answer: Box::new(|_| Err(NONE.into())),
             },
+        )
+    }
+
+    fn to(target: Target) -> Result<Self, String> {
+        let joiner: Joiner = Box::new(|address, id, key, protocol, stun| match stun {
+            Some(stun) => super::punch::join_punched(address, id, key, protocol, stun),
+            None => join(address, id, key, protocol),
+        });
+        Self::start_with(
+            target,
+            joiner,
+            Box::new(super::account::telemetry_token),
+            Box::new(gameplay_telemetry),
+            Prompts::launchers(),
         )
     }
 
@@ -1491,6 +1533,41 @@ mod tests {
         allowed.store(true, Ordering::Release);
         let got = game_request(&link, 5, json!({ "op": "telemetry-consent" }));
         assert_eq!(got, json!({ "ok": true, "value": { "telemetry": true } }));
+    }
+
+    #[test]
+    fn a_game_in_single_player_with_rome_vi_in_it_is_on_no_server_until_a_switch() {
+        let link = GameLink::idle().unwrap();
+        set_telemetry_notice(true);
+        let poll = json!({ "op": "switch", "protocol": "25", "in_place": false,
+            "why": "single-player", "in_world": false });
+        // Nothing to join, nothing recorded, though the player accepted the notice.
+        for (counter, request) in [
+            (1, json!({ "op": "join", "address": "" })),
+            (2, json!({ "op": "join", "address": "127.0.0.1:30120" })),
+            (3, json!({ "op": "telemetry" })),
+        ] {
+            let got = game_request(&link, counter, request);
+            assert_eq!(got["ok"], false, "{got}");
+        }
+        let got = game_request(&link, 4, json!({ "op": "telemetry-consent" }));
+        assert_eq!(got["value"]["telemetry"], false, "{got}");
+        let got = game_request(&link, 5, poll.clone());
+        assert_eq!(got["value"], json!({ "switch": null }), "{got}");
+        assert!(link
+            .control()
+            .switch_now()
+            .1
+            .is_some_and(|says| !says.in_place));
+        // The player chose a server: the game hears of it on the same poll.
+        let to = SwitchTo {
+            target: target("127.0.0.1:30120", "", None),
+            world: "ab".repeat(16),
+            name: "B".into(),
+        };
+        link.control().queue_switch(to, Way::Restart);
+        let got = game_request(&link, 6, poll);
+        assert_eq!(got["value"]["switch"]["way"], "restart", "{got}");
     }
 
     #[test]

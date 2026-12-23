@@ -80,7 +80,7 @@ export function LauncherSocial({ children }: { children: ReactNode }) {
   const username = useAccount((s) => s.account?.username ?? "")
   const load = useAccount((s) => s.load)
   useEffect(() => void load(), [load])
-  const switching = useStore((s) => !!s.snap?.play?.switching_to)
+  const switching = useStore((s) => s.snap?.play?.can_switch === false)
   const live = useMemo(() => liveChat(id), [id])
   const host = useMemo<SocialHost>(
     () => ({

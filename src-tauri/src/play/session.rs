@@ -20,8 +20,10 @@ pub(crate) struct PlaySession {
     pub(crate) native_menu: Option<String>,
     /// The server the game plays on, while it runs online ([`crate::play::online_play`]).
     pub(crate) online: Option<crate::play::online_play::OnlinePlaying>,
-    /// A switch by restart: the server the next Play joins once this game has closed.
-    pub(crate) join_after_exit: Option<crate::play::OnlineServer>,
+    /// The launcher closes this game to start the next: what that is.
+    pub(crate) after_exit: Option<crate::play::online_play::Next>,
+    /// The anti-cheat beside it, while the game is on a server or on its way to one.
+    pub(crate) guard: crate::play::guard::Seat,
 }
 
 impl PlaySession {

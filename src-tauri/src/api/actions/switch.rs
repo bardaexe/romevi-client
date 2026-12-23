@@ -7,15 +7,17 @@
 use serde_json::{json, Value};
 
 use crate::app::App;
-use crate::play::online_play::same_server;
+use crate::play::online_play::{same_server, Next};
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
 
 impl App {
-    /// Whether the game plays on a server now, so a join becomes a switch.
+    /// Whether a game plays that a join takes to the server: on another one now, or in single
+    /// player with ROME VI in it.
     pub(crate) fn playing_online(&self) -> bool {
         let job = self.jobs.job.lock().unwrap();
-        job.state.running && job.play.online.is_some()
+        let online = job.play.online.as_ref().filter(|_| job.state.running);
+        online.is_some_and(|online| online.takes_a_switch())
     }
 
     /// Switches the playing game to `server`: checked first in the background, the game told
@@ -33,8 +35,8 @@ impl App {
                 .as_ref()
                 .ok_or(msg_str!("Wait for the current job to finish."))?;
             switch_allowed(
-                online.switching_to.is_some(),
-                same_server(&online.server, &server),
+                online.going.is_some(),
+                !online.left && same_server(&online.server, &server),
             )?;
             locked.state.repo.clone().unwrap_or_default()
         };
@@ -43,6 +45,7 @@ impl App {
         ))?;
         let plan = crate::app::switch::Plan {
             package,
+            developer: self.settings.saved.developer(),
             assets: crate::online::preflight::Assets {
                 choice: self.settings.saved.asset_choice(),
                 cache_gb: self.settings.saved.asset_cache_gb(),
@@ -53,29 +56,42 @@ impl App {
         Ok(json!({ "next": "switching" }))
     }
 
-    /// A switch by restart: once the game has closed and its Play ended, the next Play starts
-    /// into the new server with the same build. On the window's look, after the jobs' results.
-    pub(crate) fn join_after_switch(&mut self) {
-        let (server, repo) = {
+    /// Takes the playing game from its server back to single player ([`crate::app::leave`]).
+    pub(crate) fn leave_server(&mut self) -> Result<Value, String> {
+        let job = self.jobs.job.clone();
+        let repo = job.lock().unwrap().state.repo.clone();
+        let restarts = repo.is_some_and(|repo| {
+            self.package_features(&repo)
+                .is_some_and(|features| features.single_player)
+        });
+        crate::app::leave::begin(&job, &self.ctx, restarts)?;
+        Ok(json!({ "next": "leaving" }))
+    }
+
+    /// Once a game the launcher closed for the next one has ended: that one starts with the same
+    /// build, into the new server or into single player. On the window's look, after the jobs'
+    /// results.
+    pub(crate) fn start_after_exit(&mut self) {
+        let (next, repo) = {
             let mut job = self.jobs.job.lock().unwrap();
             if job.state.running {
                 return;
             }
-            let Some(server) = job.play.join_after_exit.take() else {
+            let Some(next) = job.play.after_exit.take() else {
                 return;
             };
-            (server, job.state.repo.clone())
+            (next, job.state.repo.clone())
         };
-        match repo.as_deref().map(|repo| self.project(repo)) {
-            Some(Ok(project)) => {
-                if let Err(error) = self.start_join(project, server) {
-                    self.jobs.job.lock().unwrap().state.log.push(error);
-                }
+        let started = match (repo.as_deref().map(|repo| self.project(repo)), next) {
+            (Some(Ok(project)), Next::Join(server)) => self.start_join(project, server).map(drop),
+            (Some(Ok(project)), Next::SinglePlayer) => {
+                self.start_single_player(project);
+                Ok(())
             }
-            _ => self.jobs.job.lock().unwrap().state.log.push(format!(
-                "Could not start the game into {}: its build is not installed now.",
-                server.name
-            )),
+            _ => Err("Could not start the game again: its build is not installed now.".into()),
+        };
+        if let Err(error) = started {
+            self.jobs.job.lock().unwrap().state.log.push(error);
         }
     }
 }

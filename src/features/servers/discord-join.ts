@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import { getServerInfo } from "@/api/play"
 import { t } from "@/i18n"
 import type { PlayState, ServerJoinable } from "@/lib/types"
+import { onServer } from "@/lib/play"
 import { useStore } from "@/state/store"
 import { joinServer } from "./connect-link"
 
@@ -37,7 +38,7 @@ export async function joinFromDiscord(id: string): Promise<SwitchQuestion | null
     toast(t("servers.link.loading"))
     // The launcher's own state now, not the window's last: a game may have started since.
     const [server] = await Promise.all([getServerInfo(id), useStore.getState().refresh()])
-    const play = useStore.getState().snap?.play ?? null
+    const play = onServer(useStore.getState().snap?.play)
     const name = server.name
     switch (discordJoinStep(server, play)) {
       case "ask":

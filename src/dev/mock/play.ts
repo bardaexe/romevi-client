@@ -45,6 +45,31 @@ function switchTo(server_id: string, name: string) {
   return { next: "switching" }
 }
 
+/** The game goes back to single player: camera up, the server's things undone, the last save. `server=stuck`: it cannot. */
+function leave() {
+  const from = state.play!
+  const playing = state.job!
+  const step = (stage: string, play: typeof state.play, after: () => void) => {
+    state.job = { ...playing, stage }
+    state.play = play
+    changed()
+    setTimeout(after, CHECK_MS)
+  }
+  const stay = () => {
+    state.job = playing
+    state.play = { ...from, switch_error: { id: Date.now(), text: "The camera did not rise." } }
+    changed()
+  }
+  const home = () => {
+    state.job = playing
+    state.play = { ...from, server_id: "", address: "", name: "", local: false }
+    changed()
+  }
+  const going = { ...from, leaving: true, can_switch: false }
+  step(`Leaving ${from.name}`, going, params.get("server") === "stuck" ? stay : () => step("Cleaning up", { ...going, covered: true }, () => step("Loading your game", { ...going, covered: true }, home)))
+  return { next: "leaving" }
+}
+
 /** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
 function joined() {
   return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
@@ -92,6 +117,8 @@ export async function actPlay(action: Action): Promise<unknown> {
       break
     case "server_info":
       return mockServerPage(action.id)
+    case "leave_server":
+      return leave()
     case "join_server":
       if (state.play) return switchTo(action.id, (await mockServerPage(action.id)).name)
       return joined()

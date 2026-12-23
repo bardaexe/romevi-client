@@ -38,7 +38,13 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
     // Joining, and a server's page.
     (
         "play",
-        &["join_lan", "join_local", "join_server", "server_info"],
+        &[
+            "join_lan",
+            "join_local",
+            "join_server",
+            "leave_server",
+            "server_info",
+        ],
     ),
     (
         "settings",

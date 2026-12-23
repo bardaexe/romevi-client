@@ -17,6 +17,13 @@
 //! Requests that name no server (telemetry tokens, the answers about sites) stay the old server's
 //! until the game says it `left` ([`Switching::left_for`]) or has joined the new one.
 //!
+//! **Leaving** to single player goes the same way: `{"switch": null, "leave": {"id", "way"}}`, told once.
+//! `in-place`, when the game said it can (`leave_in_place`): the camera rises, the game covers the
+//! screen, puts back everything of the server's and loads the player's last save, and says so with
+//! the same stages, `loading` for the save and `done` once the player plays. `restart`: it only
+//! covers the screen, and the launcher starts it into single player anew, with the player's own mods.
+//! From `left` on the link is of no server: a `join` is refused until the player chooses one.
+//!
 //! An older launcher refuses both requests and the game stops asking; an older game never asks,
 //! so the launcher has no word of it and switches by restart.
 
@@ -61,8 +68,20 @@ pub(crate) enum Stage {
     Left,
     Cleared,
     Joining,
+    /// Leaving to single player: the player's last save loads.
+    Loading,
     Done,
     Failed,
+}
+
+impl Stage {
+    /// The old server is behind the game.
+    pub(crate) fn is_past_the_server(self) -> bool {
+        match self {
+            Stage::Covered | Stage::Failed => false,
+            Stage::Left | Stage::Cleared | Stage::Joining | Stage::Loading | Stage::Done => true,
+        }
+    }
 }
 
 /// What the game said on its last `switch` poll.
@@ -79,13 +98,20 @@ pub(crate) struct GameSays {
     /// Whether the player is in a server's world.
     #[serde(default)]
     pub in_world: bool,
+    /// Whether it can go back to single player in place now, and why not: `mods` when the player's
+    /// own were held back for this run.
+    #[serde(default)]
+    pub leave_in_place: bool,
+    #[serde(default)]
+    pub leave_why: Option<String>,
 }
 
-/// A switch queued for the game, and how far it got.
+/// A switch queued for the game, or its leaving, and how far it got.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pending {
     pub id: u64,
-    pub to: SwitchTo,
+    /// Where it goes; none: back to single player.
+    pub to: Option<SwitchTo>,
     pub way: Way,
     /// The game was told (its poll was answered with it).
     pub told: bool,
@@ -105,6 +131,15 @@ pub(crate) struct Switching {
 impl Switching {
     /// Queues a switch to `to`, replacing one not yet told: its number.
     pub(crate) fn queue(&mut self, to: SwitchTo, way: Way) -> u64 {
+        self.put(Some(to), way)
+    }
+
+    /// Queues going back to single player: its number.
+    pub(crate) fn queue_leave(&mut self, way: Way) -> u64 {
+        self.put(None, way)
+    }
+
+    fn put(&mut self, to: Option<SwitchTo>, way: Way) -> u64 {
         self.next_id += 1;
         self.pending = Some(Pending {
             id: self.next_id,
@@ -126,11 +161,14 @@ impl Switching {
             return json!({ "switch": null });
         };
         pending.told = true;
-        let name: String = pending.to.name.chars().take(NAME_MAX_CHARS).collect();
+        let Some(to) = &pending.to else {
+            return json!({ "switch": null, "leave": { "id": pending.id, "way": pending.way } });
+        };
+        let name: String = to.name.chars().take(NAME_MAX_CHARS).collect();
         json!({ "switch": {
             "id": pending.id,
-            "address": pending.to.target.server,
-            "world": pending.to.world,
+            "address": to.target.server,
+            "world": to.world,
             "name": name,
             "telemetry": telemetry,
             "proximity_voice": voice,
@@ -155,15 +193,14 @@ impl Switching {
         Ok(json!({}))
     }
 
-    /// The new server, once the game told it left the old one for it. The game tells `left` when
-    /// the old server is behind it, and asks nothing of the new one before `cleared`.
-    pub(crate) fn left_for(&self) -> Option<&Target> {
+    /// The new server, once the game told it left the old one for it; the empty one of single
+    /// player. The game tells `left` when the old server is behind it, and asks nothing of the new
+    /// one before `cleared`.
+    pub(crate) fn left_for(&self) -> Option<Target> {
         let pending = self.pending.as_ref()?;
-        let left = matches!(
-            pending.stage?,
-            Stage::Left | Stage::Cleared | Stage::Joining | Stage::Done
-        );
-        left.then_some(&pending.to.target)
+        let to = pending.to.as_ref();
+        (pending.stage?.is_past_the_server())
+            .then(|| to.map_or_else(Target::default, |to| to.target.clone()))
     }
 }
 
@@ -190,6 +227,7 @@ mod tests {
             in_place,
             why: (!in_place).then(|| "streamed".into()),
             in_world: true,
+            ..GameSays::default()
         }
     }
 
@@ -232,6 +270,26 @@ mod tests {
             switching.told(id, "somewhere", None).is_err(),
             "no such stage"
         );
+    }
+
+    #[test]
+    fn leaving_is_told_once_and_puts_the_link_on_no_server() {
+        let mut switching = Switching::default();
+        let id = switching.queue_leave(Way::InPlace);
+        assert_eq!(
+            switching.polled(says(true), true, true),
+            json!({ "switch": null, "leave": { "id": id, "way": "in-place" } })
+        );
+        assert_eq!(
+            switching.polled(says(true), true, true),
+            json!({ "switch": null })
+        );
+        switching.told(id, "covered", None).unwrap();
+        assert_eq!(switching.left_for(), None, "still the server's");
+        for stage in ["left", "cleared", "loading", "done"] {
+            switching.told(id, stage, None).unwrap();
+            assert_eq!(switching.left_for(), Some(Target::default()), "{stage}");
+        }
     }
 
     #[test]

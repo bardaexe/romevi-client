@@ -73,7 +73,7 @@ export const state = {
   session: (params.get("playing") ? { at: Date.now() / 1000 - 600, fps: null } : null) as Snapshot["job"]["session"],
   /** ?server=1 with ?playing: the game plays on a server. */
   play: (params.get("playing") && params.get("server")
-    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, covered: false, can_switch: true, switch_error: null }
+    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null }
     : null) as Snapshot["play"],
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,

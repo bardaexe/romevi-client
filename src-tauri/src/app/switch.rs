@@ -13,7 +13,7 @@
 //!   when the game is stuck at a stage ([`overdue`]), the switch goes on by restart;
 //! - **by restart**, otherwise: the game covers the screen, the launcher closes it the way Stop
 //!   does, and once the Play has ended starts it into the new server
-//!   ([`crate::play::PlaySession::join_after_exit`], taken by the launcher's next look).
+//!   ([`crate::play::PlaySession::after_exit`], taken by the launcher's next look).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -24,6 +24,8 @@ use crate::app::run::stage;
 use crate::core::notify::Ctx;
 use crate::online::preflight::{self, Assets};
 use crate::online::switch::{GameSays, Stage, SwitchTo, Target, Way};
+use crate::play::guard::Guard;
+use crate::play::online_play::{Going, Next};
 use crate::play::OnlineServer;
 
 /// The longest a game may stay at one stage of a switch in place; then it goes on by restart
@@ -35,12 +37,14 @@ pub(crate) const SWITCH_LIMIT: Duration = Duration::from_secs(120);
 const COVER_WAIT: Duration = Duration::from_secs(5);
 
 /// How often a switch's progress is looked at.
-const FOLLOW_TICK: Duration = Duration::from_millis(250);
+pub(crate) const FOLLOW_TICK: Duration = Duration::from_millis(250);
 
 /// What a switch needs of the build that plays: its package (protocol and home) and what the
 /// player allows of streamed assets.
 pub(crate) struct Plan {
     pub(crate) package: PathBuf,
+    /// Developer mode is on: the game plays without the anti-cheat.
+    pub(crate) developer: bool,
     pub(crate) assets: Assets,
 }
 
@@ -48,7 +52,7 @@ pub(crate) struct Plan {
 /// rest happens on a thread of its own.
 pub(crate) fn begin(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: OnlineServer, plan: Plan) {
     if let Some(online) = job.lock().unwrap().play.online.as_mut() {
-        online.switching_to = Some(to.clone());
+        online.going = Some(Going::To(to.clone()));
     }
     stage(job, ctx, &msg!("Switching to {name}", name = to.name));
     let (job, ctx) = (job.clone(), ctx.clone());
@@ -69,6 +73,7 @@ pub(crate) fn begin(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: OnlineServer, plan: Pl
 }
 
 fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
+    guard_again(job, plan);
     if let Err(error) = check(job, ctx, to, plan) {
         return refused(job, ctx, to, error);
     }
@@ -98,6 +103,34 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
     match way {
         Way::InPlace => follow(job, ctx, to, id),
         Way::Restart => restart(job, ctx, to),
+    }
+}
+
+/// From single player the anti-cheat is started again first: a join names its session.
+fn guard_again(job: &Arc<Mutex<Job>>, plan: &Plan) {
+    let (game, repo, seat) = {
+        let locked = job.lock().unwrap();
+        let left = locked
+            .play
+            .online
+            .as_ref()
+            .is_some_and(|online| online.left);
+        let game = locked.process.pid;
+        match game.filter(|_| left && locked.play.guard.is_empty()) {
+            Some(game) => {
+                let repo = locked.state.repo.clone().unwrap_or_default();
+                (game, repo, locked.play.guard.clone())
+            }
+            None => return,
+        }
+    };
+    let say = |line: String| job.lock().unwrap().state.log.push(line);
+    let guard = Guard::again(&repo, &plan.package, game, plan.developer, &say);
+    // The game may have closed meanwhile: then the guard ends here. Under the job's lock, as the
+    // Play's end empties the seat after it took the game off the job.
+    let locked = job.lock().unwrap();
+    if locked.play.online.is_some() {
+        seat.put(guard);
     }
 }
 
@@ -135,9 +168,13 @@ fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
         let mut locked = job.lock().unwrap();
         let line = format!("Could not switch to {}: {error}", to.name);
         locked.state.log.push(line);
-        match locked.play.online.as_mut() {
-            Some(online) => online.refused(error),
-            None => return,
+        let Some(online) = locked.play.online.as_mut() else {
+            return;
+        };
+        online.refused(error);
+        // In single player nothing of ours runs beside the game.
+        if online.left {
+            locked.play.guard.put(None);
         }
     }
     stage(job, ctx, msg_str!("Playing"));
@@ -176,7 +213,7 @@ pub(crate) fn stage_of(stage: Option<Stage>, from: &str, to: &str) -> String {
         None => msg!("Switching to {to}"),
         Some(Stage::Covered) => msg!("Leaving {from}"),
         Some(Stage::Left) => msg_str!("Cleaning up").into(),
-        Some(Stage::Cleared | Stage::Joining | Stage::Done | Stage::Failed) => {
+        Some(_) => {
             msg!("Joining {to}")
         }
     }
@@ -185,7 +222,7 @@ pub(crate) fn stage_of(stage: Option<Stage>, from: &str, to: &str) -> String {
 /// Whether a switch in place is stuck: `at_stage` long at `stage`. The game tells each stage as
 /// it ends, so after `cleared` it waits for the new server to let the player in, which a server
 /// with a queue may hold for as long as it likes: that wait has no limit.
-fn overdue(stage: Option<Stage>, at_stage: Duration) -> bool {
+pub(crate) fn overdue(stage: Option<Stage>, at_stage: Duration) -> bool {
     stage != Some(Stage::Cleared) && at_stage > SWITCH_LIMIT
 }
 
@@ -245,7 +282,8 @@ fn switched(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
             return;
         };
         online.server = to.clone();
-        online.switching_to = None;
+        online.going = None;
+        online.left = false;
         online.control.end_switch();
         let line = format!("Switched to {} ({}).", to.name, to.address);
         locked.state.log.push(line);
@@ -257,6 +295,13 @@ fn switched(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
 /// A switch by restart: the game covers the screen (when it asks the launcher at all), then the
 /// launcher closes it, and the Play that follows joins `to`.
 fn restart(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
+    let text = msg!("Switching to {name}", name = to.name);
+    close_for(job, ctx, Next::Join(to.clone()), &text);
+}
+
+/// Closes the game, once it covered the screen, for the start that follows (`next`); the job reads
+/// `text` meanwhile.
+pub(crate) fn close_for(job: &Arc<Mutex<Job>>, ctx: &Ctx, next: Next, text: &str) {
     let control = job
         .lock()
         .unwrap()
@@ -277,11 +322,11 @@ fn restart(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
     }
     let pid = {
         let mut locked = job.lock().unwrap();
-        locked.play.join_after_exit = Some(to.clone());
+        locked.play.after_exit = Some(next);
         locked.process.ended_by_launcher = true;
         locked.process.pid
     };
-    stage(job, ctx, &msg!("Switching to {name}", name = to.name));
+    stage(job, ctx, text);
     if let Some(pid) = pid {
         crate::platform::stop_program(pid);
     }
@@ -297,6 +342,7 @@ mod tests {
             in_place,
             why: why.map(str::to_owned),
             in_world: true,
+            ..GameSays::default()
         }
     }
 

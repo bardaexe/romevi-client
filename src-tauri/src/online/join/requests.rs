@@ -149,7 +149,7 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             }
             Ok(Value::Null)
         }
-        GameRequest::TelemetryConsent => Ok(json!({ "telemetry": (shared.consent)() })),
+        GameRequest::TelemetryConsent => Ok(json!({ "telemetry": shared.records() })),
         GameRequest::VoiceSettings => voice_settings().map_err(Refusal::from),
         GameRequest::Punch { outside } => {
             let target = shared.target();
@@ -204,7 +204,7 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
             let answer = switching.told(id, &stage, reason)?;
             if let Some(target) = switching.left_for() {
-                shared.now_on(target);
+                shared.now_on(&target);
             }
             Ok(answer)
         }
@@ -252,6 +252,9 @@ fn keep_only(shared: &LinkShared, lease: Lease) -> Result<(), Refusal> {
 /// switch named): the launcher joins for it, with the game's protocol checked.
 fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Value, Refusal> {
     let target = shared.target();
+    if target.server.is_empty() {
+        return Err(msg_str!("Choose a server in ROME VI first.").into());
+    }
     if !address.eq_ignore_ascii_case(&target.server) {
         return Err(
             msg_str!("The game asked for another server than the one it was started for.").into(),
@@ -299,9 +302,9 @@ pub(super) fn portal(
 /// A telemetry token for the player on the server the game plays on.
 fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
     use crate::online::account::TelemetryRefused;
-    // No accepted notice, or Developer mode is on: no token, and the portal is not asked.
+    // Single player, no accepted notice, or Developer mode is on: no token, and the portal is not asked.
     // The game stops for the session and drops what it holds, as when the portal says it is off.
-    if !(shared.consent)() {
+    if !shared.records() {
         return Err(Refusal {
             error: msg_str!("Gameplay telemetry is off in the launcher.").into(),
             code: Some("telemetry_disabled"),
