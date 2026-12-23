@@ -15,6 +15,7 @@
 //! - [`servers`]: the public server list, from the portal.
 //! - [`social`]: friends, messages, profiles and support tickets: the calls of the portal's shared
 //!   UI, sent with the launcher's token.
+//! - [`live`]: what happens in conversations as it happens, on one answer the portal keeps open.
 //! - [`tickets`]: a problem report sent to support as a ticket.
 //! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
@@ -49,6 +50,7 @@ mod keylog;
 pub(crate) mod lan;
 pub(crate) mod link_progress;
 pub(crate) mod links;
+pub(crate) mod live;
 pub(crate) mod local;
 pub(crate) mod overlay;
 pub(crate) mod pc_check;

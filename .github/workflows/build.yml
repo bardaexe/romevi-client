@@ -95,6 +95,10 @@ jobs:
       - name: Check the license lines
         run: python3 scripts/check-licenses.py
 
+      # Nothing ships whose license does not go with the GPL (the Rust side: src-tauri/deny.toml).
+      - name: Check the licenses of the packages
+        run: node scripts/check-packages.mjs
+
       # Which module may use which, and how long files and functions may grow
       # (scripts/layers.toml; what breaks the rules today is in scripts/layers-baseline.*.json).
       - name: Check the layers

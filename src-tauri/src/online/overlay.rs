@@ -16,9 +16,12 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// How often the portal is asked how many messages wait, while the overlay's program does not run
-/// (it hears of them itself).
-const LOOK_EVERY: Duration = Duration::from_secs(60);
+/// The messages that wait are counted again when something happened ([`super::live::mark`]), and
+/// after this long anyway: what the player reads in a browser is not told. Only while the overlay's
+/// program does not run, which hears of them itself.
+const LOOK_EVERY: Duration = Duration::from_secs(600);
+/// The least time between two counts, however much is said.
+const LOOK_AT_MOST: Duration = Duration::from_secs(5);
 /// Nothing waits, or nobody can say.
 const UNREAD_NONE: u32 = 0;
 
@@ -119,20 +122,38 @@ pub(super) fn answer(ask: Ask) -> Result<Value, String> {
     }))
 }
 
-/// How many messages wait unread, as last heard; looked up again on a thread of its own when that
-/// was a while ago, so the game's request is answered at once.
+/// When the messages were counted last, and what had happened by then.
+struct Counted {
+    at: Instant,
+    mark: Option<u64>,
+}
+
+impl Counted {
+    /// Whether to count again, now that `mark` happened.
+    fn is_old(&self, mark: Option<u64>) -> bool {
+        let old = self.at.elapsed();
+        old >= LOOK_EVERY || (self.mark != mark && old >= LOOK_AT_MOST)
+    }
+}
+
+/// How many messages wait unread, as last heard; counted again on a thread of its own when that
+/// is due, so the game's request is answered at once.
 fn waiting() -> u32 {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     static LOOKING: AtomicBool = AtomicBool::new(false);
-    static LOOKED: Mutex<Option<Instant>> = Mutex::new(None);
-    let due = lock(&LOOKED).is_none_or(|at| at.elapsed() >= LOOK_EVERY);
+    static COUNTED: Mutex<Option<Counted>> = Mutex::new(None);
+    let mark = super::live::mark();
+    let due = lock(&COUNTED)
+        .as_ref()
+        .is_none_or(|counted| counted.is_old(mark));
     if due && !LOOKING.swap(true, Ordering::AcqRel) {
-        std::thread::spawn(|| {
+        std::thread::spawn(move || {
             COUNT.store(
                 super::social::unread().unwrap_or(UNREAD_NONE),
                 Ordering::Release,
             );
-            *lock(&LOOKED) = Some(Instant::now());
+            let at = Instant::now();
+            *lock(&COUNTED) = Some(Counted { at, mark });
             LOOKING.store(false, Ordering::Release);
         });
     }
@@ -142,6 +163,20 @@ fn waiting() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_messages_are_counted_when_something_happened() {
+        let counted = |seconds: u64| Counted {
+            at: Instant::now()
+                .checked_sub(Duration::from_secs(seconds))
+                .expect("a clock that ran for a while"),
+            mark: Some(3),
+        };
+        assert!(!counted(30).is_old(Some(3)));
+        assert!(counted(30).is_old(Some(4)));
+        assert!(!counted(1).is_old(Some(4)), "not at every word");
+        assert!(counted(600).is_old(Some(3)));
+    }
 
     #[test]
     fn the_game_gets_the_key_and_two_names_and_nothing_else() {

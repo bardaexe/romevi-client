@@ -5,9 +5,9 @@
 // (src-tauri/src/online/social.rs), which holds the account's token. A call the package's
 // `SocialApi` gains and this file lacks is a type error.
 
-import type { ChatClient, RequestFailure, SocialApi } from "@romevi/social"
-import { backend, isMock } from "./backend"
-import type { SocialCall, SocialRefusal } from "./types/social"
+import type { RequestFailure, SocialApi } from "@romevi/social"
+import { backend } from "./backend"
+import type { SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "./types/social"
 
 /** A refused call as the package reads one: the portal's status, code and message. */
 export class SocialError extends Error implements RequestFailure {
@@ -33,7 +33,8 @@ async function ask<Answer>(call: SocialCall): Promise<Answer> {
   }
 }
 
-export const socialApi: SocialApi = {
+/** The package's calls, but for its live connection's (`liveChat`). */
+export const socialApi: Omit<SocialApi, "chatToken"> = {
   friends: () => ask({ name: "friends" }),
   requestFriend: (username) => ask({ name: "requestFriend", username }),
   acceptFriend: (user) => ask({ name: "acceptFriend", user }),
@@ -43,7 +44,6 @@ export const socialApi: SocialApi = {
   profile: (user) => ask({ name: "profile", user }),
   report: (kind, target, reason, details) => ask({ name: "report", kind, target, reason, details }),
 
-  chatToken: () => ask({ name: "chatToken" }),
   conversation: (id) => ask({ name: "conversation", id }),
   sendMessage: (conversation, text) => ask({ name: "sendMessage", conversation, text }),
   markRead: (conversation) => ask({ name: "markRead", conversation }),
@@ -61,5 +61,17 @@ export const socialApi: SocialApi = {
   closeTicket: (id) => ask({ name: "closeTicket", id }),
 }
 
-/** The connection new messages come on: the package's own (Stream's client), or in a browser the mock's stand-in. */
-export const chatClient: ((apiKey: string) => Promise<ChatClient>) | undefined = !isMock ? undefined : async (apiKey) => (await backend()).chatClient!(apiKey)
+/** What the live connection reads (live-chat.ts). */
+export interface ChatCalls {
+  conversations(): Promise<{ conversations: SocialSummary[]; unread: number }>
+  /** A conversation's latest messages, or those before the message `before`. */
+  thread(id: string, before: string | null): Promise<{ messages: SocialLine[] }>
+  /** What happened since the place `after`: answered when something did, or after a while. */
+  news(after: string | null): Promise<SocialNews>
+}
+
+export const chatCalls: ChatCalls = {
+  conversations: () => ask({ name: "conversations" }),
+  thread: (id, before) => ask({ name: "thread", id, before }),
+  news: (after) => ask({ name: "news", after }),
+}

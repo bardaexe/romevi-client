@@ -32,7 +32,7 @@ import { mockBarDo, mockBarInfo } from "./mock/overlay"
 import { actPlay } from "./mock/play"
 import { actSaves } from "./mock/saves"
 import { actSettings } from "./mock/settings"
-import { chatClient, social } from "./mock/social"
+import { social } from "./mock/social"
 import { snapshot } from "./mock/snapshot"
 import { CHANGED, changed, listeners, SKIP, state } from "./mock/state"
 import { actSystem } from "./mock/system"
@@ -67,7 +67,6 @@ export const mockBackend = {
   probeLink: (link: string) => mockProbe(link),
   ...online,
   social,
-  chatClient,
   benchSend,
   snapshot: async () => snapshot(),
   act,

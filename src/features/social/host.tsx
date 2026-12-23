@@ -4,7 +4,8 @@
 import { createQueryClient, SocialProvider, type Friend, type Place, type SocialApi, type SocialHost, type Text } from "@romevi/social"
 import { useEffect, useMemo, type ReactNode } from "react"
 import { openLink } from "@/api/links"
-import { chatClient, socialApi, SocialError } from "@/api/social"
+import { liveChat } from "@/api/live-chat"
+import { socialApi, SocialError } from "@/api/social"
 import { joinServer } from "@/features/servers/connect-link"
 import { useOpenServer } from "@/features/servers/open-server"
 import { intlLocale, t, useLocale, type Key } from "@/i18n"
@@ -42,7 +43,7 @@ function endedSignIn(error: unknown): never {
 
 const calls = Object.fromEntries(
   Object.entries(socialApi).map(([name, call]) => [name, (...values: never[]) => (call as (...values: never[]) => Promise<unknown>)(...values).catch(endedSignIn)]),
-) as unknown as SocialApi
+) as unknown as typeof socialApi
 
 /** Signed out, the provider stays where it is (nothing under it is made anew) and messages are off. */
 const signedOutCalls: SocialApi = {
@@ -79,11 +80,12 @@ export function LauncherSocial({ children }: { children: ReactNode }) {
   const username = useAccount((s) => s.account?.username ?? "")
   const load = useAccount((s) => s.load)
   useEffect(() => void load(), [load])
+  const live = useMemo(() => liveChat(id), [id])
   const host = useMemo<SocialHost>(
     () => ({
       me: { id, username, staff: false },
-      api: id ? calls : signedOutCalls,
-      chatClient,
+      api: id ? { ...calls, chatToken: () => live.chatToken().catch(endedSignIn) } : signedOutCalls,
+      chatClient: live.chatClient,
       open,
       joinFriend,
       // A new function per language: what shows the words draws them again.
@@ -91,7 +93,7 @@ export function LauncherSocial({ children }: { children: ReactNode }) {
       locale: intlLocale(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `locale` is what `t` and `intlLocale` read.
-    [id, username, locale],
+    [id, username, locale, live],
   )
   return (
     <SocialProvider host={host} queryClient={queryClient}>

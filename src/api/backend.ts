@@ -6,7 +6,6 @@
 // Which one is chosen once; every function in src/api goes through `backend()` or `act`.
 
 import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
-import type { ChatClient } from "@romevi/social"
 import { inGame } from "@/lib/shell"
 import { invokeFromOverlay, onOverlayChange } from "./social-link"
 import type { BarInfo } from "./types/ingame-bar"
@@ -34,8 +33,6 @@ export interface Backend {
   lanServers(): Promise<LocalServer[]>
   /** A call of the friends, messages and support views; a refusal is thrown as a `SocialRefusal`. */
   social(call: SocialCall): Promise<unknown>
-  /** Only the browser mock's: its stand-in for the live connection of messages. */
-  chatClient?(apiKey: string): Promise<ChatClient>
   accountStatus(): Promise<Account | null>
   accountSignIn(): Promise<Account>
   accountSignOut(): Promise<void>

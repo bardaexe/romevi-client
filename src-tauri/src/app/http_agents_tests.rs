@@ -19,6 +19,7 @@ fn every_agent_keeps_its_settings() {
         ("release asset", crate::build::release::ASSET_HTTP),
         ("reshade", crate::mods::reshade::RESHADE_HTTP),
         ("account", crate::online::account::ACCOUNT_HTTP),
+        ("account events", crate::online::live::EVENTS_HTTP),
         ("portal check", crate::online::portal_reach::REACH_HTTP),
         ("portal client", crate::online::client::CLIENT_HTTP),
         (
@@ -48,6 +49,7 @@ fn every_agent_keeps_its_settings() {
             "release asset: connect 30 read 120 total - redirects - proxy-env false agent launcher",
             "reshade: connect 20 read 60 total - redirects - proxy-env false agent launcher",
             "account: connect 8 read - total 20 redirects - proxy-env true agent launcher",
+            "account events: connect 8 read 60 total - redirects 0 proxy-env true agent launcher",
             "portal check: connect 2 read - total 3 redirects - proxy-env true agent launcher",
             "portal client: connect 15 read 60 total - redirects - proxy-env false agent launcher",
             "client runtimes: connect 15 read 60 total - redirects - proxy-env false agent launcher",

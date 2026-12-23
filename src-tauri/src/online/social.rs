@@ -7,9 +7,8 @@
 //! The window asks with a [`Call`]; the launcher adds its bearer token ([`super::account::token`]),
 //! which the window never sees, and hands back the portal's own JSON unchanged but for the
 //! pictures, whose paths on the portal become whole addresses. A refusal keeps the portal's
-//! status, code and message ([`Failure`]): the shared UI decides by them. New messages do not come
-//! this way: the window hears them from Stream itself, with the short-lived token of
-//! [`Call::ChatToken`], which only reads this player's conversations.
+//! status, code and message ([`Failure`]): the shared UI decides by them. New messages come over the
+//! portal's open answer ([`super::live`]), which [`Call::News`] waits at.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -24,6 +23,10 @@ const NOT_FOUND: u16 = 404;
 const NO_ANSWER: u16 = 0;
 /// The longest id or username put in an address, in characters.
 const USER_MAX_CHARS: usize = 36;
+/// The longest id of a message, in characters (the portal's own limit).
+const MESSAGE_MAX_CHARS: usize = 128;
+/// The player's conversations, under the launcher's API.
+const CONVERSATIONS: &str = "/chat/conversations";
 /// The JSON fields that hold a picture's address.
 const PICTURES: [&str; 4] = ["avatar_url", "icon_url", "banner_url", "image"];
 
@@ -60,7 +63,16 @@ pub enum Call {
         reason: String,
         details: String,
     },
-    ChatToken,
+    Conversations,
+    /// A conversation's latest messages, or those before the message `before`.
+    Thread {
+        id: String,
+        before: Option<String>,
+    },
+    /// What happened since the place `after` ([`super::live::news`]): answered here.
+    News {
+        after: Option<String>,
+    },
     Conversation {
         id: String,
     },
@@ -195,6 +207,13 @@ fn user(text: &str) -> Result<&str, Failure> {
     fits.then_some(text).ok_or_else(Failure::not_found)
 }
 
+/// A message's id, as Stream makes them.
+fn message(text: &str) -> Result<&str, Failure> {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-');
+    let fits = !text.is_empty() && text.len() <= MESSAGE_MAX_CHARS && text.bytes().all(plain);
+    fits.then_some(text).ok_or_else(Failure::not_found)
+}
+
 fn request(call: &Call) -> Result<Request, Failure> {
     let ask = |method, path: String, body| Request { method, path, body };
     let get = |path: String| ask("GET", path, None);
@@ -223,7 +242,15 @@ fn request(call: &Call) -> Result<Request, Failure> {
             "/player-reports".into(),
             json!({ "kind": kind, "target": target, "reason": reason, "details": details }),
         ),
-        Call::ChatToken => get("/chat/token".into()),
+        Call::Conversations => get(CONVERSATIONS.into()),
+        Call::Thread { id: talk, before } => {
+            let latest = format!("{CONVERSATIONS}/{}", id(talk)?);
+            get(match before {
+                Some(before) => format!("{latest}?before={}", message(before)?),
+                None => latest,
+            })
+        }
+        Call::News { .. } => return Err(Failure::not_found()),
         Call::Conversation { id: talk } => get(format!("/chat/conversations/{}", id(talk)?)),
         Call::SendMessage { conversation, text } => post(
             format!("/chat/conversations/{}/messages", id(conversation)?),
@@ -294,17 +321,38 @@ fn whole_pictures(answer: &mut Value, base: &str) {
 pub(super) fn unread() -> Option<u32> {
     let token = account::token()?;
     let answer: Value = account::agent()
-        .get(&url("/chat/conversations"))
+        .get(&url(CONVERSATIONS))
         .set("Authorization", &format!("Bearer {token}"))
         .call()
         .ok()?
         .into_json()
         .ok()?;
+    super::live::learn_address(&answer);
     u32::try_from(answer["unread"].as_u64()?).ok()
 }
 
-/// Asks the portal, as the player. Blocks on the network.
+/// Asks the portal, as the player. Blocks on the network, or until something happens
+/// ([`Call::News`]).
 pub fn call(call: &Call) -> Result<Value, Failure> {
+    let base = crate::core::brand::portal_url();
+    if let Call::News { after } = call {
+        let news = super::live::news(after.as_deref()).ok_or_else(Failure::signed_out)?;
+        let mut answer = json!(news);
+        whole_pictures(&mut answer, &base);
+        return Ok(answer);
+    }
+    let mut answer = ask(call)?;
+    match call {
+        Call::Conversations => super::live::learn_address(&answer),
+        Call::MarkRead { .. } => super::live::read_here(),
+        _ => {}
+    }
+    whole_pictures(&mut answer, &base);
+    Ok(answer)
+}
+
+/// One call at the portal, with the player's token; null when it has nothing to say.
+fn ask(call: &Call) -> Result<Value, Failure> {
     let Request { method, path, body } = request(call)?;
     let token = account::token().ok_or_else(Failure::signed_out)?;
     let ask = account::agent()
@@ -327,10 +375,8 @@ pub fn call(call: &Call) -> Result<Value, Failure> {
     if text.is_empty() {
         return Ok(Value::Null);
     }
-    let mut answer: Value = serde_json::from_str(&text)
-        .map_err(|_| Failure::here(msg_str!("The portal's answer could not be read.")))?;
-    whole_pictures(&mut answer, &crate::core::brand::portal_url());
-    Ok(answer)
+    serde_json::from_str(&text)
+        .map_err(|_| Failure::here(msg_str!("The portal's answer could not be read.")))
 }
 
 fn unreachable(error: &dyn std::fmt::Display) -> Failure {
@@ -373,6 +419,12 @@ mod tests {
             line(json!({ "name": "profile", "user": "ana_1" })),
             "GET /users/ana_1"
         );
+        let talk = |before: Value| line(json!({ "name": "thread", "id": ONE, "before": before }));
+        assert_eq!(talk(Value::Null), format!("GET /chat/conversations/{ONE}"));
+        assert_eq!(
+            talk(json!("u1-m7")),
+            format!("GET /chat/conversations/{ONE}?before=u1-m7")
+        );
         let renamed = asked(json!({ "name": "renameGroup", "id": ONE, "group": "Crew" })).unwrap();
         assert_eq!(
             renamed,
@@ -388,6 +440,7 @@ mod tests {
     fn nothing_but_an_id_or_a_name_gets_into_an_address() {
         for call in [
             json!({ "name": "conversation", "id": "../token" }),
+            json!({ "name": "thread", "id": ONE, "before": "m1&x=1" }),
             json!({ "name": "acceptFriend", "user": "" }),
             json!({ "name": "profile", "user": "a/../../me" }),
             json!({ "name": "profile", "user": ".." }),

@@ -6,11 +6,13 @@
 // own JSON, typed by the package's `SocialApi`.
 
 export type SocialCall =
-  | { name: "friends" | "chatToken" | "tickets" }
+  | { name: "friends" | "conversations" | "tickets" }
   | { name: "requestFriend"; username: string }
   | { name: "acceptFriend" | "removeFriend" | "blockPerson" | "unblockPerson" | "profile" | "startDirect"; user: string }
   | { name: "report"; kind: string; target: string; reason: string; details: string }
   | { name: "conversation" | "deleteGroup" | "ticket" | "closeTicket"; id: string }
+  | { name: "thread"; id: string; before: string | null }
+  | { name: "news"; after: string | null }
   | { name: "sendMessage"; conversation: string; text: string }
   | { name: "markRead"; conversation: string }
   | { name: "createGroup"; group: string; members: string[] }
@@ -19,6 +21,37 @@ export type SocialCall =
   | { name: "removeMember"; id: string; user: string }
   | { name: "openTicket"; subject: string; category: string; body: string }
   | { name: "replyToTicket"; id: string; body: string }
+
+/** One message, as the portal answers the launcher. */
+export interface SocialLine {
+  id: string
+  text: string
+  user: { id: string; name: string; image: string | null }
+  created_at: string
+}
+
+/** A conversation in the list. */
+export interface SocialSummary {
+  id: string
+  kind: "direct" | "group"
+  name: string | null
+  owner_id: string | null
+  members: SocialLine["user"][]
+  last: SocialLine | null
+  /** When it last moved. */
+  at: string
+  unread: number
+}
+
+/** What happened since a place (src-tauri/src/online/live.rs `News`), in the names of Stream's events. */
+export interface SocialNews {
+  /** The place to go on from. */
+  after: string
+  /** `message` is left out of a `message.new` that was too long to send. */
+  events: { type: string; channel_id?: string; message?: SocialLine }[]
+  /** Something may have happened that is not here. */
+  missed: boolean
+}
 
 /** Why a call did not work (social.rs `Failure`): the portal's status, code and message; status 0 when it did not answer. */
 export interface SocialRefusal {

@@ -1,13 +1,13 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-// Friends, messages and support in the mock: a portal and a Stream in memory, with made-up people
+// Friends, messages and support in the mock: a portal in memory, with made-up people
 // (src-tauri/src/online/social.rs is the real way to the portal). Writing to Ana, she answers.
 // ?friends=none: no friends, groups or tickets · down: the portal does not answer.
 // ?chat=off: a portal with messages turned off.
 
-import type { ChatClient, ConversationView, Friend, Friends, Person, Profile, TicketDetail } from "@romevi/social"
-import type { SocialCall, SocialRefusal } from "@/api/types/social"
+import type { ConversationView, Friend, Friends, Person, Profile, TicketDetail } from "@romevi/social"
+import type { SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "@/api/types/social"
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
@@ -18,6 +18,10 @@ const ANSWER_MS = 1500
 const LONG_TALK = 70
 /** How long an answer of the mock portal takes, in milliseconds. */
 const DELAY_MS = 60
+/** How long the mock holds a question for news, in milliseconds. */
+const HELD_MS = 20_000
+/** Messages the portal answers at a time. */
+const PAGE = 50
 const NOT_FOUND = 404
 const UNAVAILABLE = 503
 
@@ -101,16 +105,49 @@ const tickets: TicketDetail[] = nobody
 
 let made = 0
 const newId = () => `made-${++made}`
-const listeners = new Set<(event: unknown) => void>()
-const streamUser = (someone: Person) => ({ id: someone.id, name: someone.nickname })
-const streamMessage = (message: Said) => ({ id: message.id, text: message.text, type: "regular", user: streamUser(message.from), created_at: message.at })
+const speaker = (someone: Person) => ({ id: someone.id, name: someone.nickname, image: someone.avatar_url })
+const line = (message: Said): SocialLine => ({ id: message.id, text: message.text, user: speaker(message.from), created_at: message.at })
 
-/** Someone says something: it is kept, and heard at once by who listens (Stream's `message.new`). */
+/** Everything that happened, and who waits to hear of the next. */
+const happened: SocialNews["events"] = []
+const waiting = new Set<() => void>()
+
+function happen(event: SocialNews["events"][number]) {
+  happened.push(event)
+  for (const wake of waiting) wake()
+}
+
+/** What happened since the place `after`: at once, or when something does. */
+async function news(after: string | null): Promise<SocialNews> {
+  if (after !== null && Number(after) >= happened.length)
+    await new Promise<void>((done) => {
+      const wake = () => {
+        waiting.delete(wake)
+        done()
+      }
+      waiting.add(wake)
+      setTimeout(wake, HELD_MS)
+    })
+  return { after: String(happened.length), events: after === null ? [] : happened.slice(Number(after)), missed: false }
+}
+
+const summary = (talk: ConversationView): SocialSummary => {
+  const last = said.get(talk.id)?.at(-1)
+  return { id: talk.id, kind: talk.kind, name: talk.name, owner_id: talk.owner_id, members: talk.members.map(speaker), last: last ? line(last) : null, at: last?.at ?? ago(MINUTES_PER_DAY), unread: unread.get(talk.id) ?? 0 }
+}
+
+function thread(id: string, before: string | null): { messages: SocialLine[] } {
+  const all = said.get(id) ?? []
+  const until = before ? all.findIndex((message) => message.id === before) : all.length
+  return { messages: all.slice(Math.max(0, until - PAGE), until).map(line) }
+}
+
+/** Someone says something: it is kept, and heard at once by who listens. */
 export function say(talk: string, from: Person, text: string): { id: string } {
   const message = { id: newId(), text, from, at: ago(0) }
   said.set(talk, [...(said.get(talk) ?? []), message])
   if (from !== me) unread.set(talk, (unread.get(talk) ?? 0) + 1)
-  for (const listener of listeners) listener({ type: "message.new", channel_id: talk, message: streamMessage(message) })
+  happen({ type: "message.new", channel_id: talk, message: line(message) })
   return { id: message.id }
 }
 
@@ -190,9 +227,13 @@ function friendCall(call: SocialCall): unknown {
 
 function talkCall(call: SocialCall): unknown {
   switch (call.name) {
-    case "chatToken":
+    case "conversations":
       if (query.get("chat") === "off") throw refuse(UNAVAILABLE, "unavailable", "messages are turned off")
-      return { api_key: "mock", user_id: me.id, token: "mock", expires: 0, channel_type: "romevi" }
+      return { conversations: [...talks.values()].map(summary), unread: [...unread.values()].reduce((sum, count) => sum + count, 0) }
+    case "thread":
+      return thread(call.id, call.before)
+    case "news":
+      return news(call.after)
     case "conversation":
       return found(talks.get(call.id))
     case "sendMessage":
@@ -248,32 +289,5 @@ export async function social(call: SocialCall): Promise<unknown> {
   await new Promise((done) => setTimeout(done, DELAY_MS))
   if (query.get("friends") === "down") throw refuse(0, "offline", "Could not reach the ROME VI portal.")
   // Each area knows its own calls; copies, as answers over a network are.
-  return structuredClone(friendCall(call) ?? talkCall(call) ?? supportCall(call) ?? null)
-}
-
-const channel = (talk: ConversationView) => ({
-  channel: { id: talk.id, kind: talk.kind, name: talk.name, owner: talk.owner_id, created_at: ago(MINUTES_PER_DAY), last_message_at: said.get(talk.id)?.at(-1)?.at },
-  members: talk.members.map((member) => ({ user: streamUser(member) })),
-  messages: (said.get(talk.id) ?? []).slice(-1).map(streamMessage),
-  read: [{ user: { id: me.id }, unread_messages: unread.get(talk.id) ?? 0 }],
-})
-
-/** The stand-in for Stream's client. */
-export async function chatClient(): Promise<ChatClient> {
-  return {
-    connectUser: async (_user, token) => void (await token()),
-    disconnectUser: async () => undefined,
-    queryChannels: async () => ({ channels: [...talks.values()].map(channel) }),
-    channel: (_type, id) => ({
-      query: async ({ messages: { limit, id_lt: before } }) => {
-        const all = said.get(id) ?? []
-        const until = before ? all.findIndex((message) => message.id === before) : all.length
-        return { messages: all.slice(Math.max(0, until - limit), until).map(streamMessage) }
-      },
-    }),
-    on: (listener) => {
-      listeners.add(listener)
-      return { unsubscribe: () => void listeners.delete(listener) }
-    },
-  }
+  return structuredClone((await (friendCall(call) ?? talkCall(call) ?? supportCall(call))) ?? null)
 }
