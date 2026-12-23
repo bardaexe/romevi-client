@@ -128,6 +128,21 @@ pub(crate) fn finish_session(
     Some(record)
 }
 
+/// `record` as it is sent by itself when a session ends: without the frame rate and what comes from
+/// its readings (the time to the first one, the dips). They stay on this PC until the owner decides
+/// that they are sent; a session the player shares from its report has them, shown first.
+fn without_frame_rate(
+    record: &crate::bench::session_record::SessionRecord,
+) -> crate::bench::session_record::SessionRecord {
+    let mut sent = record.clone();
+    sent.fps = None;
+    if let Some(telemetry) = sent.tel.as_mut() {
+        telemetry.ttff = None;
+        telemetry.dips = None;
+    }
+    sent
+}
+
 /// A finished session: kept on this PC with every other (bench.rs `keep`), and for a channel
 /// build, sent to the portal's benchmark when the player shares sessions and is signed in. The
 /// sending runs apart, so the job ends at once.
@@ -145,7 +160,9 @@ pub(crate) fn keep_and_share(
         let outcome = match channel {
             None => crate::bench::Shared::NotChannel,
             Some(_) if !sharing => crate::bench::Shared::Off,
-            Some(channel) => crate::bench::share_record(&record, channel, &private),
+            Some(channel) => {
+                crate::bench::share_record(&without_frame_rate(&record), channel, &private)
+            }
         };
         if let Some(line) = outcome.log_line() {
             job.lock().unwrap().state.log.push(line);
@@ -178,5 +195,42 @@ pub(crate) fn record_play_spawn(job: &Arc<Mutex<Job>>, project: &Project, pid: u
             (!project.custom).then_some(project.name.as_str()),
             since,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bench::session_record::{FpsStats, SessionRecord, Telemetry};
+
+    #[test]
+    fn what_is_sent_by_itself_has_no_frame_rate() {
+        let record = SessionRecord {
+            b: Some(format!("git:{}", "a".repeat(40))),
+            len: 600,
+            fps: Some(FpsStats {
+                n: 100,
+                avg: 57.1,
+                ..FpsStats::default()
+            }),
+            tel: Some(Telemetry {
+                ttff: Some(41.2),
+                shp: Some(3.0),
+                dips: Some(2),
+                ..Telemetry::default()
+            }),
+            ..SessionRecord::default()
+        };
+        let sent = without_frame_rate(&record);
+        assert_eq!(sent.fps, None);
+        let told = sent.tel.as_ref().unwrap();
+        assert_eq!((told.ttff, told.dips, told.shp), (None, None, Some(3.0)));
+        // Nothing else is changed, and this PC keeps it all.
+        let back = SessionRecord {
+            fps: record.fps.clone(),
+            tel: record.tel.clone(),
+            ..sent
+        };
+        assert_eq!(back, record);
     }
 }
