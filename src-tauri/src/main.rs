@@ -56,7 +56,7 @@ fn main() {
     crate::core::startup_trace::mark("old folders");
     let args: Vec<String> = std::env::args().collect();
     match window::companion::asked(&args) {
-        Some(game) => window::companion::run(game),
+        Some(asked) => std::process::exit(window::companion::answer(&asked)),
         None => window::run(),
     }
 }

@@ -75,6 +75,8 @@ match = [
     "src-tauri/src/online/attach.rs",
     "src-tauri/src/online/attached.rs",
     "src-tauri/src/online/mod_home.rs",
+    "src-tauri/src/online/mod_feed.rs",
+    "src-tauri/src/online/mod_feed_tests.rs",
     "src-tauri/src/window/companion.rs",
     "src-tauri/tests/companion.rs",
     "src-tauri/tests/companion/**",

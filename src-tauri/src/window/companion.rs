@@ -4,7 +4,8 @@
 //! ROME VI beside a game another launcher started: this program without its window
 //! (`romevi social --game <pid>`, started by ROME VI in that game). It answers the game's link and
 //! the player's overlay with the launcher's own code, shows an icon near the clock, and ends with
-//! the game. It installs, updates and changes no build.
+//! the game. It installs, updates and changes no build of the launcher's; ROME VI's own files for such
+//! games it keeps new and whole ([`crate::online::mod_feed`]).
 //!
 //! An open launcher answers such a game itself ([`crate::online::attach`]), and this is not
 //! started.
@@ -29,11 +30,41 @@ const ASKS_WITHIN: Duration = Duration::from_secs(60);
 /// How long it stays after the game ended: a game that starts itself again asks anew.
 const STAYS: Duration = Duration::from_secs(20);
 
-/// The game's process id, when this program was started beside one.
-pub(crate) fn asked(args: &[String]) -> Option<u32> {
+/// Instead of a game: ROME VI's files for other launchers are put right, and this program ends.
+const REPAIR: &str = "--repair";
+
+/// What this program was started for by ROME VI in a game of another launcher.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// To run beside the game of this process.
+    Beside(u32),
+    Repair,
+}
+
+pub(crate) fn asked(args: &[String]) -> Option<Asked> {
     match args {
-        [_, word, flag, pid, ..] if word == WORD && flag == GAME => pid.parse().ok(),
+        [_, word, flag, pid, ..] if word == WORD && flag == GAME => {
+            pid.parse().ok().map(Asked::Beside)
+        }
+        [_, word, flag] if word == WORD && flag == REPAIR => Some(Asked::Repair),
         _ => None,
+    }
+}
+
+/// Does what was asked. Its answer is the program's exit code.
+pub(crate) fn answer(asked: &Asked) -> i32 {
+    match asked {
+        Asked::Beside(game) => {
+            run(*game);
+            0
+        }
+        Asked::Repair => match crate::online::mod_feed::repair() {
+            Ok(_) => 0,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        },
     }
 }
 
@@ -47,7 +78,7 @@ fn over(state: State, waited: Duration, game_runs: bool) -> bool {
 }
 
 /// Runs beside the game of process `game` until it ends.
-pub(crate) fn run(game: u32) {
+fn run(game: u32) {
     let mut context = super::context();
     // Its pages are drawn over the game alone.
     context.config_mut().app.windows.clear();
@@ -134,7 +165,14 @@ mod tests {
 
     #[test]
     fn it_runs_beside_a_game_only_when_started_so() {
-        assert_eq!(asked(&args("romevi.exe social --game 4711")), Some(4711));
+        assert_eq!(
+            asked(&args("romevi.exe social --game 4711")),
+            Some(Asked::Beside(4711))
+        );
+        assert_eq!(
+            asked(&args("romevi.exe social --repair")),
+            Some(Asked::Repair)
+        );
         for other in [
             "romevi.exe",
             "romevi.exe social",

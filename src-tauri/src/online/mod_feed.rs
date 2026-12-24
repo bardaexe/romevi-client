@@ -1,0 +1,310 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+//! New versions of ROME VI for games another launcher starts, and the repair of the one there is
+//! ([`super::mod_home`]): product `mod` on the portal, a ZIP that holds one version's folder.
+//!
+//! What is in it is loaded into a game, so nothing is taken without a manifest signed with a key
+//! this launcher carries, of exactly this download, that names every file. The version is laid in a
+//! folder of its own while the game runs, its manifest last, and used at the game's next start. A
+//! version whose files were changed or lost gets those files back in place.
+
+use std::io::Read;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+
+use super::client::{self, Build, Package};
+use super::feed::Channel;
+use super::mod_home::{self, Manifest, Version};
+use crate::net::release_manifest::{self, Wanted};
+
+const PRODUCT: &str = "mod";
+/// The package's file name on the portal.
+const FILE: &str = "romevi-mod-windows.zip";
+/// The package's own list of its files, which the portal reads. It is the one entry the manifest
+/// does not name.
+const LIST: &str = "SHA256SUMS";
+/// Where a version is made before it is put among the installed ones.
+const MAKING: &str = "downloading";
+/// The file that says who brings a version, and how long another program is waited for.
+const TURN: &str = "update.lock";
+const TURN_WAIT: Duration = Duration::from_secs(1);
+/// How many versions stay: the newest, and the one to go back to.
+const KEPT: usize = 2;
+
+/// Where versions come from: the portal ([`Portal`]); tests bring their own.
+pub(crate) trait Source {
+    /// The downloads the portal lists, as it answers them.
+    fn listed(&self) -> Result<Vec<u8>, String>;
+    /// The signed manifest of a release; none for one without.
+    fn manifest(&self, id: &str) -> Result<Option<String>, String>;
+    /// The release's package at `to`, checked against the size and SHA-256 the portal gave.
+    fn package(&self, build: &Build, to: &Path) -> Result<(), String>;
+}
+
+struct Portal;
+
+impl Source for Portal {
+    fn listed(&self) -> Result<Vec<u8>, String> {
+        client::read_answer(client::portal_get("/api/v1/downloads")?)
+    }
+
+    fn manifest(&self, id: &str) -> Result<Option<String>, String> {
+        let answer = client::portal_get(&format!("/api/v1/downloads/{id}/manifest"))?;
+        let bytes = client::read_up_to(answer, release_manifest::ANSWER_MAX)?;
+        Ok(release_manifest::of_answer(&bytes))
+    }
+
+    fn package(&self, build: &Build, to: &Path) -> Result<(), String> {
+        let package = Package {
+            name: FILE,
+            size: build.size,
+            sha256: &build.sha256,
+        };
+        client::fetch(&client::link_of(&build.id)?, &package, to, &|_| {})
+    }
+}
+
+/// How it is with the next version, for the player's Game page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub(crate) enum Update {
+    Downloading,
+    /// Used at the game's next start.
+    Ready {
+        version: String,
+    },
+    Failed {
+        why: String,
+    },
+}
+
+static NOW: Mutex<Option<Update>> = Mutex::new(None);
+
+pub(crate) fn update() -> Option<Update> {
+    NOW.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn is_now(update: Option<Update>) {
+    *NOW.lock().unwrap_or_else(|e| e.into_inner()) = update;
+}
+
+/// Looks for a newer version than the one in `folder`, which a game runs, on a thread of its own.
+/// `changed` hears of every step. A version made on this PC follows no channel.
+pub(crate) fn follow(folder: &Path, changed: impl Fn() + Send + 'static) {
+    let keys = mod_home::keys();
+    let channel = mod_home::manifest(folder, &keys)
+        .ok()
+        .and_then(|manifest| Channel::parse(&manifest.channel));
+    let Some(channel) = channel else { return };
+    let spawned = std::thread::Builder::new().name("romevi-mod-update".into());
+    let _ = spawned.spawn(move || {
+        let begins = || {
+            is_now(Some(Update::Downloading));
+            changed();
+        };
+        let brought = bring(&mod_home::home(), channel, &keys, &Portal, &begins);
+        is_now(match brought {
+            Ok(None) => None,
+            Ok(Some(version)) => Some(Update::Ready { version }),
+            Err(why) => {
+                eprintln!("ROME VI for other launchers was not updated: {why}");
+                let why = crate::core::i18n::localize(&why);
+                Some(Update::Failed { why })
+            }
+        });
+        changed();
+    });
+}
+
+/// Brings a complete version when there is none, and puts back what is wrong of the newest one:
+/// ROME VI in a game asks for it when it has nothing it may load. Blocks on the network.
+pub(crate) fn repair() -> Result<Option<String>, String> {
+    let (home, keys) = (mod_home::home(), mod_home::keys());
+    if keys.is_empty() {
+        return Err(no_key());
+    }
+    let channel = mod_home::installed(&home)
+        .into_iter()
+        .filter_map(|(_, folder)| mod_home::manifest(&folder, &keys).ok())
+        .find_map(|manifest| Channel::parse(&manifest.channel));
+    let channel = channel.unwrap_or(Channel::Release);
+    bring(&home, channel, &keys, &Portal, &|| {})
+}
+
+fn no_key() -> String {
+    msg_str!("This launcher has no key to check ROME VI's files with.").into()
+}
+
+fn not_signed() -> String {
+    msg_str!("The download is not one ROME VI signed, so it was not used.").into()
+}
+
+/// The channel's version laid in `home` when it is newer than the newest complete one there: its
+/// name, or none when nothing is to do. `begins` is called before the package is downloaded.
+fn bring(
+    home: &Path,
+    channel: Channel,
+    keys: &[&str],
+    source: &dyn Source,
+    begins: &dyn Fn(),
+) -> Result<Option<String>, String> {
+    if keys.is_empty() {
+        return Err(no_key());
+    }
+    let Some(build) = client::pick(&source.listed()?, PRODUCT, FILE, channel)? else {
+        return Ok(None);
+    };
+    let Some(offered) = Version::parse(&build.version) else {
+        return Ok(None);
+    };
+    std::fs::create_dir_all(home).map_err(not_laid)?;
+    // Another program of ROME VI is at it already.
+    let Some(_turn) = crate::platform::Turn::take(&home.join(TURN), TURN_WAIT) else {
+        return Ok(None);
+    };
+    let whole = |folder: &Path| {
+        mod_home::manifest(folder, keys).is_ok_and(|manifest| wrong(folder, &manifest).is_empty())
+    };
+    let newest = mod_home::installed(home)
+        .into_iter()
+        .find(|(_, folder)| whole(folder));
+    if newest.is_some_and(|(version, _)| version >= offered) {
+        return Ok(None);
+    }
+    let text = source.manifest(&build.id)?.ok_or_else(not_signed)?;
+    let manifest = confirmed(&text, &build, channel, keys)?;
+    begins();
+    let making = home.join(MAKING);
+    let _ = std::fs::remove_dir_all(&making);
+    std::fs::create_dir_all(&making).map_err(not_laid)?;
+    let archive = making.join(FILE);
+    let laid = source
+        .package(&build, &archive)
+        .and_then(|()| lay(&archive, &text, &manifest, home, &making));
+    let _ = std::fs::remove_dir_all(&making);
+    laid?;
+    prune(home, &whole);
+    Ok(Some(build.version))
+}
+
+fn not_laid(error: std::io::Error) -> String {
+    msg!("ROME VI's files could not be written: {error}")
+}
+
+/// The manifest `text`, when it is signed with one of `keys`, of exactly this `build`, and names the
+/// files the game loads.
+fn confirmed(
+    text: &str,
+    build: &Build,
+    channel: Channel,
+    keys: &[&str],
+) -> Result<Manifest, String> {
+    let wanted = Wanted {
+        product: PRODUCT,
+        channel: channel.id(),
+        platform: "windows",
+        version: &build.version,
+        name: FILE,
+        size: build.size,
+        sha256: &build.sha256,
+    };
+    let manifest = release_manifest::open(text, keys)
+        .ok()
+        .filter(|manifest| release_manifest::names(manifest, &wanted))
+        .and_then(mod_home::of_a_version)
+        .ok_or_else(not_signed)?;
+    let named = |path: &&str| manifest.files.iter().any(|file| file.path == *path);
+    if mod_home::IN_GAME.iter().all(named) {
+        Ok(manifest)
+    } else {
+        Err(not_signed())
+    }
+}
+
+/// The files of `manifest` that are missing in `folder` or are not as it says, by their paths.
+fn wrong(folder: &Path, manifest: &Manifest) -> Vec<String> {
+    let files = manifest.files.iter();
+    files
+        .filter(|file| !file.is_in(folder))
+        .map(|file| file.path.clone())
+        .collect()
+}
+
+/// Lays the version in `archive` among the installed ones: a new one is made whole in `making`
+/// first; of one that is there already only the wrong files are replaced, as a game may run it.
+fn lay(
+    archive: &Path,
+    text: &str,
+    manifest: &Manifest,
+    home: &Path,
+    making: &Path,
+) -> Result<(), String> {
+    let folder = mod_home::folder_of(home, &manifest.version).ok_or_else(not_signed)?;
+    let made = making.join(&manifest.version);
+    unpack(archive, manifest, &made)?;
+    if !folder.exists() {
+        std::fs::write(made.join(mod_home::MANIFEST), text).map_err(not_laid)?;
+        std::fs::create_dir_all(folder.parent().unwrap_or(home)).map_err(not_laid)?;
+        return std::fs::rename(&made, &folder).map_err(not_laid);
+    }
+    for path in wrong(&folder, manifest) {
+        let (from, to) = (mod_home::at(&made, &path), mod_home::at(&folder, &path));
+        std::fs::create_dir_all(to.parent().unwrap_or(&folder)).map_err(not_laid)?;
+        std::fs::rename(from, to).map_err(not_laid)?;
+    }
+    let new = made.join(mod_home::MANIFEST);
+    std::fs::write(&new, text).map_err(not_laid)?;
+    std::fs::rename(new, folder.join(mod_home::MANIFEST)).map_err(not_laid)
+}
+
+/// The package's files in `folder`, each as the manifest says: one that is not, one that is missing
+/// and one the manifest does not name refuse the whole package.
+fn unpack(archive: &Path, manifest: &Manifest, folder: &Path) -> Result<(), String> {
+    let file = std::fs::File::open(archive).map_err(not_laid)?;
+    let mut package = zip::ZipArchive::new(file).map_err(|_| not_signed())?;
+    for index in 0..package.len() {
+        let entry = package.by_index(index).map_err(|_| not_signed())?;
+        let name = entry.name().map_err(|_| not_signed())?;
+        let name = name.trim_start_matches("./").to_owned();
+        if entry.is_dir() || name == LIST {
+            continue;
+        }
+        let known = manifest.files.iter().find(|file| file.path == name);
+        let to = mod_home::at(folder, &known.ok_or_else(not_signed)?.path);
+        std::fs::create_dir_all(to.parent().unwrap_or(folder)).map_err(not_laid)?;
+        let mut out = std::fs::File::create(&to).map_err(not_laid)?;
+        // Never more than it says, whatever is in the stream.
+        let size = entry.size();
+        std::io::copy(&mut entry.take(size), &mut out).map_err(not_laid)?;
+    }
+    if wrong(folder, manifest).is_empty() {
+        Ok(())
+    } else {
+        Err(not_signed())
+    }
+}
+
+/// Removes the versions older than the [`KEPT`] newest whole ones. One a game runs cannot be moved
+/// and stays.
+fn prune(home: &Path, whole: &dyn Fn(&Path) -> bool) {
+    let mut kept = 0;
+    for (_, folder) in mod_home::installed(home) {
+        if kept < KEPT {
+            kept += usize::from(whole(&folder));
+            continue;
+        }
+        let aside = home.join(MAKING);
+        let _ = std::fs::remove_dir_all(&aside);
+        if std::fs::rename(&folder, &aside).is_ok() {
+            let _ = std::fs::remove_dir_all(&aside);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "mod_feed_tests.rs"]
+mod tests;

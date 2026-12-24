@@ -86,7 +86,7 @@ function Attached({ game }: { game: AttachedGame }) {
         <div className="mt-8 max-w-[760px]">
           <Group>
             <Row label={t("club.game.runtime")} hint={game.known ? game.runtime : t("club.game.runtimeNew", { runtime: game.runtime })} />
-            <Row label={t("club.game.romevi")} hint={game.version} />
+            <Row label={t("club.game.romevi")} hint={<Version game={game} />} />
             <Row label={t("club.game.others")} hint={server ? t("club.game.othersOut") : others === null ? t("club.game.othersUnknown") : others.length ? t("club.game.othersFound", { names: others.join(", ") }) : t("club.game.othersNone")} />
           </Group>
           <p className="mt-6 px-1 text-secondary text-fg-3">{t("club.game.theirs")}</p>
@@ -94,6 +94,16 @@ function Attached({ game }: { game: AttachedGame }) {
       </div>
     </div>
   )
+}
+
+/** ROME VI's version, and the next one on its way. */
+function Version({ game }: { game: AttachedGame }) {
+  const t = useT()
+  const { version, update } = game
+  if (!update) return version
+  if (update.state === "ready") return t("club.game.updateReady", { version, next: update.version })
+  if (update.state === "failed") return t("club.game.updateFailed", { version, why: update.why })
+  return t("club.game.updating", { version })
 }
 
 function Overview({ project }: { project: Project }) {

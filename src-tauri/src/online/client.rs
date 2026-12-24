@@ -21,6 +21,7 @@ use crate::net::release_manifest::{self, Checked, Wanted};
 /// The portal's API.
 pub(crate) const CLIENT_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
 
+const PRODUCT: &str = "client";
 /// The package's file name on the portal.
 pub(crate) const FILE: &str = "romevi-client-windows.zip";
 /// The largest package accepted: a guard against a nonsense size (the checks come after).
@@ -109,7 +110,7 @@ pub(super) fn read_answer(response: ureq::Response) -> Result<Vec<u8>, String> {
     read_up_to(response, MAX_ANSWER)
 }
 
-fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
+pub(super) fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     response
         .into_reader()
@@ -123,19 +124,25 @@ fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>, String> {
 /// this account may not have it).
 pub(crate) fn latest(channel: Channel) -> Result<Option<Build>, String> {
     let bytes = read_answer(portal_get("/api/v1/downloads")?)?;
-    pick(&bytes, channel)
+    pick(&bytes, PRODUCT, FILE, channel)
 }
 
-fn pick(bytes: &[u8], channel: Channel) -> Result<Option<Build>, String> {
+/// The newest `product` for Windows on `channel` in the portal's list, when its package is `file`.
+pub(super) fn pick(
+    bytes: &[u8],
+    product: &str,
+    file: &str,
+    channel: Channel,
+) -> Result<Option<Build>, String> {
     let listed: Vec<Listed> = serde_json::from_slice(bytes)
         .map_err(|_| msg_str!("The portal’s download list could not be read."))?;
     Ok(listed
         .into_iter()
         .find(|runtime| {
-            runtime.product == "client"
+            runtime.product == product
                 && runtime.channel == channel.id()
                 && runtime.platform == "windows"
-                && runtime.file_name == FILE
+                && runtime.file_name == file
                 && runtime.size > 0
                 && runtime.size <= MAX_BYTES
                 && runtime.sha256.len() == SHA256_HEX_LEN
@@ -162,16 +169,21 @@ pub(super) fn valid_version(version: &str) -> bool {
 /// Downloads `build` to `to`, checking its size and SHA-256 against the portal's; `say` hears
 /// the progress about every 5%. Nothing is left at `to` unless it matched.
 pub(crate) fn download(build: &Build, to: &Path, say: &dyn Fn(String)) -> Result<(), String> {
-    let link = read_answer(portal_get(&format!("/api/v1/downloads/{}", build.id))?)?;
-    let link = serde_json::from_slice::<Link>(&link)
-        .map_err(|_| msg_str!("The portal’s download link could not be read."))?
-        .url;
+    let link = link_of(&build.id)?;
     let package = Package {
         name: FILE,
         size: build.size,
         sha256: &build.sha256,
     };
     fetch(&link, &package, to, say)
+}
+
+/// Where the release `id` is downloaded from, for a while.
+pub(super) fn link_of(id: &str) -> Result<String, String> {
+    let link = read_answer(portal_get(&format!("/api/v1/downloads/{id}"))?)?;
+    Ok(serde_json::from_slice::<Link>(&link)
+        .map_err(|_| msg_str!("The portal’s download link could not be read."))?
+        .url)
 }
 
 /// A file the portal links to, and what it must be.
@@ -219,7 +231,7 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
     };
     let manifest = if RELEASE_KEYS.is_empty() { None } else { ask() };
     let wanted = Wanted {
-        product: "client",
+        product: PRODUCT,
         channel: channel.id(),
         platform: "windows",
         version: &build.version,
@@ -307,11 +319,17 @@ mod tests {
         ]);
         let bytes = serde_json::to_vec(&list).unwrap();
         assert_eq!(
-            pick(&bytes, Channel::Release).unwrap().unwrap().id,
+            pick(&bytes, PRODUCT, FILE, Channel::Release)
+                .unwrap()
+                .unwrap()
+                .id,
             "release-client"
         );
         assert_eq!(
-            pick(&bytes, Channel::Dev).unwrap().unwrap().id,
+            pick(&bytes, PRODUCT, FILE, Channel::Dev)
+                .unwrap()
+                .unwrap()
+                .id,
             "dev-client"
         );
         // Another file name, or a broken checksum, is not this package.
@@ -320,9 +338,9 @@ mod tests {
             entry("dev", "client", FILE, "nothex"),
         ]))
         .unwrap();
-        assert_eq!(pick(&other, Channel::Release).unwrap(), None);
-        assert_eq!(pick(&other, Channel::Dev).unwrap(), None);
-        assert!(pick(b"<html>", Channel::Release).is_err());
+        assert_eq!(pick(&other, PRODUCT, FILE, Channel::Release).unwrap(), None);
+        assert_eq!(pick(&other, PRODUCT, FILE, Channel::Dev).unwrap(), None);
+        assert!(pick(b"<html>", PRODUCT, FILE, Channel::Release).is_err());
     }
 
     #[test]

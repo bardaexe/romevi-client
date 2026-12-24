@@ -176,7 +176,7 @@ pub(crate) fn open(manifest: &str, keys: &[&str]) -> Result<Manifest, Refused> {
 }
 
 /// Whether the manifest is of exactly this download.
-fn names(manifest: &Manifest, wanted: &Wanted) -> bool {
+pub(crate) fn names(manifest: &Manifest, wanted: &Wanted) -> bool {
     manifest.product == wanted.product
         && manifest.channel == wanted.channel
         && manifest.platform == wanted.platform

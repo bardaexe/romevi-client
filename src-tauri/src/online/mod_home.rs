@@ -16,11 +16,13 @@ pub(crate) const HOME_VARIABLE: &str = "ROMEVI_MOD_HOME";
 const HOME: [&str; 2] = ["ROME VI", "mod"];
 /// The folder of the installed versions, and the signed manifest in each.
 const VERSIONS: &str = "versions";
-const MANIFEST: &str = "manifest.jws";
+pub(super) const MANIFEST: &str = "manifest.jws";
 /// What the manifest is of.
 const PRODUCT: &str = "mod";
 /// The key of a package made on this PC (`package-local.ps1 -Mod`), for a launcher built to try one.
 const LOCAL_KEY: Option<&str> = option_env!("ROMEVI_MOD_KEY");
+/// What the game's process loads of a version: without these it takes the next older one.
+pub(super) const IN_GAME: [&str; 2] = ["framework/romevi-client.dll", "framework/romevi-lua.dll"];
 /// The longest version, in bytes.
 const VERSION_MAX: usize = 64;
 
@@ -44,40 +46,142 @@ fn is_version(version: &str) -> bool {
         && !version.contains("..")
 }
 
+/// The folder of `version`, there or not; none for another name.
+pub(super) fn folder_of(home: &Path, version: &str) -> Option<PathBuf> {
+    is_version(version).then(|| home.join(VERSIONS).join(version))
+}
+
 /// The folder of an installed version.
 pub(crate) fn version(home: &Path, version: &str) -> Option<PathBuf> {
-    let folder = is_version(version).then(|| home.join(VERSIONS).join(version))?;
-    folder.join(MANIFEST).is_file().then_some(folder)
+    folder_of(home, version).filter(|folder| folder.join(MANIFEST).is_file())
+}
+
+/// A version's place among others, as `crates/romevi-mod` orders them: its numbers, then whether
+/// something follows them (`-dev` comes before the release of the same numbers).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Version {
+    numbers: Vec<u64>,
+    released: bool,
+    text: String,
+}
+
+impl Version {
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let (numbers, rest) = match text.split_once('-') {
+            Some((numbers, rest)) => (numbers, Some(rest)),
+            None => (text, None),
+        };
+        let numbers = numbers.split('.').map(|number| number.parse().ok());
+        Some(Self {
+            numbers: numbers.collect::<Option<_>>()?,
+            released: rest.is_none(),
+            text: text.to_owned(),
+        })
+    }
+}
+
+/// The versions in `home`, whole or not, the newest first.
+pub(super) fn installed(home: &Path) -> Vec<(Version, PathBuf)> {
+    let entries = std::fs::read_dir(home.join(VERSIONS)).into_iter().flatten();
+    let folders = entries.flatten().map(|entry| entry.path());
+    let mut found: Vec<(Version, PathBuf)> = folders
+        .filter(|folder| folder.is_dir())
+        .filter_map(|folder| Some((Version::parse(folder.file_name()?.to_str()?)?, folder)))
+        .collect();
+    found.sort_by(|one, other| other.0.cmp(&one.0));
+    found
+}
+
+/// The keys a version may be signed with.
+pub(super) fn keys() -> Vec<&'static str> {
+    RELEASE_KEYS.iter().copied().chain(LOCAL_KEY).collect()
+}
+
+/// What a version's signed manifest says: its channel, and every file in it.
+#[derive(Clone, Debug)]
+pub(super) struct Manifest {
+    pub version: String,
+    pub channel: String,
+    pub files: Vec<release_manifest::File>,
+}
+
+/// `manifest` as a version's: of the mod, with files that all stay in its folder.
+pub(super) fn of_a_version(manifest: release_manifest::Manifest) -> Option<Manifest> {
+    let files = manifest.files.filter(|_| manifest.product == PRODUCT)?;
+    let inside = |path: &str| {
+        path.split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', ':', '\0']))
+    };
+    files
+        .iter()
+        .all(|file| inside(&file.path))
+        .then_some(Manifest {
+            version: manifest.version,
+            channel: manifest.channel,
+            files,
+        })
+}
+
+/// The manifest of the version in `folder`, when it is signed with one of `keys` and of it.
+pub(super) fn manifest(folder: &Path, keys: &[&str]) -> Result<Manifest, String> {
+    let named = folder.file_name().and_then(|name| name.to_str());
+    std::fs::read_to_string(folder.join(MANIFEST))
+        .ok()
+        .and_then(|text| release_manifest::open(&text, keys).ok())
+        .and_then(of_a_version)
+        .filter(|manifest| named == Some(manifest.version.as_str()))
+        .ok_or_else(not_ours)
+}
+
+fn not_ours() -> String {
+    msg_str!("ROME VI's files are not complete. Install ROME VI for your launcher again.").into()
+}
+
+/// The place of `path` (with `/`) in `folder`.
+pub(super) fn at(folder: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(folder.to_path_buf(), |at, part| at.join(part))
+}
+
+impl release_manifest::File {
+    /// Whether the file in `folder` is as this says.
+    pub(super) fn is_in(&self, folder: &Path) -> bool {
+        super::client_runtimes::file_sha256(&at(folder, &self.path))
+            .is_ok_and(|found| found.eq_ignore_ascii_case(&self.sha256))
+    }
+}
+
+/// The version the game loads at its next start: the newest one whose files it loads are as signed.
+/// The same choice as `crates/romevi-mod` makes.
+pub(crate) fn next(home: &Path) -> Option<PathBuf> {
+    newest(home, &keys())
+}
+
+pub(super) fn newest(home: &Path, keys: &[&str]) -> Option<PathBuf> {
+    let loads = |folder: &PathBuf| {
+        manifest(folder, keys).is_ok_and(|manifest| {
+            let named = |path: &str| manifest.files.iter().find(|file| file.path == path);
+            (IN_GAME.into_iter()).all(|path| named(path).is_some_and(|file| file.is_in(folder)))
+        })
+    };
+    installed(home)
+        .into_iter()
+        .map(|(_, folder)| folder)
+        .find(loads)
 }
 
 /// The file `path` (with `/`) of the version in `folder`, when it is as its signed manifest says.
 pub(crate) fn checked(folder: &Path, path: &str) -> Result<PathBuf, String> {
-    let keys: Vec<&str> = RELEASE_KEYS.iter().copied().chain(LOCAL_KEY).collect();
-    checked_with(folder, path, &keys)
+    checked_with(folder, path, &keys())
 }
 
 fn checked_with(folder: &Path, path: &str, keys: &[&str]) -> Result<PathBuf, String> {
-    let not_ours = || {
-        msg_str!("ROME VI's files are not complete. Install ROME VI for your launcher again.")
-            .to_owned()
-    };
-    let text = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|_| not_ours())?;
-    let manifest = release_manifest::open(&text, keys).map_err(|_| not_ours())?;
-    let of_this = manifest.product == PRODUCT
-        && folder.file_name().and_then(|name| name.to_str()) == Some(manifest.version.as_str());
-    let files = manifest.files.filter(|_| of_this).unwrap_or_default();
-    let listed = files.iter().find(|file| file.path == path);
-    let at = path
-        .split('/')
-        .fold(folder.to_path_buf(), |at, part| at.join(part));
-    let same = |sha256: &str| {
-        super::client_runtimes::file_sha256(&at)
-            .is_ok_and(|found| found.eq_ignore_ascii_case(sha256))
-    };
-    match listed {
-        Some(file) if same(&file.sha256) => Ok(at),
-        _ => Err(not_ours()),
-    }
+    let files = manifest(folder, keys)?.files;
+    files
+        .iter()
+        .find(|file| file.path == path && file.is_in(folder))
+        .map(|file| at(folder, &file.path))
+        .ok_or_else(not_ours)
 }
 
 #[cfg(test)]

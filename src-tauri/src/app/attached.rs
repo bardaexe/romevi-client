@@ -96,6 +96,7 @@ impl Beside {
     }
 
     fn restart_into(&self, ctx: &Ctx, server: &OnlineServer, plan: &Plan) -> Result<(), String> {
+        attached::next_version();
         let (game, _) = attached::game().ok_or(msg_str!("No game is running"))?;
         let home = crate::online::mod_home::home();
         let protocol = crate::online::build_protocol::of_package(&game.version);
@@ -137,6 +138,7 @@ impl Beside {
     }
 
     fn restart_home(&self, ctx: &Ctx) -> Result<(), String> {
+        attached::next_version();
         let (game, _) = attached::game().ok_or(msg_str!("No game is running"))?;
         let _restarting = self.close(|control| control.queue_leave(Way::Restart))?;
         self.start_as_before(ctx, &game)

@@ -231,6 +231,8 @@ export interface AttachedGame {
   program: string
   /** What else is in the game, by the files' names; null until it told. */
   found: { loaders: string[]; vise: string[] } | null
+  /** The next version of ROME VI on its way (src-tauri/src/online/mod_feed.rs `Update`); null when there is none. */
+  update: { state: "downloading" } | { state: "ready"; version: string } | { state: "failed"; why: string } | null
 }
 
 /** `none`: there is none for this launcher. `off`: Developer mode runs without it. */

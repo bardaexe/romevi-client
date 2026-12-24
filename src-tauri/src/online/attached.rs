@@ -177,10 +177,11 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         by_us: false,
         agreed: false,
         link,
-        _overlay: Playing::as_a_mod(folder),
+        _overlay: Playing::as_a_mod(folder.clone()),
     });
     drop(now);
     changed();
+    super::mod_feed::follow(&folder, changed);
     Ok(answer)
 }
 
@@ -315,6 +316,19 @@ pub(crate) fn game() -> Option<(Game, u32)> {
     now.game.as_ref().map(|game| (game.game.clone(), game.pid))
 }
 
+/// The version of ROME VI the game loads at its next start is used for it from then on: a newer one
+/// may have come while it ran.
+pub(crate) fn next_version() {
+    let next = super::mod_home::next(&super::mod_home::home());
+    let name = |folder: &PathBuf| Some(folder.file_name()?.to_str()?.to_owned());
+    if let (Some(folder), Some(game)) = (next, now().game.as_mut()) {
+        if let Some(version) = name(&folder) {
+            game.version = version;
+            game.game.version = folder;
+        }
+    }
+}
+
 /// While held, the game is on its way from one run to the next: it counts as running.
 pub(crate) struct Restarting(());
 
@@ -378,6 +392,8 @@ pub(crate) struct View {
     program: String,
     /// What else is in the game; null until it told.
     found: Option<Found>,
+    /// The next version of ROME VI on its way; null when there is none.
+    update: Option<super::mod_feed::Update>,
 }
 
 /// The game there is, for the pages.
@@ -392,6 +408,7 @@ pub(crate) fn view() -> Option<View> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default(),
         found: game.found.clone(),
+        update: super::mod_feed::update(),
     })
 }
 

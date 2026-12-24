@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -20,6 +21,9 @@ use super::stand_ins::*;
 const KEY_SEED: [u8; 32] = [7; 32];
 /// Bytes of a key's digest that name it.
 const KEY_ID_BYTES: usize = 8;
+/// The version the portal has, and its package's name.
+const NEWER: &str = "0.3.0";
+const PACKAGE: &str = "romevi-mod-windows.zip";
 const SERVER: &str = "127.0.0.1:46060";
 /// The protocol of the server, and how the launcher's own tests are asked to be it.
 const PROTOCOL: &str = "17";
@@ -132,19 +136,28 @@ fn sign_in(roaming: &Path) {
     std::fs::write(folder.join("account.json"), account.to_string()).unwrap();
 }
 
-/// A portal that knows one thing: the ticket the server takes. Its address.
-fn portal() -> String {
+/// What the portal has of ROME VI for other launchers.
+struct Release {
+    listed: Value,
+    manifest: String,
+    package: Vec<u8>,
+}
+
+/// A portal that knows the ticket the server takes, and one release. Its address.
+fn portal(release: Release) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
+    let release = Arc::new(release);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            std::thread::spawn(move || answer(stream));
+            let release = release.clone();
+            std::thread::spawn(move || answer(stream, &release));
         }
     });
     address
 }
 
-fn answer(mut stream: TcpStream) {
+fn answer(mut stream: TcpStream, release: &Release) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let (mut first, mut length) = (String::new(), 0);
     let _ = reader.read_line(&mut first);
@@ -158,45 +171,90 @@ fn answer(mut stream: TcpStream) {
         }
     }
     let _ = reader.take(length).read_to_end(&mut Vec::new());
-    let join = first.starts_with("POST /api/v1/launcher/join ");
-    let (status, body) = if join {
-        (
-            "200 OK",
-            json!({ "ticket": "portal-ticket", "expires_in": 60 }).to_string(),
-        )
-    } else {
-        ("404 Not Found", "{}".into())
+    let said = |value: Value| ("200 OK", value.to_string().into_bytes());
+    let (status, body) = match first.rsplit_once(' ').map_or("", |(asked, _)| asked) {
+        "POST /api/v1/launcher/join" => {
+            said(json!({ "ticket": "portal-ticket", "expires_in": 60 }))
+        }
+        "GET /api/v1/downloads" => said(release.listed.clone()),
+        "GET /api/v1/downloads/m" => said(json!({ "url": "/api/v1/downloads/m/file" })),
+        "GET /api/v1/downloads/m/manifest" => said(json!({ "manifest": release.manifest })),
+        "GET /api/v1/downloads/m/file" => ("200 OK", release.package.clone()),
+        _ => ("404 Not Found", b"{}".to_vec()),
     };
     let _ = write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
+    let _ = stream.write_all(&body);
 }
 
-/// ROME VI's home with one version, signed.
-fn install(root: &Path, this: &Path) {
-    let version = root.join("home").join("versions").join(VERSION);
-    let nui = version.join("framework").join("nui");
-    std::fs::create_dir_all(&nui).unwrap();
-    std::fs::copy(this, nui.join(format!("{OVERLAY}.exe"))).unwrap();
-    std::fs::write(
-        version.join("framework").join("romevi-client.dll"),
-        format!("ROMEVI-SESSION-PROTOCOL={PROTOCOL};"),
-    )
-    .unwrap();
-    let digest = ring::digest::digest(&ring::digest::SHA256, &std::fs::read(this).unwrap());
-    let manifest = json!({ "format": 1, "product": "mod", "channel": "local", "platform": "windows",
-        "version": VERSION,
-        "files": [{ "path": format!("framework/nui/{OVERLAY}.exe"), "sha256": hex(digest.as_ref()) }] });
+/// The files of a version of ROME VI, by path.
+fn files_of(this: &Path, version: &str) -> Vec<(String, Vec<u8>)> {
+    let mark = format!("ROMEVI-SESSION-PROTOCOL={PROTOCOL}; of {version}");
+    vec![
+        ("framework/romevi-client.dll".into(), mark.into_bytes()),
+        ("framework/romevi-lua.dll".into(), b"scripts".to_vec()),
+        (
+            format!("framework/nui/{OVERLAY}.exe"),
+            std::fs::read(this).unwrap(),
+        ),
+    ]
+}
+
+/// The signed manifest of a version, in the package `package`.
+fn manifest(files: &[(String, Vec<u8>)], version: &str, package: &[u8]) -> String {
+    let files: Vec<Value> = files
+        .iter()
+        .map(|(path, bytes)| json!({ "path": path, "sha256": sha256(bytes) }))
+        .collect();
+    let payload = json!({ "format": 1, "product": "mod", "channel": "release", "platform": "windows",
+        "version": version, "files": files,
+        "package": { "name": PACKAGE, "size": package.len(), "sha256": sha256(package) } });
     let key = Ed25519KeyPair::from_seed_unchecked(&KEY_SEED).unwrap();
     let id = ring::digest::digest(&ring::digest::SHA256, key.public_key().as_ref());
     let header = json!({ "alg": "EdDSA", "typ": "romevi-release-manifest+jws",
                          "kid": hex(&id.as_ref()[..KEY_ID_BYTES]) });
     let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
-    let input = format!("{}.{}", part(&header), part(&manifest));
+    let input = format!("{}.{}", part(&header), part(&payload));
     let signature = URL_SAFE_NO_PAD.encode(key.sign(input.as_bytes()));
-    std::fs::write(version.join("manifest.jws"), format!("{input}.{signature}")).unwrap();
+    format!("{input}.{signature}")
+}
+
+/// ROME VI's home with one version, signed.
+fn install(root: &Path, this: &Path) {
+    let folder = root.join("home").join("versions").join(VERSION);
+    let files = files_of(this, VERSION);
+    for (path, bytes) in &files {
+        let at = folder.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, bytes).unwrap();
+    }
+    std::fs::write(folder.join("manifest.jws"), manifest(&files, VERSION, b"")).unwrap();
+}
+
+/// The portal's newer version: its place in the list, its manifest and its package.
+fn newer(this: &Path) -> Release {
+    let files = files_of(this, NEWER);
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (path, bytes) in &files {
+        zip.start_file(path, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    let package = zip.finish().unwrap().into_inner();
+    Release {
+        listed: json!([{ "id": "m", "product": "mod", "channel": "release", "platform": "windows",
+            "version": NEWER, "file_name": PACKAGE, "size": package.len(),
+            "sha256": sha256(&package) }]),
+        manifest: manifest(&files, NEWER, &package),
+        package,
+    }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    hex(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -258,7 +316,7 @@ pub fn run(this: &Path) {
     std::fs::write(at("player/title/story"), "the player's").unwrap();
     install(&root, this);
     sign_in(&at("roaming"));
-    let portal = portal();
+    let portal = portal(newer(this));
     let _server = Ours(
         Command::new(server)
             .args([SERVER_TEST, "--exact", "--ignored"])
@@ -303,6 +361,14 @@ pub fn run(this: &Path) {
         ["fps.dll"]
     );
 
+    // A newer version of ROME VI comes while the game runs, and is not used before its next start.
+    let attached = || whole.call("snapshot", json!({}))["play"]["attached"].clone();
+    wait("the newer version", || {
+        (attached()["update"]["state"] == "ready").then_some(())
+    });
+    assert_eq!(attached()["update"]["version"], NEWER);
+    assert_eq!(attached()["version"], VERSION);
+
     // Not with the other mod; without it once the player agreed.
     let asked = whole.act("play", "join_local");
     assert_eq!(asked["next"], "other_mods");
@@ -333,6 +399,8 @@ pub fn run(this: &Path) {
     );
     assert!(!saves.join("title/story").exists());
     assert_eq!(whole.call("snapshot", json!({}))["play"]["address"], SERVER);
+
+    assert_eq!(attached()["version"], NEWER);
 
     // Back to single player with every mod.
     assert_eq!(whole.act("play", "leave_server")["next"], "leaving");

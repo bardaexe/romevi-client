@@ -89,4 +89,27 @@ player's launcher started it, with its mods and saves, and with a link to this l
 A launcher that runs as administrator answers only games that do: what is asked on this pipe makes it
 start a program.
 
+## New versions and repair
+
+ROME VI's files for such games come from the portal: product `mod`, platform `windows`, channel
+`release` or `dev`, one ZIP `romevi-mod-windows.zip` per version (`src-tauri/src/online/mod_feed.rs`).
+
+- **The ZIP** holds one version's folder as it lies in the home (`framework\` and what else belongs to
+  it) and `SHA256SUMS` at its root, from which the portal lists the files in the signed manifest. The
+  manifest is `manifest.jws` in the version's folder.
+- **What is taken.** Only a package whose manifest is signed with a key this launcher carries, is of
+  exactly this download, channel and version, names `framework/romevi-client.dll` and
+  `framework/romevi-lua.dll`, and names every file in the ZIP with its SHA-256. Anything else is refused
+  before a file of it is laid; without a good manifest it is not even downloaded. A launcher without a
+  key takes nothing. An older version than the installed one is never laid.
+- **When.** Each time a game asks for a launcher, for the channel its version is of. A version made on
+  this PC (channel `local`) follows none. The new version is made aside, put among the others whole, and
+  used at the game's next start, one this launcher makes for a server included. The Game page of the
+  overlay says so. The two newest versions stay.
+- **Repair.** Changed or missing files of the newest version are put back in place from the portal's
+  package, in a folder the game may be running from too; files that are right are not touched.
+  **`romevi.exe social --repair`** does this and nothing else, without a window: exit code 0 when the home
+  is right, 1 when it could not be (why is on the error output). ROME VI in a game starts it when it finds
+  no version it may load; that game goes on without ROME VI.
+
 `src-tauri/tests/companion.rs` goes the whole way with a stand-in game, overlay, portal and server.
