@@ -92,6 +92,7 @@ match = [
     "src-tauri/src/settings/overlay.rs",
     "src-tauri/src/window/social/**",
     "social.html",
+    "public/social-ahead.js",
     "src/social/**",
     "src/lib/shell.ts",
     "src/lib/play.ts",

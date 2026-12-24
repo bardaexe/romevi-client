@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useSyncExternalStore } from "react"
 import { onOverlayShown, overlayCompact, overlayHasCompact, setOverlayCompact } from "@/api/social-link"
 import { setSettings } from "@/api/settings"
 import { run } from "@/state/refresh"
@@ -28,7 +28,8 @@ export function useSavedShape(shown: boolean) {
   useEffect(() => {
     if (saved !== undefined && saved !== overlayCompact()) void setOverlayCompact(saved)
   }, [saved])
-  useEffect(() => {
+  // Before the first picture: the panel's sides are narrower.
+  useLayoutEffect(() => {
     // Closed, its notices are drawn over the whole screen in either shape.
     document.documentElement.toggleAttribute(`data-${PANEL}`, compact && shown)
   }, [compact, shown])

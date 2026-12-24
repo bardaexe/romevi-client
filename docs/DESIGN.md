@@ -567,6 +567,14 @@ players it is ROME VI: no text, commit note or picture calls it by our old worki
 - Its engine is not a browser: no `:has()`, container units, subgrid, `mask-image` or
   `Element.animate` in what is only its own; `overlay.css` and `icon-colour.ts` hold what it needs
   otherwise. Check a change to it in the engine too, not in a browser alone.
+- Its first picture waits for nothing it does not show. `social.html` draws the overlay's shape by itself
+  (the bar, five rows of Servers, the friends list) before the app's files are there; the game draws the
+  same bar and friends list before the page runs, so a change to these places is one in romevi-server
+  too. The first files are the bar, Servers and the shape of the friends list; the other pages, the
+  dialogs and the faces for other scripts are files of their own, loaded when they are needed or once
+  the overlay stands (`src/social/warm.ts`). `public/social-ahead.js` asks the launcher for the first
+  picture's data while the app is still read. `src/social/first-files.test.mjs` holds the sizes.
+  Nothing in it pulses or spins: the engine draws the whole page again for every step.
 - In a browser: `/social.html` over a picture of the game, with the mock, in a frame of the size it has in
   the game; Home opens and closes it, `?compact=1` starts with the panel.
 

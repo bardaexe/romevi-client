@@ -1,40 +1,33 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { FriendsRail } from "@romevi/social"
-import { ProfileView } from "@romevi/social/profile"
-import { ArrowLeft } from "lucide-react"
 import { Direction } from "radix-ui"
-import { useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Toaster } from "sonner"
 import { onLauncherChange } from "@/api/snapshot"
-import { onOverlayShown, overlayDrawn, overlayShown } from "@/api/social-link"
-import { Country } from "@/components/ui/picture"
+import { onOverlayShown, overlayShown } from "@/api/social-link"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
 import { ServersView } from "@/features/servers/servers-view"
-import { SwitchNotice } from "@/features/servers/connect-link"
-import { OtherMods } from "@/features/servers/other-mods"
-import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { useOpenProfile } from "@/features/social/open-profile"
 import { SignedOut } from "@/features/social/signed-out"
 import { isRtl, useLocale, useT } from "@/i18n"
-import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useAccount } from "@/state/account"
 import { scheduleRefresh } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { Bar } from "./bar"
 import { useCompact, useSavedShape } from "./compact"
-import { GameTab } from "./game-tab"
+import { FriendsColumn, Shape } from "./friends-column"
 import { useGiveWay } from "./give-way"
-import { InvitedJoin } from "./invited"
-import { Notices } from "./notices"
-import { OverlaySettingsView } from "./settings-tab"
+import { clearOpening, tellDrawn } from "./opening"
+import { loadGame, loadProfile, loadSettings, warm } from "./warm"
 import { useWayBack } from "./way-back"
 
-/** Every width: the friends list always shows, beside every page. */
-const ALWAYS = "all"
+// The first picture is the bar, Servers and the friends' column: the rest is in files of its own.
+const GameTab = lazy(() => loadGame().then((loaded) => ({ default: loaded.GameTab })))
+const OverlaySettingsView = lazy(() => loadSettings().then((loaded) => ({ default: loaded.OverlaySettingsView })))
+const Profile = lazy(() => loadProfile().then((loaded) => ({ default: loaded.Profile })))
+const Questions = lazy(() => import("./questions").then((loaded) => ({ default: loaded.Questions })))
 
 /** Where notices show over the open overlay: the bar's buttons stay free. */
 const UNDER_THE_BAR = { top: 76, right: 16 }
@@ -51,7 +44,7 @@ function useShown(): boolean {
       cancelAnimationFrame(frame)
       // Two frames on: the first may still be of the page before this change.
       frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => void overlayDrawn(overlayShown()))
+        frame = requestAnimationFrame(() => void tellDrawn().then(warm))
       })
     }
     draws()
@@ -74,9 +67,13 @@ export function Overlay() {
   const shown = useShown()
   const rtl = isRtl(useLocale())
   const ready = useStore((s) => s.snap !== null)
+  const [settled, setSettled] = useState(false)
   useSavedShape(shown)
   useWayBack(shown)
   useGiveWay()
+  useLayoutEffect(clearOpening, [])
+  // Nothing that only may come over the page is drawn with the first picture.
+  useEffect(() => setSettled(true), [])
   useEffect(() => {
     let off: (() => void) | undefined
     void onLauncherChange(scheduleRefresh).then((stop) => {
@@ -88,18 +85,12 @@ export function Overlay() {
   return (
     <Direction.Provider dir={rtl ? "rtl" : "ltr"}>
       <TooltipProvider>
-        <Shell shown={shown}>{shown && ready && <Page />}</Shell>
-        {shown && ready && (
-          <>
-            <ProfilePromptDialog />
-            <TelemetryNotice />
-            <OtherMods />
-            <InvitedJoin />
-          </>
+        <Shell shown={shown}>{shown && <Page ready={ready} />}</Shell>
+        {settled && (
+          <Suspense>
+            <Questions shown={shown} ready={ready} />
+          </Suspense>
         )}
-        {/* Also while it is closed: a switch may be refused after the player went back to the game. */}
-        <SwitchNotice />
-        <Notices shown={shown} />
         <Toaster position="top-right" offset={shown ? UNDER_THE_BAR : undefined} theme="dark" containerAriaLabel={t("shell.notifications")} toastOptions={{ className: "!glass !rounded-lg !text-fg !border-line !text-[13px]" }} />
       </TooltipProvider>
     </Direction.Provider>
@@ -118,7 +109,7 @@ function Shell({ shown, children }: { shown: boolean; children: ReactNode }) {
         <div className="flex min-h-0 flex-1">
           <main className="relative min-w-0 flex-1 overflow-hidden bg-page">{children}</main>
           <div className="w-[clamp(280px,20vw,320px)] shrink-0 bg-page">
-            {signedIn ? <FriendsRail media={ALWAYS} className="flex h-full" /> : <div className="h-full border-s border-line">{loaded && <SignIn />}</div>}
+            {signedIn ? <FriendsColumn /> : <div className="h-full border-s border-line">{loaded ? <SignIn /> : <Shape />}</div>}
           </div>
         </div>
       </div>
@@ -137,28 +128,11 @@ function SignIn() {
   )
 }
 
-/** The tab's page, or the profile opened over it. */
-function Page() {
+/** The tab's page, or the profile opened over it. Servers needs nothing of the launcher's state to draw. */
+function Page({ ready }: { ready: boolean }) {
   const view = useStore((s) => s.view)
   const profile = useOpenProfile((s) => s.user)
-  if (profile) return <Profile user={profile} />
-  if (view === "library") return <GameTab />
-  if (view === "settings") return <OverlaySettingsView />
-  return <ServersView />
-}
-
-/** Someone's profile, as the portal shows it. */
-function Profile({ user }: { user: string }) {
-  const t = useT()
-  const close = useOpenProfile((s) => s.show)
-  return (
-    <div className="h-full overflow-y-auto bg-page">
-      <div className={cn(PAGE_COLUMN, "pt-6 pb-12")}>
-        <button onClick={() => close(null)} className="inline-flex cursor-pointer items-center gap-1.5 text-body text-fg-3 hover:text-fg">
-          <ArrowLeft className="size-4 rtl:rotate-180" /> {t("common.back")}
-        </button>
-        <ProfileView key={user} user={user} flag={(region) => <Country code={region} />} />
-      </div>
-    </div>
-  )
+  if (!profile && view !== "library" && view !== "settings") return <ServersView />
+  if (!ready) return null
+  return <Suspense>{profile ? <Profile user={profile} /> : view === "library" ? <GameTab /> : <OverlaySettingsView />}</Suspense>
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { onOverlayShown, overlayCompact, overlayShown, previewShown } from "@/api/social-link"
 import { framed } from "@/lib/shell"
 import { cn } from "@/lib/utils"
+import { clearOpening } from "./opening"
 
 /** The panel's largest size, and the most of the screen it takes: as the overlay's program has them
  * (romevi-server crates/romevi-nui/src/social/frame.rs). */
@@ -30,6 +31,7 @@ if (framed) {
 export function Preview() {
   const frame = useRef<HTMLIFrameElement>(null)
   const [shape, setShape] = useState<Said["overlay"]>({ open: true, compact: false })
+  useEffect(clearOpening, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Home" && frame.current?.contentWindow?.postMessage("Home", location.origin)
     const onSaid = (event: MessageEvent<Said>) => {

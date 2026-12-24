@@ -1,7 +1,6 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { create } from "zustand"
 import { FlatGroups, Group } from "@/components/ui/group"
 import { AccountGroups } from "@/features/settings/account"
 import { DiscordRows } from "@/features/settings/general-section"
@@ -14,20 +13,13 @@ import { useT, type Key } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { useCompact } from "./compact"
-
-type SettingsTab = "general" | "voice" | "account"
+import { useSettingsTab, type SettingsTab } from "./settings-section"
 
 const SECTIONS = [
   { id: "general", labelKey: "club.settings.general", hintKey: "club.settings.generalHint" },
   { id: "voice", labelKey: "club.settings.voice", hintKey: "settings.voice.description" },
   { id: "account", labelKey: "club.settings.account", hintKey: "settings.account.description" },
 ] as const satisfies readonly { id: SettingsTab; labelKey: Key; hintKey: Key }[]
-
-/** The section on show; the bar's account button opens one too. */
-export const useSettingsTab = create<{ tab: SettingsTab; show(tab: SettingsTab): void }>((set) => ({
-  tab: "general",
-  show: (tab) => set({ tab }),
-}))
 
 /**
  * What can be changed while the game plays: ROME VI's own settings, without folders, storage and

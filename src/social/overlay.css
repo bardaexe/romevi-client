@@ -13,6 +13,11 @@
   background: transparent;
 }
 
+/* The engine draws the whole page again for every step of an animation: what waits stands still. */
+:root[data-overlay] .animate-pulse {
+  animation: none;
+}
+
 /* The panel (compact.ts): round where it hangs over the game, whatever lies over the page too. */
 :root[data-overlay][data-panel] body {
   clip-path: inset(0 round 0 0 16px 16px);

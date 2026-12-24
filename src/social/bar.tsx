@@ -8,7 +8,8 @@ import { closeOverlay } from "@/api/social-link"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useOpenProfile } from "@/features/social/open-profile"
 import { switchShape, useCompact } from "./compact"
-import { useSettingsTab } from "./settings-tab"
+import logo from "./logo.png"
+import { useSettingsTab } from "./settings-section"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { useAccount } from "@/state/account"
@@ -36,7 +37,7 @@ export function Bar() {
   return (
     <header className="relative z-30 flex h-16 shrink-0 items-center gap-8 border-b border-line bg-page ps-5 pe-3">
       <span className="flex items-center gap-3">
-        <img src="/logo.png" alt="" className="h-9 w-auto" draggable={false} />
+        <img src={logo} alt="" className="h-9 w-auto" draggable={false} />
         <span className="font-display text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap text-fg">ROME VI</span>
       </span>
       <nav aria-label={t("club.tabs.label")} className="flex items-center gap-8">

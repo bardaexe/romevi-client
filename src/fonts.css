@@ -1,0 +1,8 @@
+/* Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The window's faces, every script of them: its engine loads a file only when a letter needs it. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/vazirmatn";
+@import "@fontsource/yellowtail/400.css";

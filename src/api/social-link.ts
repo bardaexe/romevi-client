@@ -12,8 +12,10 @@ const ARGUMENTS = "x-social-arguments"
 /** How long after a failed look for changes the next one waits, in milliseconds. */
 const LOOK_AGAIN_MS = 1000
 
-async function post(path: string, args: unknown): Promise<unknown> {
-  const response = await fetch(path, { method: "POST", headers: { [ARGUMENTS]: encodeURIComponent(JSON.stringify(args ?? null)) } })
+const send = (path: string, args: unknown) => fetch(path, { method: "POST", headers: { [ARGUMENTS]: encodeURIComponent(JSON.stringify(args ?? null)) } })
+
+/** What the launcher answered, or what it refused with, thrown. */
+async function read(response: Response): Promise<unknown> {
   const text = await response.text()
   if (response.ok) return text ? JSON.parse(text) : null
   let reason: unknown = text
@@ -26,9 +28,25 @@ async function post(path: string, args: unknown): Promise<unknown> {
   throw reason
 }
 
+const post = async (path: string, args: unknown) => read(await send(path, args))
+
+/** How long an answer asked for ahead is still the news, in milliseconds. */
+const AHEAD_FOR_MS = 5000
+/** What the overlay's first script asked before this file was there, by name and arguments (public/social-ahead.js). */
+type Ahead = Map<string, { answer: Promise<Response>; at: number }>
+
+/** The answer the first script asked for, for the first call of it. */
+function askedAhead(name: string, args: unknown): Promise<Response> | null {
+  const { romeviAhead } = globalThis as { romeviAhead?: Ahead }
+  const key = `${name} ${JSON.stringify(args ?? null)}`
+  const asked = romeviAhead?.get(key)
+  romeviAhead?.delete(key)
+  return asked && performance.now() - asked.at < AHEAD_FOR_MS ? asked.answer : null
+}
+
 /** Calls the launcher's command `name`, as Tauri's `invoke` does in the window. */
 export async function invokeFromOverlay<T>(name: string, args?: Record<string, unknown>): Promise<T> {
-  return (await post(`/api/${name}`, args)) as T
+  return (await read(await (askedAhead(name, args) ?? send(`/api/${name}`, args)))) as T
 }
 
 /** Calls `listener` whenever the launcher's state changed; returns the way to stop. */
@@ -63,9 +81,12 @@ type OverlayWindow = Window & { romeviSocial?: Shown }
 /** In a browser: open from the start, toggled as the game's key does. */
 const preview: Shown = { open: true, compact: false }
 
-/** Whether the overlay is wanted open now. */
+/**
+ * Whether the overlay is wanted open now. Before the program said it, the page draws the open one: it
+ * is started because the player opens it, and one started ahead shows nothing until it is asked for.
+ */
 export function overlayShown(): boolean {
-  return inGame ? !!(window as OverlayWindow).romeviSocial?.open : preview.open
+  return inGame ? ((window as OverlayWindow).romeviSocial?.open ?? true) : preview.open
 }
 
 /** Whether the page is drawn in the panel now, not over the whole screen. */
