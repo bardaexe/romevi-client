@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! The overlay in the game as the game asks for it on its pipe (`social`, once a
+//! The overlay in the game, as the game asks for it on its pipe (`social`, once a
 //! second and at once when the player opens it): the key that opens it, how many messages wait,
 //! and the names of the two links to the program that draws it. That program is the launcher's to
 //! start and to answer (`window/social`): what the overlay shows never goes through the game.

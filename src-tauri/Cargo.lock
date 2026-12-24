@@ -3587,7 +3587,7 @@ dependencies = [
 
 [[package]]
 name = "romevi"
-version = "2.5.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",

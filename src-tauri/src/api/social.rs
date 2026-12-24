@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! What the overlay in the game (the overlay, `src/social/`) may ask of the launcher: a table
+//! What the overlay in the game (`src/social/`) may ask of the launcher: a table
 //! of its own beside the window's commands. The overlay is the launcher's own page, but it runs
 //! beside a game: installing, updating, changing and removing builds, folders on this PC and
 //! Developer mode stay the window's, and are not in it.

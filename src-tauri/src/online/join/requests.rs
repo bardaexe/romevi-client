@@ -112,7 +112,7 @@ pub(super) enum GameRequest {
     Portal,
     /// Whether the player chose another server, and what the game can do now.
     Switch(GameSays),
-    /// The player's overlay (the overlay): its key, and its program's links.
+    /// The player's overlay: its key, and its program's links.
     Social(crate::online::overlay::Ask),
     /// What else is in a game that runs in another runtime, with ROME VI as a mod.
     SelfCheck(crate::online::attached::Found),

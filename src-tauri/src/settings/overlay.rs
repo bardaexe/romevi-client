@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! What opens the overlay in the game (the overlay: friends, messages, servers, settings).
+//! What opens the overlay in the game (friends, messages, servers, settings).
 //! Saved under `overlay` in settings.json; the game asks for it every second
 //! (`online/overlay.rs`), so a change reaches a running game at once.
 
