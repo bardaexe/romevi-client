@@ -60,6 +60,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        src/api/live-chat.ts, src/api/live-chat.test.ts,
        src/dev/mock/social.ts
      social.html, src/social/ and src-tauri/src/window/social/ (every file)
+      src-tauri/tests/companion.rs and src-tauri/tests/companion/ (every file)
+      src-tauri/src/window/companion.rs, src-tauri/src/app/attached.rs, src-tauri/src/play/attached_start.rs,
+        src/features/servers/other-mods.tsx, src/features/servers/other-mods.test.tsx,
      src-tauri/src/api/social.rs, src-tauri/src/settings/overlay.rs, src/lib/shell.ts, src/lib/play.ts,
        src/features/shared/quit-game.tsx, src-tauri/src/app/leave.rs,
        src/api/social-link.ts, src/api/social-link.test.ts,

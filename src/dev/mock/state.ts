@@ -47,6 +47,11 @@ const graphics: Graphics = {
   runtime: { dlss_model: null, fsr_auto_exposure: true, smooth_shaders: false, frame_rate: null, stream_budget: false, skip_intro: true, controls: "auto" },
 }
 
+/** ?attached=1: another launcher started the game, with ROME VI in it; =mods: other mods too. */
+const attached = params.get("attached")
+  ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : [], vise: [] } }
+  : null
+
 export const state = {
   proxyUrl: "",
   selected: (params.get("select") ?? SAMPLE[MAIN_SAMPLE]?.repo ?? null) as string | null,
@@ -73,8 +78,10 @@ export const state = {
   session: (params.get("playing") ? { at: Date.now() / 1000 - 600, fps: null } : null) as Snapshot["job"]["session"],
   /** ?server=1 with ?playing: the game plays on a server. */
   play: (params.get("playing") && params.get("server")
-    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null }
-    : null) as Snapshot["play"],
+    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached: null }
+    : attached && { server_id: "", address: "", name: "", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached }) as Snapshot["play"],
+  /** The player agreed to a start without the other mods. */
+  modsAgreed: false,
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,
   overrides: new Map<string, Graphics>(),

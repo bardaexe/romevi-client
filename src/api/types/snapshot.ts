@@ -215,6 +215,22 @@ export type PlayState = {
   can_switch: boolean
   /** Why the last switch was refused; `id` changes with each, so it is said once. The game stayed where it is. */
   switch_error: { id: number; text: string } | null
+  /** The game another launcher started, with ROME VI in it as a mod (src-tauri/src/online/attached.rs `View`); null for one this launcher started. */
+  attached: AttachedGame | null
+}
+
+/** A game another launcher started, with ROME VI in it. */
+export interface AttachedGame {
+  /** The runtime's name and version. */
+  runtime: string
+  /** Whether that release was checked with ROME VI. */
+  known: boolean
+  /** The version of ROME VI in the game. */
+  version: string
+  /** The runtime's program, by its file name. */
+  program: string
+  /** What else is in the game, by the files' names; null until it told. */
+  found: { loaders: string[]; vise: string[] } | null
 }
 
 /** `none`: there is none for this launcher. `off`: Developer mode runs without it. */

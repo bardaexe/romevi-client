@@ -43,6 +43,23 @@ pub(super) fn single_player_link(romevi: bool) -> Result<GameLink, String> {
     }
 }
 
+/// What ROME VI in the game is told of a start into `server`.
+pub(super) fn told_of_server(
+    link: &GameLink,
+    server: &OnlineServer,
+    strict_handles: bool,
+) -> Vec<(&'static str, String)> {
+    let strict = pages_strict_handles_value(strict_handles);
+    let mut told = link.env();
+    told.extend([
+        (SWITCH_IN_PLACE_ENV, "1".into()),
+        ("ROMEVI_GAME_MODE", "free-roam".into()),
+        ("ROMEVI_SERVER_WORLD", server.world.clone()),
+        (PAGES_STRICT_HANDLES, strict.into()),
+    ]);
+    told
+}
+
 /// The line of a start into `server`, or of single player without one, with what ROME VI in the
 /// game is told.
 pub(super) fn command(start: &GameStart) -> Command {
@@ -53,19 +70,10 @@ pub(super) fn command(start: &GameStart) -> Command {
         link,
         cache,
     } = *start;
-    let mut told = match server {
-        Some(_) => link.env(),
+    let told = match server {
+        Some(server) => told_of_server(link, server, launch.online.pages_strict_handles),
         None => link.session_env(),
     };
-    if let Some(server) = server {
-        let strict = pages_strict_handles_value(launch.online.pages_strict_handles);
-        told.extend([
-            (SWITCH_IN_PLACE_ENV, "1".into()),
-            ("ROMEVI_GAME_MODE", "free-roam".into()),
-            ("ROMEVI_SERVER_WORLD", server.world.clone()),
-            (PAGES_STRICT_HANDLES, strict.into()),
-        ]);
-    }
     runtime::OWN.command(&Start {
         at: package,
         game: &launch.game_dir.join(EXE_NAME),

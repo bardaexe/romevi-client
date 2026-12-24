@@ -111,8 +111,11 @@ pub(crate) fn brand_view(developer: bool) -> BrandView {
 impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
-        self.tick();
-        self.start_after_exit();
+        self.follow_settings();
+        if !self.beside_a_game {
+            self.tick();
+            self.start_after_exit();
+        }
         let projects = self.library.projects.lock().unwrap().clone();
         if let Some(Ok(list)) = &projects {
             if !self.library.kept_synced {
@@ -134,7 +137,9 @@ impl App {
         listed.extend(self.custom_build());
         let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
         // Vice Mods VI reads the installed builds from the launcher's list (vicemods.json).
-        self.sync_vicemods_list_now_and_then();
+        if !self.beside_a_game {
+            self.sync_vicemods_list_now_and_then();
+        }
         let custom: Vec<ProjectView> = self
             .settings
             .saved
@@ -147,6 +152,7 @@ impl App {
             let job = self.jobs.job.lock().unwrap();
             (JobView::from(&*job), PlayView::of(&job))
         };
+        let play = play.or_else(|| self.beside.with(|playing| PlayView::of_attached(playing)));
         if self.jobs.autoplay == crate::app::autoplay::Autoplay::Armed && status != "loading" {
             self.settle_autoplay(&custom, &items, self.job_running().0);
         }

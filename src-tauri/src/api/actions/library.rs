@@ -222,7 +222,7 @@ impl App {
                 serde_json::to_value(adopted).map_err(|error| error.to_string())?
             }
             LibraryAction::Stop => {
-                self.stop_job();
+                self.stop_job_or_game();
                 Value::Null
             }
             LibraryAction::RemoveCustom { repo } => {

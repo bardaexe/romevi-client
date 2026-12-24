@@ -14,6 +14,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
 import { ServersView } from "@/features/servers/servers-view"
 import { SwitchNotice } from "@/features/servers/connect-link"
+import { OtherMods } from "@/features/servers/other-mods"
 import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { useOpenProfile } from "@/features/social/open-profile"
 import { SignedOut } from "@/features/social/signed-out"
@@ -75,6 +76,7 @@ export function Overlay() {
           <>
             <ProfilePromptDialog />
             <TelemetryNotice />
+            <OtherMods />
           </>
         )}
         {/* Also while it is closed: a switch may be refused after the player went back to the game. */}

@@ -335,6 +335,40 @@ pub(crate) fn stop_program(pid: u32) {
     }
 }
 
+/// `program` in `folder` with the rest of a command line as another program wrote it, quotes and all.
+/// Windows only, as the games of other launchers are.
+pub(crate) fn program_with_line(program: &Path, arguments: &str, folder: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(folder);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::raw_arg(&mut command, arguments);
+    #[cfg(not(windows))]
+    command.arg(arguments);
+    command
+}
+
+/// Ends a program that may have started this one: a polite close, then a forced one, of itself
+/// alone. Windows only, as the games of other launchers are.
+pub(crate) fn close_program(pid: u32) {
+    #[cfg(windows)]
+    super::windows::close_program(pid);
+    #[cfg(not(windows))]
+    let _ = pid;
+}
+
+/// The program process `pid` runs, as Windows names it; none elsewhere.
+pub(crate) fn program_of(pid: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        super::windows::process_image(pid)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 /// The id of a running process whose program is `exe`: a game another app (Vice Mods VI)
 /// started from a build's folder. None off Windows, where that app does not run.
 pub(crate) fn pid_of_program(exe: &Path) -> Option<u32> {

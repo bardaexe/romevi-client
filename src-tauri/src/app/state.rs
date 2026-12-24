@@ -44,6 +44,11 @@ pub(crate) struct App {
     pub(crate) started: Instant,
     /// Says that something changed, so the window asks for a new snapshot.
     pub(crate) ctx: Ctx,
+    /// Without a window, beside a game another launcher started (`window/companion.rs`): nothing of
+    /// the builds is looked at or changed.
+    pub(crate) beside_a_game: bool,
+    /// Where a game another launcher started plays.
+    pub(crate) beside: crate::app::attached::Beside,
 }
 
 /// The player's settings, and what the window said about the system.

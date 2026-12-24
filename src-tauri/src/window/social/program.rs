@@ -19,8 +19,6 @@ use super::words::{self, FromProgram, Starting, ToProgram};
 use crate::api::commands::Shared;
 use crate::online::overlay::{Ask, Host, Program};
 
-/// The program in a game package.
-const PROGRAM: [&str; 3] = ["framework", "nui", "romevi-nui.exe"];
 /// The overlay's page among the window's files; the program asks for it as [`INDEX`], which there
 /// is the window's own.
 const PAGE: &str = "social.html";
@@ -140,9 +138,7 @@ impl Club {
         if !cfg!(windows) {
             return Err(msg_str!("the overlay runs on Windows only for now").into());
         }
-        let package = crate::online::overlay::package()
-            .ok_or_else(|| msg_str!("the game has ended").to_owned())?;
-        let program = PROGRAM.iter().fold(package, |path, part| path.join(part));
+        let program = crate::online::overlay::program()?;
         if !program.is_file() {
             return Err(msg_str!("this build has no overlay yet: update it").into());
         }

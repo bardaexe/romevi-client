@@ -228,6 +228,27 @@ pub(crate) fn stop_program(pid: u32) {
     });
 }
 
+/// The same for a program others were started by: only itself is closed, not what it started, which
+/// may be this launcher.
+pub(crate) fn close_program(pid: u32) {
+    std::thread::spawn(move || {
+        let ask = |force: bool| {
+            let mut close = Command::new("taskkill");
+            close.args(["/PID", &pid.to_string()]);
+            if force {
+                close.arg("/F");
+            }
+            hide_window(&mut close);
+            let _ = close.status();
+        };
+        ask(false);
+        std::thread::sleep(STOP_GRACE);
+        if process_alive(pid) {
+            ask(true);
+        }
+    });
+}
+
 /// Whether a ROME VI other than `me` runs, from tasklist's CSV output.
 pub(crate) fn other_launcher_running(me: u32) -> Result<bool, String> {
     let mut command = Command::new("tasklist");
@@ -481,7 +502,7 @@ pub(crate) fn process_names() -> Vec<(u32, String)> {
 }
 
 /// The program a process runs, by its id; None when it cannot be asked.
-fn process_image(pid: u32) -> Option<std::path::PathBuf> {
+pub(crate) fn process_image(pid: u32) -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{

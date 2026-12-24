@@ -374,6 +374,15 @@ impl GameLink {
         ]
     }
 
+    /// The pipe's name and the secret, for the game to be given.
+    pub(super) fn ends(&self) -> (String, String) {
+        (self.endpoint.clone(), self.secret_hex.clone())
+    }
+
+    pub(super) fn secret(&self) -> &str {
+        &self.secret_hex
+    }
+
     /// Why the game left the server, when it said so before closing (its last request).
     pub(crate) fn offline_reason(&self) -> Option<String> {
         self.shared.offline.lock().ok()?.clone()
@@ -646,6 +655,10 @@ mod tests {
 
     impl FakeServer {
         fn start(launcher: bool) -> Self {
+            Self::with(launcher, Fake::start)
+        }
+
+        fn with(launcher: bool, quic: impl FnOnce(Answerer) -> Fake) -> Self {
             let secret = StaticSecret::from([5u8; 32]);
             let key_hex = hex(PublicKey::from(&secret).as_bytes());
             let asked = Arc::new(Mutex::new(Vec::new()));
@@ -657,7 +670,7 @@ mod tests {
                     Some(answer(&secret, &public, launcher, line))
                 })
             };
-            let quic = Fake::start(answerer);
+            let quic = quic(answerer);
             Self {
                 address: quic.address,
                 quic,
@@ -674,6 +687,18 @@ mod tests {
         /// The first word of every line it was asked, in order.
         fn asked(&self) -> Vec<String> {
             self.asked.lock().unwrap().clone()
+        }
+    }
+
+    /// Not a test: the server of tests/companion.rs, which starts this program with this name and
+    /// ends it.
+    #[test]
+    #[ignore]
+    fn a_server_for_the_companions_test() {
+        let port = crate::online::local::DEFAULT_PORT;
+        let _server = FakeServer::with(true, |answerer| Fake::on(port, answerer));
+        loop {
+            std::thread::park();
         }
     }
 

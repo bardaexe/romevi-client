@@ -19,6 +19,7 @@ const play: PlayState = {
   covered: false,
   can_switch: true,
   switch_error: null,
+  attached: null,
 }
 
 it("knows the server the game plays on, and every other one is a switch", () => {

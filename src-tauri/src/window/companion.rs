@@ -1,0 +1,161 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+//! ROME VI beside a game another launcher started: this program without its window
+//! (`romevi social --game <pid>`, started by ROME VI in that game). It answers the game's link and
+//! the player's overlay with the launcher's own code, shows an icon near the clock, and ends with
+//! the game. It installs, updates and changes no build.
+//!
+//! An open launcher answers such a game itself ([`crate::online::attach`]), and this is not
+//! started.
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use tauri::{Emitter, Manager};
+
+use crate::api::commands::Shared;
+use crate::app::App;
+use crate::online::attached::{self, State};
+
+/// How this program is started: the word, and the flag before the game's process id. The id only
+/// says how long to wait for the game to ask; which game it answers is what Windows says.
+const WORD: &str = "social";
+const GAME: &str = "--game";
+/// How often it looks whether the game still runs.
+const LOOK: Duration = Duration::from_secs(1);
+/// How long the game may take to ask.
+const ASKS_WITHIN: Duration = Duration::from_secs(60);
+/// How long it stays after the game ended: a game that starts itself again asks anew.
+const STAYS: Duration = Duration::from_secs(20);
+
+/// The game's process id, when this program was started beside one.
+pub(crate) fn asked(args: &[String]) -> Option<u32> {
+    match args {
+        [_, word, flag, pid, ..] if word == WORD && flag == GAME => pid.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Whether to end: `waited` since the start, and whether the game named at the start runs.
+fn over(state: State, waited: Duration, game_runs: bool) -> bool {
+    match state {
+        State::Playing => false,
+        State::Without(Some(ended)) => ended >= STAYS,
+        State::Without(None) => waited >= ASKS_WITHIN || !game_runs,
+    }
+}
+
+/// Runs beside the game of process `game` until it ends.
+pub(crate) fn run(game: u32) {
+    let mut context = super::context();
+    // Its pages are drawn over the game alone.
+    context.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .setup(move |app| {
+            set_up(app, game)?;
+            Ok(())
+        })
+        .build(context)
+        .expect("ROME VI could not start")
+        .run(|_, event| {
+            // Without a window nothing but `exit` ends it.
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        });
+}
+
+fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::error::Error>> {
+    let handle = tauri_app.handle().clone();
+    super::social::init(handle.clone());
+    let changed = move || {
+        let _ = handle.emit("launcher://changed", ());
+        super::social::changed();
+    };
+    attached::on_change(changed.clone());
+    let ctx = crate::core::notify::Ctx::new(changed);
+    let app = App::beside_a_game(ctx, crate::settings::store::load());
+    // What is on the disk already is not written again.
+    let written = serde_json::to_string_pretty(&app.settings.saved).unwrap_or_default();
+    tauri_app.manage(Shared {
+        app: Mutex::new(app),
+        written: Mutex::new(written),
+    });
+    #[cfg(windows)]
+    icon(tauri_app)?;
+    crate::online::attach::listen();
+    let handle = tauri_app.handle().clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        loop {
+            let runs = crate::platform::process_alive(game);
+            if over(attached::look(), started.elapsed(), runs) {
+                handle.exit(0);
+                return;
+            }
+            std::thread::sleep(LOOK);
+        }
+    });
+    Ok(())
+}
+
+/// The icon near the clock: that ROME VI runs, and the way to end it.
+#[cfg(windows)]
+fn icon(app: &tauri::App) -> tauri::Result<()> {
+    use crate::core::i18n::localize;
+    use tauri::menu::{MenuBuilder, MenuItemBuilder};
+    use tauri::tray::TrayIconBuilder;
+    let quit = localize(msg_str!("Turn ROME VI off for this game"));
+    let quit = MenuItemBuilder::new(quit).build(app)?;
+    let menu = MenuBuilder::new(app).item(&quit).build()?;
+    let mut icon = TrayIconBuilder::new()
+        .tooltip(localize(msg_str!("ROME VI runs with your game")))
+        .menu(&menu)
+        .on_menu_event(|handle, _| handle.exit(0));
+    if let Some(picture) = app.default_window_icon() {
+        icon = icon.icon(picture.clone());
+    }
+    icon.build(app)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(text: &str) -> Vec<String> {
+        text.split(' ').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn it_runs_beside_a_game_only_when_started_so() {
+        assert_eq!(asked(&args("romevi.exe social --game 4711")), Some(4711));
+        for other in [
+            "romevi.exe",
+            "romevi.exe social",
+            "romevi.exe social --game",
+            "romevi.exe social --game x",
+            "romevi.exe romevi://connect/1",
+            "romevi.exe cli status",
+        ] {
+            assert_eq!(asked(&args(other)), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn it_ends_with_the_game_but_waits_for_one_that_starts_itself_again() {
+        let ended = |seconds| State::Without(Some(Duration::from_secs(seconds)));
+        assert!(!over(State::Playing, ASKS_WITHIN * 100, false));
+        assert!(!over(ended(1), ASKS_WITHIN * 100, false));
+        assert!(over(ended(20), Duration::from_secs(30), false));
+        // The game has not asked yet; it closed, or never does.
+        assert!(!over(State::Without(None), Duration::from_secs(5), true));
+        assert!(over(State::Without(None), Duration::from_secs(5), false));
+        assert!(over(State::Without(None), ASKS_WITHIN, true));
+    }
+}

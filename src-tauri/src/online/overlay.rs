@@ -53,7 +53,19 @@ static PROGRAM: Mutex<Option<Box<dyn Program>>> = Mutex::new(None);
 /// The key, its name and the pad's buttons ([`set_keys`]).
 static KEYS: Mutex<Option<(u32, String, u32)>> = Mutex::new(None);
 /// The running game's package, whose `romevi-nui.exe` draws the overlay.
-static PACKAGE: Mutex<Option<PathBuf>> = Mutex::new(None);
+static PACKAGE: Mutex<Option<Package>> = Mutex::new(None);
+
+/// Where the overlay's program is.
+#[derive(Clone, Debug)]
+enum Package {
+    /// In the package of a game this launcher starts.
+    Own(PathBuf),
+    /// In the version of ROME VI that is in a game another launcher started.
+    Mod(PathBuf),
+}
+
+/// The program in either.
+const OVERLAY_PROGRAM: &str = "framework/nui/romevi-nui.exe";
 
 /// The launcher's window brings the overlay's program. Without one (the command
 /// line) a game is told there is no overlay.
@@ -72,7 +84,13 @@ pub(crate) struct Playing;
 
 impl Playing {
     pub(crate) fn from(package: PathBuf) -> Self {
-        *lock(&PACKAGE) = Some(package);
+        *lock(&PACKAGE) = Some(Package::Own(package));
+        Self
+    }
+
+    /// A game another launcher started, with the version of ROME VI in `folder`.
+    pub(super) fn as_a_mod(folder: PathBuf) -> Self {
+        *lock(&PACKAGE) = Some(Package::Mod(folder));
         Self
     }
 }
@@ -86,9 +104,21 @@ impl Drop for Playing {
     }
 }
 
-/// The running game's package.
-pub(crate) fn package() -> Option<PathBuf> {
-    lock(&PACKAGE).clone()
+/// Whether a game runs.
+pub(super) fn has_game() -> bool {
+    lock(&PACKAGE).is_some()
+}
+
+/// The running game's program for the overlay. One of a version in ROME VI's home only when it is
+/// as signed: that folder is not one this launcher installs its builds in.
+pub(crate) fn program() -> Result<PathBuf, String> {
+    let package = lock(&PACKAGE).clone();
+    match package.ok_or(msg_str!("the game has ended"))? {
+        Package::Own(folder) => Ok(OVERLAY_PROGRAM
+            .split('/')
+            .fold(folder, |path, part| path.join(part))),
+        Package::Mod(folder) => super::mod_home::checked(&folder, OVERLAY_PROGRAM),
+    }
 }
 
 fn lock<Held>(held: &Mutex<Held>) -> std::sync::MutexGuard<'_, Held> {

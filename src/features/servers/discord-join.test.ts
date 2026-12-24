@@ -27,6 +27,7 @@ const play: PlayState = {
   covered: false,
   can_switch: true,
   switch_error: null,
+  attached: null,
 }
 
 beforeEach(() => {

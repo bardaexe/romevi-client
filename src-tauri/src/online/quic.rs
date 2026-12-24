@@ -638,9 +638,25 @@ pub(crate) mod tests {
             Self::with(answer, ALPN, &key, &key)
         }
 
+        /// The same on a port of its own, for another process.
+        pub(crate) fn on(port: u16, answer: Answerer) -> Self {
+            let key = ed25519();
+            Self::made(port, answer, ALPN, &key, &key)
+        }
+
         /// A server whose certificate holds `certified`'s public key but which signs the
         /// handshake with `signer`, offering `alpn`.
         pub(crate) fn with(
+            answer: Answerer,
+            alpn: &[u8],
+            certified: &rcgen::KeyPair,
+            signer: &rcgen::KeyPair,
+        ) -> Self {
+            Self::made(0, answer, alpn, certified, signer)
+        }
+
+        fn made(
+            port: u16,
             answer: Answerer,
             alpn: &[u8],
             certified: &rcgen::KeyPair,
@@ -669,7 +685,7 @@ pub(crate) mod tests {
             let config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
             let _runtime = runtime().enter();
             let endpoint =
-                quinn::Endpoint::server(config, SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+                quinn::Endpoint::server(config, SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
                     .unwrap();
             let address = endpoint.local_addr().unwrap();
             let connections = Arc::new(AtomicUsize::new(0));

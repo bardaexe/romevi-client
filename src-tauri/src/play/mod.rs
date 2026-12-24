@@ -38,8 +38,10 @@
 //! - [`second_start`]: no second game while one runs.
 //! - [`release_check`]: whether the channel build about to start is an official one.
 //! - [`guard`]: the anti-cheat's program beside the game.
+//! - [`attached_start`]: a start of a game another launcher started, into a server and back.
 //! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
+pub(crate) mod attached_start;
 pub(crate) mod channel;
 pub(crate) mod channel_crashes;
 pub(crate) mod env;

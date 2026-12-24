@@ -198,7 +198,7 @@ pub(crate) fn way_of(game: Option<&GameSays>) -> (Way, String) {
 }
 
 /// Where the game's link joins for `server`.
-fn target_of(server: &OnlineServer) -> Target {
+pub(crate) fn target_of(server: &OnlineServer) -> Target {
     Target {
         server: server.address.clone(),
         server_id: server.portal_id().to_owned(),
@@ -299,6 +299,20 @@ fn restart(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer) {
     close_for(job, ctx, Next::Join(to.clone()), &text);
 }
 
+/// Waits until the game covered its screen for what was queued on `control`: not at all for one that
+/// never asks the launcher.
+pub(crate) fn wait_for_cover(control: &crate::online::join::LinkControl) {
+    let began = Instant::now();
+    while began.elapsed() < COVER_WAIT {
+        let (pending, game) = control.switch_now();
+        let covered = pending.is_some_and(|pending| pending.stage.is_some());
+        if game.is_none() || covered {
+            break;
+        }
+        std::thread::sleep(FOLLOW_TICK);
+    }
+}
+
 /// Closes the game, once it covered the screen, for the start that follows (`next`); the job reads
 /// `text` meanwhile.
 pub(crate) fn close_for(job: &Arc<Mutex<Job>>, ctx: &Ctx, next: Next, text: &str) {
@@ -310,15 +324,7 @@ pub(crate) fn close_for(job: &Arc<Mutex<Job>>, ctx: &Ctx, next: Next, text: &str
         .as_ref()
         .map(|online| online.control.clone());
     if let Some(control) = control {
-        let began = Instant::now();
-        while began.elapsed() < COVER_WAIT {
-            let (pending, game) = control.switch_now();
-            let covered = pending.is_some_and(|pending| pending.stage.is_some());
-            if game.is_none() || covered {
-                break;
-            }
-            std::thread::sleep(FOLLOW_TICK);
-        }
+        wait_for_cover(&control);
     }
     let pid = {
         let mut locked = job.lock().unwrap();

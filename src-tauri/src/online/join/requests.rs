@@ -3,7 +3,7 @@
 
 //! The game's one-shot requests on its pipe ([`super::GameLink`]), and what the launcher
 //! answers each: `join`, `leave`, `telemetry`, `telemetry-consent`, `voice-settings`, `offline`,
-//! `profile-prompt`, `profile-answer`, `punch`, `portal`, `social`, and the switch's `switch` and `switch-state`
+//! `profile-prompt`, `profile-answer`, `punch`, `portal`, `social`, `self-check`, and the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
 //! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
@@ -113,6 +113,8 @@ pub(super) enum GameRequest {
     Switch(GameSays),
     /// The player's overlay (the overlay): its key, and its program's links.
     Social(crate::online::overlay::Ask),
+    /// What else is in a game that runs in another runtime, with ROME VI as a mod.
+    SelfCheck(crate::online::attached::Found),
     /// How far a switch got.
     SwitchState {
         id: u64,
@@ -167,6 +169,10 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             .map(|()| Value::Null)
             .map_err(Refusal::from),
         GameRequest::Social(ask) => crate::online::overlay::answer(ask).map_err(Refusal::from),
+        GameRequest::SelfCheck(found) => {
+            crate::online::attached::found(found);
+            Ok(Value::Null)
+        }
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;

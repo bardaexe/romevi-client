@@ -88,11 +88,18 @@ impl std::io::Write for DiscordPipe {
 /// other program can have taken the name first.
 pub(crate) struct GamePipe {
     name: Vec<u16>,
+    /// Who may open it; none: Windows' default for this user.
+    access: Option<Access>,
     pending: std::sync::Mutex<Option<isize>>,
 }
 
-fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
+fn game_pipe_instance(
+    name: &[u16],
+    first: bool,
+    access: Option<&Access>,
+) -> std::io::Result<isize> {
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX,
     };
@@ -106,8 +113,16 @@ fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
         } else {
             0
         };
-    // SAFETY: `name` is a NUL-terminated wide string that outlives the call; no security
-    // attributes (the default: the launcher's user).
+    let attributes = access.map(|access| SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: access.0,
+        bInheritHandle: 0,
+    });
+    let attributes = attributes
+        .as_ref()
+        .map_or(std::ptr::null(), |of| of as *const _);
+    // SAFETY: `name` is a NUL-terminated wide string that outlives the call, as do the attributes
+    // and their descriptor; without them it is the default (the launcher's user).
     let handle = unsafe {
         CreateNamedPipeW(
             name.as_ptr(),
@@ -117,7 +132,7 @@ fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
             GAME_PIPE_BUFFER,
             GAME_PIPE_BUFFER,
             0,
-            std::ptr::null(),
+            attributes,
         )
     };
     if handle == INVALID_HANDLE_VALUE {
@@ -129,9 +144,23 @@ fn game_pipe_instance(name: &[u16], first: bool) -> std::io::Result<isize> {
 impl GamePipe {
     pub(crate) fn bind(endpoint: &str) -> std::io::Result<Self> {
         let name: Vec<u16> = endpoint.encode_utf16().chain(std::iter::once(0)).collect();
-        let first = game_pipe_instance(&name, true)?;
+        Self::bind_as(name, None)
+    }
+
+    /// The pipe of this Windows user's ROME VI, by its name.
+    pub(crate) fn bind_for_user() -> std::io::Result<(String, Self)> {
+        let user = user_sid()?;
+        let endpoint = format!(r"\\.\pipe\romevi-launcher-{user}");
+        let name = endpoint.encode_utf16().chain(std::iter::once(0)).collect();
+        let pipe = Self::bind_as(name, Some(Access::only(&user, is_administrator())?))?;
+        Ok((endpoint, pipe))
+    }
+
+    fn bind_as(name: Vec<u16>, access: Option<Access>) -> std::io::Result<Self> {
+        let first = game_pipe_instance(&name, true, access.as_ref())?;
         Ok(Self {
             name,
+            access,
             pending: std::sync::Mutex::new(Some(first)),
         })
     }
@@ -144,7 +173,7 @@ impl GamePipe {
         let taken = self.pending.lock().ok().and_then(|mut p| p.take());
         let handle = match taken {
             Some(handle) => handle,
-            None => game_pipe_instance(&self.name, false)?,
+            None => game_pipe_instance(&self.name, false, self.access.as_ref())?,
         };
         // SAFETY: the handle is the pipe instance just made; no overlapped I/O.
         let connected = unsafe { ConnectNamedPipe(handle as _, std::ptr::null_mut()) };
@@ -172,5 +201,166 @@ impl Drop for GamePipe {
             // SAFETY: an instance nobody connected to; ours alone.
             unsafe { windows_sys::Win32::Foundation::CloseHandle(handle as _) };
         }
+    }
+}
+
+/// Who may open a pipe: a security descriptor Windows made, freed with this.
+struct Access(windows_sys::Win32::Security::PSECURITY_DESCRIPTOR);
+
+// SAFETY: the descriptor is only read after it is made, by any thread.
+unsafe impl Send for Access {}
+// SAFETY: as above.
+unsafe impl Sync for Access {}
+
+impl Access {
+    /// The user `sid` alone, everything; nobody else, sandboxed programs of that user included. The
+    /// pipe of a program that runs as administrator takes only others that do: what is asked on it
+    /// makes this one start a program.
+    fn only(sid: &str, administrator: bool) -> std::io::Result<Self> {
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        // SDDL: a protected list (P) with one entry: allow (A) all generic rights (GA) to the user.
+        // Then the label (ML): nothing below high integrity (HI) writes (NW) or reads (NR) it.
+        let label = if administrator {
+            "S:(ML;;NWNR;;;HI)"
+        } else {
+            ""
+        };
+        let text: Vec<u16> = format!("D:P(A;;GA;;;{sid}){label}")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut descriptor = std::ptr::null_mut();
+        // SAFETY: a NUL-terminated text and a place for the descriptor, which is ours to free.
+        let made = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                text.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
+        };
+        if made == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Self(descriptor))
+    }
+}
+
+impl Drop for Access {
+    fn drop(&mut self) {
+        // SAFETY: made by Windows for us, freed once.
+        unsafe { windows_sys::Win32::Foundation::LocalFree(self.0) };
+    }
+}
+
+/// The SID of the user this program runs as (`S-1-5-21-...`).
+fn user_sid() -> std::io::Result<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    /// Bytes for the token's user: the structure and the longest SID after it, aligned as `u64`s.
+    const USER_WORDS: usize = 32;
+    let mut buffer = [0u64; USER_WORDS];
+    // SAFETY: the token is checked and closed; the buffer's size is passed; the text is copied up
+    // to its NUL before it is freed.
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut size = 0;
+        let bytes = std::mem::size_of_val(&buffer) as u32;
+        let read = GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            bytes,
+            &mut size,
+        );
+        let failed = std::io::Error::last_os_error();
+        CloseHandle(token);
+        if read == 0 {
+            return Err(failed);
+        }
+        let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
+        let mut text = std::ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let length = (0..).take_while(|&at| *text.add(at) != 0).count();
+        let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, length));
+        LocalFree(text.cast());
+        Ok(sid)
+    }
+}
+
+/// Whether this program runs as administrator. One that cannot tell counts as if it did.
+fn is_administrator() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut size = 0;
+    // SAFETY: the token is checked and closed; the place for the answer is ours, with its size.
+    unsafe {
+        let mut token = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return true;
+        }
+        let read = GetTokenInformation(
+            token,
+            TokenElevation,
+            std::ptr::addr_of_mut!(elevation).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        );
+        CloseHandle(token);
+        read == 0 || elevation.TokenIsElevated != 0
+    }
+}
+
+/// The process at the other end of a connected pipe.
+pub(crate) fn client_of(pipe: &std::fs::File) -> Option<u32> {
+    use std::os::windows::io::AsRawHandle;
+    let mut process = 0;
+    // SAFETY: the handle is the open pipe's, and the place for the id is ours.
+    let known = unsafe {
+        windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(
+            pipe.as_raw_handle(),
+            &mut process,
+        )
+    };
+    (known != 0 && process != 0).then_some(process)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_users_pipe_names_who_is_at_its_other_end_and_is_one_programs_alone() {
+        // Another name than the real one: a launcher may run on this PC.
+        let user = user_sid().unwrap();
+        assert!(user.starts_with("S-1-"), "{user}");
+        let endpoint = format!(r"\\.\pipe\romevi-test-{}", std::process::id());
+        let name: Vec<u16> = endpoint.encode_utf16().chain(std::iter::once(0)).collect();
+        let bind = || GamePipe::bind_as(name.clone(), Some(Access::only(&user, false).unwrap()));
+        let pipe = bind().unwrap();
+        assert!(bind().is_err(), "the name is taken");
+        let client = std::thread::spawn(move || {
+            std::fs::File::options()
+                .read(true)
+                .write(true)
+                .open(endpoint)
+                .unwrap()
+        });
+        let connected = pipe.accept().unwrap();
+        assert_eq!(client_of(&connected), Some(std::process::id()));
+        client.join().unwrap();
     }
 }

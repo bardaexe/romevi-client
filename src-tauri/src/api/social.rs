@@ -43,6 +43,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
             "join_local",
             "join_server",
             "leave_server",
+            "hold_mods_back",
             "server_info",
         ],
     ),

@@ -1,0 +1,92 @@
+# ROME VI in a game another launcher started
+
+ROME VI also runs as a mod in other game runtimes (romevi-server `docs/design/ROMEVI-MOD.md`). The
+game is then started by another launcher, and still needs a ROME VI launcher: for the player's
+account, friends and messages, the server list and joining. This page is the launcher's side.
+
+- **An open launcher answers such a game itself.** Nothing else is started, and the launcher works
+  as it always does.
+- **Without one, ROME VI in the game starts `romevi.exe social --game <pid>`**: the same program
+  without its window (`src-tauri/src/window/companion.rs`). It shows an icon near the clock and ends
+  20 seconds after the game. It looks at no builds, installs nothing and changes nothing of them.
+- In single player ROME VI changes nothing. The player's overlay is there, and its Game page says what
+  runs and which other mods are in the game.
+
+## How the game asks
+
+One line of JSON on the pipe `\\.\pipe\romevi-launcher-<SID>`, `<SID>` being the Windows user's
+(`S-1-5-21-...`), and one line back; then the connection closes. The pipe is open to that user alone;
+one ROME VI program has it at a time. Not there: no ROME VI runs, so start one and ask again for up
+to 60 seconds.
+
+```json
+{"op": "attach", "v": 1,
+ "version": "0.2.0",
+ "runtime": {"name": "VODKA 0.9.2", "known": true},
+ "switches": {"mods_folder": "NAME", "only_folder": "NAME", "data_folder": "NAME"},
+ "mods_folders": ["C:\\game\\mods"],
+ "settings": {"file": "C:\\saves\\title\\settings.ini", "place": "title/settings.ini"},
+ "start": {"command_line": "...", "folder": "...", "environment": {"NAME": "value"}},
+ "link": null}
+```
+
+| Field | What |
+| --- | --- |
+| `version` | The version of ROME VI in the game: its folder in `%LOCALAPPDATA%\ROME VI\mod\versions` (or `ROMEVI_MOD_HOME`) |
+| `runtime` | Its name with its version, for the player; `known`: this very release was read |
+| `switches` | The names of the runtime's own variables, left out where it has none: a folder it loads mods from before its own, that it loads that folder alone, and the folder of its saves |
+| `mods_folders` | The folders it loads mods from in this run, whole |
+| `settings` | The runtime's settings file, whole, and its place in a folder of saves (with `/`). Left out without one |
+| `start` | The whole command line, the working folder and the environment, all as they were before ROME VI set anything: what starts the game the same way again. At most 1 MiB with the rest of the line. The launcher keeps it in memory and writes it nowhere |
+| `link` | The secret of the link the game already has, when it started itself again; else `null` |
+
+Answered `{"ok": true, "value": {"pipe": "...", "secret": "..."}}`: the game's link, the two values a
+game of this launcher gets as `ROMEVI_LAUNCHER_PIPE` and `ROMEVI_LAUNCHER_SECRET`; or
+`{"ok": false, "error": "..."}`, with words for the player, when it cannot be.
+
+Which process asks is what Windows says of the pipe's other end, never what the line says. One game at
+a time: a second is refused while the first runs.
+
+## On the link
+
+The requests are those of a game this launcher started. In single player:
+
+- `social` is answered as always. The overlay's program is `framework\nui\romevi-nui.exe` of the version
+  in the game, started only when it is as that version's signed `manifest.jws` says.
+- `self-check` tells what else is in the game: `loaders`, other mods and loaders by their files' names,
+  and `vise`. The launcher shows them. Tell it once the link is there, and again when it changes: until
+  then no server can be joined.
+- `join` is refused until the player chose a server.
+- `switch` is asked once a second in single player too: the way to a server begins there.
+
+## To a server and back
+
+The player presses Join in the overlay. What the launcher then does, in this order:
+
+1. **Other mods.** Online ROME VI is the only mod. With others in the game the launcher asks: "Restart
+   without them and join", when every one of them is a file of `mods_folders` and the runtime has
+   `mods_folder` and `only_folder`. Otherwise it says by name what stays in the way and what the player
+   can do. No file of another mod is ever changed, moved or removed.
+2. **The server**, as before any start: the ticket, the protocol, the server's key, its streamed assets.
+   A refusal leaves the game where it is.
+3. `switch` is answered with the server and `way: restart`. The game covers its screen and tells
+   `covered`; then, or after 5 seconds, the launcher closes it.
+4. **The same program starts again** with the same arguments, folder and variables (`start`), but for:
+
+   | Variable | What |
+   | --- | --- |
+   | `ROMEVI_SERVER` and the others of a game this launcher starts | The server, and this run's own link: the game asks for no launcher |
+   | `mods_folder`, `only_folder` | `only\` in ROME VI's home, with a copy of the player's `romevi.dll` and nothing else; and `1` |
+   | `data_folder` | `data\saves\<world>\` in ROME VI's home, emptied first, with a copy of the player's `settings` file |
+
+   Other variables that start with `ROMEVI_` are left out, but for `ROMEVI_MOD_HOME`. If this start
+   fails, the player's own game is started again.
+
+**Leave** goes the same way: `leave` with `way: restart`, the game closes, and it starts exactly as the
+player's launcher started it, with its mods and saves, and with a link to this launcher
+(`ROMEVI_LAUNCHER_PIPE`, `ROMEVI_LAUNCHER_SECRET`, no `ROMEVI_SERVER`).
+
+A launcher that runs as administrator answers only games that do: what is asked on this pipe makes it
+start a program.
+
+`src-tauri/tests/companion.rs` goes the whole way with a stand-in game, overlay, portal and server.

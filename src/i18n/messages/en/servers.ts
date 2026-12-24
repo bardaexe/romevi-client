@@ -10,6 +10,13 @@ export default {
     servers: "Servers",
     players: "Players",
   },
+  /** Joining from a game another launcher started, with other mods in it (other-mods.tsx). */
+  otherMods: {
+    title: "Other mods are in the game",
+    text: "On servers ROME VI is the only mod. The game can start again without these:",
+    restart: "Restart without them and join {server}",
+    back: "No file of theirs is changed. When you leave the server, the game starts with them again. What your story has not saved is lost when the game restarts.",
+  },
   /** The anti-cheat, on the list and in Settings › About (src/features/shared/anti-cheat.tsx). */
   antiCheat: {
     title: "Anti-cheat",

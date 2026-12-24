@@ -26,6 +26,7 @@ pub(crate) fn act_now(
     handle: &tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
     let mut app = state.app.lock().unwrap();
+    app.follow_settings();
     let outcome = app.act(action);
     state.persist(&app);
     // The launcher's messages are English; the window shows them in the player's language.

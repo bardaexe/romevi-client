@@ -70,6 +70,9 @@ impl App {
         if self.playing_online() {
             return self.switch_to(server);
         }
+        if crate::online::attached::view().is_some() {
+            return self.join_attached(server);
+        }
         let project = self.join_build(repo)?;
         self.start_join(project, server)
     }

@@ -38,7 +38,7 @@ pub(crate) struct File {
 }
 
 /// The file a release is downloaded as.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub(crate) struct Package {
     pub name: String,
     pub size: u64,
@@ -54,6 +54,8 @@ pub(crate) struct Manifest {
     pub channel: String,
     pub platform: String,
     pub version: String,
+    /// Empty in one made on this PC, which names no download.
+    #[serde(default)]
     pub package: Package,
     /// The files inside; None when the package does not list them.
     #[serde(default)]

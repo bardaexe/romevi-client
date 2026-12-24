@@ -24,6 +24,8 @@
 //! - [`sign_in`]: joining a server: the portal join ticket, the server sign-in and lease.
 //! - [`switch`]: switching servers while the game runs, on the game's pipe.
 //! - [`punch`]: joining a listed server behind a router, punching through it.
+//! - [`attach`], [`attached`], [`mod_home`]: a game another launcher started, with ROME VI in it as a
+//!   mod: how it asks for a launcher, what is known of it, and where that ROME VI is.
 //! - [`overlay`]: the overlay in the game, as the game asks for it.
 //! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
 //!   game.
@@ -38,6 +40,8 @@
 pub(crate) mod account;
 pub(crate) mod asset_download;
 pub(crate) mod assets;
+pub(crate) mod attach;
+pub(crate) mod attached;
 pub(crate) mod build_protocol;
 pub(crate) mod channels;
 mod choices;
@@ -52,6 +56,7 @@ pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod live;
 pub(crate) mod local;
+pub(crate) mod mod_home;
 pub(crate) mod overlay;
 pub(crate) mod pc_check;
 pub(crate) mod portal_reach;

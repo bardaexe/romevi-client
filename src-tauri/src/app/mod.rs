@@ -18,6 +18,7 @@
 //! - [`find_actions`], [`reshade_actions`], [`vicemods_actions`], [`version_pick`]: App's
 //!   actions for found builds, ReShade, Vice Mods VI and a version pick.
 
+pub(crate) mod attached;
 pub(crate) mod auto_check;
 pub(crate) mod autoplay;
 pub(crate) mod bulk;

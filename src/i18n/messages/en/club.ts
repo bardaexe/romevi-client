@@ -30,6 +30,17 @@ export default {
     server: "Server",
     servers: "{name}, {address}",
     version: "Version",
+    /** A game another launcher started, with ROME VI in it. */
+    single: "Single player",
+    runtime: "Game runtime",
+    runtimeNew: "{runtime}, a version ROME VI has not been tried with",
+    romevi: "ROME VI in the game",
+    others: "Other mods",
+    othersUnknown: "Being looked for",
+    othersNone: "None",
+    othersOut: "Left out while you are on a server",
+    othersFound: "{names}. They stay as they are in single player; online ROME VI plays alone.",
+    theirs: "Another launcher started this game. Its files, graphics and mods are set there, and ROME VI changes nothing in single player.",
     now: "This session",
     nowEmpty: "The frame rate shows here a few seconds after you start to play.",
     session: "Last session",
@@ -40,6 +51,8 @@ export default {
     quitSingle: "The game closes. What it has not saved is lost.",
     /** Back to single player, without a question. */
     leave: "Leave the server",
+    /** A game another launcher started: it starts again. */
+    leaving: "Leaving the server",
     quitText: "You leave the server, and the game closes.",
   },
   settings: {

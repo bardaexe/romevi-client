@@ -13,7 +13,7 @@ import { useT } from "@/i18n"
 import { shortCommit } from "@/lib/format"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { onServer } from "@/lib/play"
-import type { Project } from "@/lib/types"
+import type { AttachedGame, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useJob, useProject } from "@/state/snapshot"
 import { useStore } from "@/state/store"
@@ -30,7 +30,9 @@ export function GameTab() {
   const t = useT()
   const job = useJob()
   const project = useProject(job?.running && job.stage_kind === "playing" ? job.repo : null)
+  const attached = useStore((s) => s.snap?.play?.attached ?? null)
   const [tab, setTab] = useState<Tab>("overview")
+  if (!project && attached) return <Attached game={attached} />
   if (!project) {
     return (
       <div className="grid h-full place-items-center text-center">
@@ -63,6 +65,31 @@ export function GameTab() {
         </nav>
         <div className="pt-8">
           {tab === "overview" ? <Overview project={project} /> : tab === "log" ? <ActivityTab project={project} readOnly /> : tab === "changes" ? <ChangesTab project={project} readOnly /> : <Notes project={project} />}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The game another launcher started: that launcher's business, but for what ROME VI needs to say. */
+function Attached({ game }: { game: AttachedGame }) {
+  const t = useT()
+  const server = useStore((s) => onServer(s.snap?.play)?.name)
+  const others = game.found ? [...game.found.loaders, ...game.found.vise] : null
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className={cn(PAGE_COLUMN, "pt-8 pb-12")}>
+        <header className="flex items-end justify-between gap-6">
+          <h2 className="min-w-0 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{server ?? t("club.game.single")}</h2>
+          <QuitGame />
+        </header>
+        <div className="mt-8 max-w-[760px]">
+          <Group>
+            <Row label={t("club.game.runtime")} hint={game.known ? game.runtime : t("club.game.runtimeNew", { runtime: game.runtime })} />
+            <Row label={t("club.game.romevi")} hint={game.version} />
+            <Row label={t("club.game.others")} hint={server ? t("club.game.othersOut") : others === null ? t("club.game.othersUnknown") : others.length ? t("club.game.othersFound", { names: others.join(", ") }) : t("club.game.othersNone")} />
+          </Group>
+          <p className="mt-6 px-1 text-secondary text-fg-3">{t("club.game.theirs")}</p>
         </div>
       </div>
     </div>

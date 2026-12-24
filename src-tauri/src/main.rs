@@ -54,5 +54,9 @@ fn main() {
     crate::core::startup_trace::mark("command line");
     settings::legacy::migrate_old_folders();
     crate::core::startup_trace::mark("old folders");
-    window::run();
+    let args: Vec<String> = std::env::args().collect();
+    match window::companion::asked(&args) {
+        Some(game) => window::companion::run(game),
+        None => window::run(),
+    }
 }

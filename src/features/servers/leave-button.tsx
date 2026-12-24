@@ -21,7 +21,7 @@ export function LeaveButton({ className }: { className?: string }) {
   return (
     <Button className={className} disabled={!free} onClick={() => void run(leaveServer())} aria-live="polite">
       {leaving ? <Spinner className="size-3.5" /> : <LogOut />}
-      {leaving ? stage : t("club.game.leave")}
+      {leaving ? stage || t("club.game.leaving") : t("club.game.leave")}
     </Button>
   )
 }

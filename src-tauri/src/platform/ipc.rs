@@ -73,6 +73,35 @@ impl LocalListener {
         }
     }
 
+    /// The pipe every ROME VI program of this Windows user answers by the same name, one of them at
+    /// a time: `\\.\pipe\romevi-launcher-<the user's SID>`, open to that user alone. An error of
+    /// kind `Unsupported` where games of other launchers are not answered yet.
+    pub(crate) fn bind_for_user() -> std::io::Result<Self> {
+        #[cfg(windows)]
+        {
+            let (endpoint, pipe) = super::windows::GamePipe::bind_for_user()?;
+            Ok(Self { endpoint, pipe })
+        }
+        #[cfg(not(windows))]
+        {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    /// Waits for the next connection; with it the process at its other end, as the system names it.
+    pub(crate) fn accept_from(&self) -> std::io::Result<(Box<dyn IpcStream>, Option<u32>)> {
+        #[cfg(windows)]
+        {
+            let pipe = self.pipe.accept()?;
+            let process = super::windows::client_of(&pipe);
+            Ok((Box::new(pipe), process))
+        }
+        #[cfg(not(windows))]
+        {
+            Ok((self.accept()?, None))
+        }
+    }
+
     pub(crate) fn endpoint(&self) -> &str {
         &self.endpoint
     }

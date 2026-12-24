@@ -46,18 +46,59 @@ impl App {
         let plan = crate::app::switch::Plan {
             package,
             developer: self.settings.saved.developer(),
-            assets: crate::online::preflight::Assets {
-                choice: self.settings.saved.asset_choice(),
-                cache_gb: self.settings.saved.asset_cache_gb(),
-            },
+            assets: self.assets(),
         };
         let ctx = self.ctx.clone();
         crate::app::switch::begin(&job, &ctx, server, plan);
         Ok(json!({ "next": "switching" }))
     }
 
+    /// Takes the game another launcher started to `server`. With other mods in it the player is asked
+    /// first (`{"next": "other_mods"}`, then [`crate::online::attached::agree`]).
+    pub(crate) fn join_attached(&mut self, server: OnlineServer) -> Result<Value, String> {
+        let going = self.beside.with(|playing| {
+            let there = !playing.left && same_server(&playing.server, &server);
+            switch_allowed(playing.going.is_some(), there)
+        });
+        going.ok_or(msg_str!("No game is running"))??;
+        let mods = crate::online::attached::held_back()?;
+        if !mods.is_empty() {
+            return Ok(json!({ "next": "other_mods", "mods": mods, "server": server.name }));
+        }
+        let plan = crate::app::attached::Plan {
+            assets: self.assets(),
+            strict_handles: !self.settings.saved.pages_strict_handles_off,
+        };
+        self.beside.join(&self.ctx, server, plan);
+        Ok(json!({ "next": "switching" }))
+    }
+
+    /// What the player allows of a server's streamed assets.
+    fn assets(&self) -> crate::online::preflight::Assets {
+        crate::online::preflight::Assets {
+            choice: self.settings.saved.asset_choice(),
+            cache_gb: self.settings.saved.asset_cache_gb(),
+        }
+    }
+
+    /// The game another launcher started goes back to single player.
+    fn leave_attached(&mut self) -> Result<Value, String> {
+        let may = self.beside.with(|playing| {
+            if playing.left {
+                return Err(msg_str!("The game is not on a server.").to_owned());
+            }
+            switch_allowed(playing.going.is_some(), false)
+        });
+        may.ok_or(msg_str!("No game is running"))??;
+        self.beside.leave(&self.ctx);
+        Ok(json!({ "next": "leaving" }))
+    }
+
     /// Takes the playing game from its server back to single player ([`crate::app::leave`]).
     pub(crate) fn leave_server(&mut self) -> Result<Value, String> {
+        if crate::online::attached::view().is_some() {
+            return self.leave_attached();
+        }
         let job = self.jobs.job.clone();
         let repo = job.lock().unwrap().state.repo.clone();
         let restarts = repo.is_some_and(|repo| {

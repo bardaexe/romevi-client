@@ -252,6 +252,35 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
 }
 
+/// A file that only one program holds at a time: whose turn it is. Given back when dropped, or by
+/// Windows when the program ends. Elsewhere nobody shares one yet, and every turn is granted.
+pub(crate) struct Turn {
+    _file: std::fs::File,
+}
+
+impl Turn {
+    /// How often a taken turn is asked for again.
+    const AGAIN: std::time::Duration = std::time::Duration::from_millis(50);
+
+    /// The turn of `path`, waited for as long as `wait`.
+    pub(crate) fn take(path: &Path, wait: std::time::Duration) -> Option<Self> {
+        let until = std::time::Instant::now() + wait;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(false);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
+        loop {
+            if let Ok(file) = options.open(path) {
+                return Some(Self { _file: file });
+            }
+            if std::time::Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Self::AGAIN);
+        }
+    }
+}
+
 /// `secret` as only this user of this PC can read it back ([`unseal`]): wrapped by Windows (DPAPI).
 /// None where the system has no such thing, or could not.
 pub(crate) fn seal(secret: &[u8]) -> Option<Vec<u8>> {

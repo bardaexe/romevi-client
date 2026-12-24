@@ -26,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::kept::{base64url, sealed, unsealed};
+use super::kept::{base64url, renewing, sealed, unsealed, Shared};
 
 /// The portal's account API.
 pub(crate) const ACCOUNT_HTTP: crate::net::http::Http = crate::net::http::Http::total(20)
@@ -130,31 +130,24 @@ fn file() -> PathBuf {
     crate::settings::store::folder().join("account.json")
 }
 
-fn state() -> &'static Mutex<Option<Option<Saved>>> {
-    static STATE: Mutex<Option<Option<Saved>>> = Mutex::new(None);
-    &STATE
+/// The sign-in, as this program or another of ROME VI's last wrote it.
+static KEPT: Shared<Saved> = Shared::new();
+
+fn developer_role(saved: Option<&Saved>) {
+    crate::online::channels::set_developer_role(saved.is_some_and(|s| s.account.developer()));
 }
 
 fn load() -> Option<Saved> {
-    let mut slot = state().lock().unwrap();
-    if slot.is_none() {
-        let saved = std::fs::read(file())
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
-            .and_then(Saved::unsealed);
-        crate::online::channels::set_developer_role(
-            saved.as_ref().is_some_and(|s| s.account.developer()),
-        );
-        *slot = Some(saved);
-    }
-    slot.clone().flatten()
+    let parse = |bytes: &[u8]| {
+        let saved = serde_json::from_slice::<Saved>(bytes).ok();
+        saved.and_then(Saved::unsealed)
+    };
+    KEPT.get(&file(), parse, developer_role)
 }
 
 fn store(saved: Option<Saved>) {
-    crate::online::channels::set_developer_role(
-        saved.as_ref().is_some_and(|s| s.account.developer()),
-    );
-    match &saved {
+    developer_role(saved.as_ref());
+    KEPT.set(&file(), saved, |saved| match saved {
         Some(stored) => {
             let _ = std::fs::create_dir_all(crate::settings::store::folder());
             if let Ok(bytes) = serde_json::to_vec_pretty(&stored.sealed()) {
@@ -164,8 +157,7 @@ fn store(saved: Option<Saved>) {
         None => {
             let _ = std::fs::remove_file(file());
         }
-    }
-    *state().lock().unwrap() = Some(saved);
+    });
 }
 
 /// The signed-in account, if any.
@@ -180,8 +172,14 @@ pub(crate) fn token() -> Option<String> {
     // One refresh at a time: the refresh token rotates, and using an old one ends the sign-in.
     static REFRESHING: Mutex<()> = Mutex::new(());
     let _turn = REFRESHING.lock().unwrap_or_else(|e| e.into_inner());
+    let fresh = |saved: &Saved| saved.expires_at > now() + REFRESH_MARGIN;
+    if let Some(saved) = load().filter(fresh) {
+        return Some(saved.access_token);
+    }
+    let _alone = renewing(&crate::settings::store::folder());
+    // Another program of ROME VI may have renewed it meanwhile.
     let saved = load()?;
-    if saved.expires_at > now() + REFRESH_MARGIN {
+    if fresh(&saved) {
         return Some(saved.access_token);
     }
     match token_request(&[

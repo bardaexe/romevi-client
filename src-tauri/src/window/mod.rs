@@ -3,6 +3,7 @@
 
 //! The window (layer 6): the Tauri app, its windows and the commands the UI calls.
 //!
+//! - [`companion`]: this program without a window, beside a game another launcher started.
 //! - [`commands`]: `act` and the in-game bar's commands.
 //! - [`look`]: the window's glass and appearance.
 //! - [`menu`]: the macOS application menu.
@@ -10,6 +11,7 @@
 //! - [`splash`], [`update_screen`], [`ingame_bar`]: the launcher's other windows.
 
 pub(crate) mod commands;
+pub(crate) mod companion;
 pub(crate) mod ingame_bar;
 pub(crate) mod look;
 #[cfg(target_os = "macos")]
@@ -23,10 +25,17 @@ use crate::app::App;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
+/// How often the launcher looks whether a game another launcher started still runs.
+const OTHER_GAME_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 /// How often a queue of projects (bulk actions) is moved on.
 const BULK_TICK: std::time::Duration = std::time::Duration::from_secs(2);
 /// How often the launcher asks whether an update check of installed projects is due.
 const AUTO_CHECK_TICK: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// What Tauri is built with: the configuration and the pages, in this program once.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
 
 /// The window: the Tauri app with its plugins, links and commands, until it exits.
 pub(crate) fn run() {
@@ -74,7 +83,7 @@ pub(crate) fn run() {
             commands::ingame_bar_info,
             commands::ingame_bar_do
         ])
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("ROME VI could not start")
         .run(|_, event| {
             // A git still working for a job would go on alone and could leave its lock files.
@@ -94,6 +103,21 @@ fn opened(app: &tauri::AppHandle, links: Vec<String>) {
         crate::integrations::discord::asked_to_join();
     }
     crate::online::links::open(app, links);
+}
+
+/// Games another launcher starts, with ROME VI in them as a mod, are answered while this one is
+/// open.
+fn answer_other_games(handle: tauri::AppHandle) {
+    use crate::online::{attach, attached};
+    attached::on_change(move || {
+        let _ = handle.emit("launcher://changed", ());
+        social::changed();
+    });
+    attach::listen();
+    std::thread::spawn(|| loop {
+        attached::look();
+        std::thread::sleep(OTHER_GAME_TICK);
+    });
 }
 
 /// Everything the launcher starts with its window: links, the in-game bar, the launcher itself
@@ -131,6 +155,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     ingame_bar::init(tauri_app.handle().clone());
     social::init(tauri_app.handle().clone());
+    answer_other_games(tauri_app.handle().clone());
     // A server's profile prompts bring the window to the front (romevi/profiles.rs).
     crate::online::profiles::init(tauri_app.handle().clone());
     // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and

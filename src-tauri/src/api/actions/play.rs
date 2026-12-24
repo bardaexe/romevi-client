@@ -53,6 +53,9 @@ pub(crate) enum PlayAction {
     },
     /// Takes the game that plays on a server back to single player, asking nothing.
     LeaveServer,
+    /// The player agreed that the game another launcher started starts without their other mods, to
+    /// play on a server. The join is asked for again.
+    HoldModsBack,
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json
     /// `single_player`): its options, settings, keys and shader cache as for Join.
@@ -99,16 +102,14 @@ impl App {
                 self.jobs.autoplay = crate::app::autoplay::Autoplay::Off;
                 Value::Null
             }
-            PlayAction::ServerInfo { id } => {
-                let server = crate::online::servers::by_id(&id)?;
-                serde_json::to_value(server).map_err(|error| error.to_string())?
-            }
+            PlayAction::ServerInfo { id } => json!(crate::online::servers::by_id(&id)?),
             PlayAction::JoinServer { id, repo } => self.join_listed(&id, repo.as_deref())?,
             PlayAction::JoinLocal { repo } => {
                 self.join_local(crate::online::local::PORTS, repo.as_deref())?
             }
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
             PlayAction::LeaveServer => self.leave_server()?,
+            PlayAction::HoldModsBack => json!(crate::online::attached::agree()),
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());

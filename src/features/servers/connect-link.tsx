@@ -15,6 +15,7 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { askTelemetryNotice } from "@/features/shared/telemetry-notice"
 import { joinFromDiscord, type SwitchQuestion } from "./discord-join"
+import { askOtherMods } from "./other-mods"
 import { SwitchDialog } from "./switch-dialog"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
@@ -38,6 +39,11 @@ async function startJoin(join: () => Promise<PlayNext>, starting: string): Promi
   // What ROME VI records on servers comes first; accepted, the same join is asked for again.
   if (next?.next === "telemetry_notice") {
     if (!(await askTelemetryNotice())) return false
+    next = await run(join())
+  }
+  // A game another launcher started, with other mods in it: online ROME VI plays alone.
+  if (next?.next === "other_mods") {
+    if (!(await askOtherMods({ mods: next.mods, server: next.server }))) return false
     next = await run(join())
   }
   // A switch of the game playing now: it stays on its server until the launcher's checks pass.

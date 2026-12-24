@@ -3,9 +3,88 @@
 
 //! How the sign-in's tokens are kept in the account's file and written for the portal
 //! ([`super::account`]).
+//!
+//! Two programs of ROME VI may hold the same sign-in: the launcher, and the one that runs beside a
+//! game another launcher started. So the file is read again once the other wrote it ([`Shared`]),
+//! and only one of them renews the sign-in at a time ([`renewing`]).
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+
+/// The longest wait for the other program to renew the sign-in: longer than its whole request.
+const RENEWING_WAIT: Duration = Duration::from_secs(25);
+/// The file that says who renews it, beside the account's.
+const RENEWING: &str = "account.lock";
+
+/// A file's content as last read or written here, and when it was written.
+struct Known<Held> {
+    held: Option<Held>,
+    written: Option<SystemTime>,
+    read: bool,
+}
+
+/// What a file holds, kept in memory and read again when another program wrote it.
+pub(super) struct Shared<Held>(Mutex<Known<Held>>);
+
+fn written(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
+}
+
+impl<Held: Clone> Shared<Held> {
+    pub(super) const fn new() -> Self {
+        Self(Mutex::new(Known {
+            held: None,
+            written: None,
+            read: false,
+        }))
+    }
+
+    /// What `path` holds. `news` hears it when it was read anew. A file that cannot be read (one
+    /// half written) changes nothing and is tried again.
+    pub(super) fn get(
+        &self,
+        path: &Path,
+        parse: impl Fn(&[u8]) -> Option<Held>,
+        news: impl Fn(Option<&Held>),
+    ) -> Option<Held> {
+        let mut known = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let now = written(path);
+        if !known.read || now != known.written {
+            let held = std::fs::read(path).ok().and_then(|bytes| parse(&bytes));
+            if held.is_some() || now.is_none() || !known.read {
+                news(held.as_ref());
+                *known = Known {
+                    written: if held.is_some() { now } else { None },
+                    held,
+                    read: true,
+                };
+            }
+        }
+        known.held.clone()
+    }
+
+    /// Holds `held` from now on, which `write` puts into `path`.
+    pub(super) fn set(&self, path: &Path, held: Option<Held>, write: impl Fn(Option<&Held>)) {
+        let mut known = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        write(held.as_ref());
+        *known = Known {
+            held,
+            written: written(path),
+            read: true,
+        };
+    }
+}
+
+/// Held by the program that renews the sign-in in `folder`; none after [`RENEWING_WAIT`], and the
+/// caller goes on alone.
+pub(super) fn renewing(folder: &Path) -> Option<crate::platform::Turn> {
+    let _ = std::fs::create_dir_all(folder);
+    crate::platform::Turn::take(&folder.join(RENEWING), RENEWING_WAIT)
+}
 
 /// How a wrapped token in the file starts; base64 follows.
 const SEALED: &str = "sealed:";
@@ -58,6 +137,38 @@ pub(super) fn base64url(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_other_program_wrote_is_read_and_a_half_written_file_changes_nothing() {
+        let path = std::env::temp_dir().join(format!("romevi-kept-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let kept = Shared::<String>::new();
+        let parse = |bytes: &[u8]| {
+            String::from_utf8(bytes.to_vec())
+                .ok()
+                .filter(|t| t.len() > 2)
+        };
+        let get = || kept.get(&path, parse, |_| {});
+        // A time of its own for each writing: a clock is not waited for.
+        let other = |text: &str, second: u64| {
+            std::fs::write(&path, text).unwrap();
+            let at = SystemTime::UNIX_EPOCH + Duration::from_secs(second);
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(at).unwrap();
+        };
+        assert_eq!(get(), None);
+        other("first", 100);
+        assert_eq!(get().as_deref(), Some("first"), "signed in in the other");
+        other("x", 200);
+        assert_eq!(get().as_deref(), Some("first"), "half written");
+        other("second", 300);
+        assert_eq!(get().as_deref(), Some("second"));
+        // A file that cannot be written: what is held here stays.
+        kept.set(&path, Some("mine".into()), |_| {});
+        assert_eq!(get().as_deref(), Some("mine"));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(get(), None, "signed out in the other");
+    }
 
     #[test]
     fn a_token_is_kept_wrapped_where_the_system_can() {

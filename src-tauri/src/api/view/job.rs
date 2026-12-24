@@ -123,6 +123,9 @@ pub(crate) struct PlayView {
     /// Why the last switch was refused (translated), with its number so the window says each
     /// once; the game stayed where it is.
     switch_error: Option<SwitchErrorView>,
+    /// What is known of a game another launcher started, with ROME VI in it as a mod; none for one
+    /// this launcher started.
+    attached: Option<crate::online::attached::View>,
 }
 
 #[derive(Serialize)]
@@ -135,8 +138,20 @@ impl PlayView {
     /// The view of the job's online game, while one plays.
     pub(crate) fn of(job: &Job) -> Option<Self> {
         let online = job.play.online.as_ref().filter(|_| job.state.running)?;
+        Some(Self::of_game(online))
+    }
+
+    /// The view of the game another launcher started.
+    pub(crate) fn of_attached(online: &OnlinePlaying) -> Self {
+        Self {
+            attached: crate::online::attached::view(),
+            ..Self::of_game(online)
+        }
+    }
+
+    fn of_game(online: &OnlinePlaying) -> Self {
         if online.left {
-            return Some(Self::from_single_player(online));
+            return Self::from_single_player(online);
         }
         let host = online
             .server
@@ -147,13 +162,13 @@ impl PlayView {
             .trim_matches(['[', ']'])
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback());
-        Some(Self {
+        Self {
             server_id: online.server.id.clone(),
             address: online.server.address.clone(),
             name: online.server.name.clone(),
             local,
             ..Self::from_single_player(online)
-        })
+        }
     }
 
     /// Of no server, with where the game goes.
@@ -177,6 +192,7 @@ impl PlayView {
                     id: *id,
                     text: localize(text),
                 }),
+            attached: None,
         }
     }
 }
