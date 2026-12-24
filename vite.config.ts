@@ -10,8 +10,8 @@ import { defineConfig } from "vite"
 /** The style sheet of the overlay in the game, which its own engine draws. */
 const OVERLAY_SHEET = /^assets\/social-.*\.css$/
 
-/** What of the overlay's width is not its page's: the friends list and the page's two sides, in rem. */
-const BESIDE_THE_PAGE = 26
+/** What of the overlay's width is not its page's: the friends list and the page's two sides, in rem; the least of both, so that the panel at 880 px still shows how many play. */
+const BESIDE_THE_PAGE = 23
 /** A container query's width, as Tailwind writes them. */
 const CONTAINER = /@container\s*\(([^)]*?)([\d.]+)rem\)/g
 
