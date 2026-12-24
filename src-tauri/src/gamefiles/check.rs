@@ -48,7 +48,7 @@ pub(crate) const TTDB_GRAPHICS_SIZE: u64 = 34_411_776;
 /// `graphics\ttdb_graphics.ttpf` (a stop entering the world, +0x3e42541). The stop, if any,
 /// and lines for the log: a database of another size, or no `data\ttdb` at all, is only
 /// noted, as another version of the game may differ.
-pub(crate) fn larp_game_folder_problem(dir: &Path) -> (Option<String>, Vec<String>) {
+pub(crate) fn incomplete_game_copy(dir: &Path) -> (Option<String>, Vec<String>) {
     let mut notes = Vec::new();
     if !dir.join(EXE_NAME).is_file() {
         // The file check names a missing program.
@@ -153,27 +153,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // No program: left to the file check.
-        assert_eq!(larp_game_folder_problem(&dir), (None, vec![]));
+        assert_eq!(incomplete_game_copy(&dir), (None, vec![]));
         std::fs::write(dir.join(EXE_NAME), b"MZ").unwrap();
         // A renamed package is named.
         std::fs::write(dir.join("appdata0 (1).rpf"), b"x").unwrap();
-        let (stop, _) = larp_game_folder_problem(&dir);
+        let (stop, _) = incomplete_game_copy(&dir);
         assert!(stop.is_some_and(|stop| stop.contains("Rename appdata0 (1).rpf")));
         std::fs::remove_file(dir.join("appdata0 (1).rpf")).unwrap();
-        let (stop, _) = larp_game_folder_problem(&dir);
+        let (stop, _) = incomplete_game_copy(&dir);
         assert!(stop.is_some_and(|stop| stop.contains("no appdata0.rpf")));
         std::fs::write(dir.join("appdata0.rpf"), b"x").unwrap();
         // No ttdb folder at all: only noted.
-        let (stop, notes) = larp_game_folder_problem(&dir);
+        let (stop, notes) = incomplete_game_copy(&dir);
         assert_eq!(stop, None);
         assert_eq!(notes.len(), 1);
         // A ttdb folder without the graphics database: stopped.
         std::fs::create_dir_all(dir.join("data/ttdb/graphics")).unwrap();
-        let (stop, _) = larp_game_folder_problem(&dir);
+        let (stop, _) = incomplete_game_copy(&dir);
         assert!(stop.is_some_and(|stop| stop.contains("ttdb_graphics.ttpf")));
         // Another size: only noted.
         std::fs::write(dir.join("data/ttdb/graphics/ttdb_graphics.ttpf"), b"short").unwrap();
-        let (stop, notes) = larp_game_folder_problem(&dir);
+        let (stop, notes) = incomplete_game_copy(&dir);
         assert_eq!(stop, None);
         assert!(notes[0].contains("not the 34411776"));
         std::fs::remove_dir_all(&dir).unwrap();

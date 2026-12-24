@@ -87,7 +87,7 @@ pub(crate) fn finish_session(
     // A channel build is set up in its own settings file, not by switches.
     if project.is_channel() {
         let settings = channel_package(&project.repo).and_then(|package| {
-            std::fs::read_to_string(crate::game_settings::larp::package_file(&package)).ok()
+            std::fs::read_to_string(crate::runtime::options_file::package_file(&package)).ok()
         });
         channel_cfg(&mut cfg, settings.as_deref(), launch.series_s);
     }

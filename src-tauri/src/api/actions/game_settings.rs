@@ -30,19 +30,19 @@ pub(crate) enum GameSettingsAction {
     SetPsPads { on: bool },
     /// Gives a controller control another key; `key` None goes back to the layer's own.
     SetControllerKey { control: String, key: Option<u16> },
-    /// larp's own game settings for a project (larp_settings.rs): every option and its value.
-    LarpSettings { repo: String },
+    /// larp's own game settings for a project (runtime/options_file.rs): every option and its value.
+    RuntimeSettings { repo: String },
     /// Sets one of larp's game settings for a project; refused while its game runs.
-    SetLarpSetting {
+    SetRuntimeSetting {
         repo: String,
         key: String,
         value: String,
     },
     /// "Configure for my PC": the game settings that suit this PC (pc_settings.rs), against
     /// the project's settings file and console. Nothing is changed.
-    LarpRecommendation { repo: String },
+    RuntimeRecommendation { repo: String },
     /// Makes every change of the recommendation, and sets the console it names.
-    ApplyLarpRecommendation { repo: String },
+    ApplyRuntimeRecommendation { repo: String },
     /// A channel build's launch options (launch_options.rs): the ones its package lists.
     LaunchOptions { repo: String },
     /// Sets one launch option of a channel build; it applies at the game's next start.
@@ -118,15 +118,15 @@ impl App {
                 );
                 Value::Null
             }
-            GameSettingsAction::LarpSettings { repo } => json!(self.larp_settings(&repo)?),
-            GameSettingsAction::SetLarpSetting { repo, key, value } => {
-                json!(self.set_larp_setting(&repo, &key, &value)?)
+            GameSettingsAction::RuntimeSettings { repo } => json!(self.runtime_settings(&repo)?),
+            GameSettingsAction::SetRuntimeSetting { repo, key, value } => {
+                json!(self.set_runtime_setting(&repo, &key, &value)?)
             }
-            GameSettingsAction::LarpRecommendation { repo } => {
-                json!(self.larp_recommendation(&repo)?)
+            GameSettingsAction::RuntimeRecommendation { repo } => {
+                json!(self.runtime_recommendation(&repo)?)
             }
-            GameSettingsAction::ApplyLarpRecommendation { repo } => {
-                json!(self.apply_larp_recommendation(&repo)?)
+            GameSettingsAction::ApplyRuntimeRecommendation { repo } => {
+                json!(self.apply_runtime_recommendation(&repo)?)
             }
             GameSettingsAction::LaunchOptions { repo } => json!(self.launch_options(&repo)?),
             GameSettingsAction::Bindings { repo } => json!(self.bindings(&repo)?),
@@ -154,18 +154,18 @@ impl App {
     /// Where larp keeps its game settings for a project: for a channel build, in its package
     /// (`<package>\preferences`, which its launch.ps1 gives the game); else in the data folder
     /// it is given (`LARP_DATA_DIR`, the active save profile), as `profile_command` gives it.
-    pub(crate) fn larp_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
+    pub(crate) fn runtime_settings_file(&self, repo: &str) -> Result<PathBuf, String> {
         let project = self.project(repo)?;
         if project.is_channel() {
             return channel_package(&project.repo)
-                .map(|package| crate::game_settings::larp::package_file(&package))
+                .map(|package| crate::runtime::options_file::package_file(&package))
                 .ok_or_else(|| {
                     msg_str!("Install this build first: its game settings are in its folder.")
                         .to_owned()
                 });
         }
         saves::active_data(&project_data(&project.repo))
-            .map(|data| data.join(crate::game_settings::larp::FILE))
+            .map(|data| data.join(crate::runtime::options_file::FILE))
             .map_err(|error| msg!("Could not find the game's settings: {error}"))
     }
 
@@ -181,8 +181,8 @@ impl App {
     }
 
     /// "Configure for my PC" for a project: what would change, and why.
-    pub(crate) fn larp_recommendation(&self, repo: &str) -> Result<RecommendationView, String> {
-        let path = self.larp_settings_file(repo)?;
+    pub(crate) fn runtime_recommendation(&self, repo: &str) -> Result<RecommendationView, String> {
+        let path = self.runtime_settings_file(repo)?;
         let text = std::fs::read_to_string(&path).ok();
         let rec = crate::game_settings::pc::recommend(
             &self.pc_for_settings(),
@@ -217,15 +217,15 @@ impl App {
     }
 
     /// Makes the recommendation's changes to the project's settings file and console.
-    pub(crate) fn apply_larp_recommendation(
+    pub(crate) fn apply_runtime_recommendation(
         &mut self,
         repo: &str,
-    ) -> Result<crate::game_settings::larp::View, String> {
+    ) -> Result<crate::runtime::options_file::View, String> {
         let live = self.settings_live(repo);
-        let running = self.larp_game_running(repo);
+        let running = self.runtime_game_running(repo);
         refuse_while_playing(running, live)?;
 
-        let path = self.larp_settings_file(repo)?;
+        let path = self.runtime_settings_file(repo)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -239,7 +239,7 @@ impl App {
         let rec = crate::game_settings::pc::recommend(&self.pc_for_settings(), &text);
         let changed = crate::game_settings::pc::apply(&text, &rec);
         if changed != text {
-            crate::game_settings::larp::write(&path, &changed)
+            crate::runtime::options_file::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
         }
         if let Some(series_s) = rec.series_s {
@@ -265,7 +265,7 @@ impl App {
         if !project.is_channel() {
             return None;
         }
-        let path = crate::game_settings::larp::package_file(&channel_package(&project.repo)?);
+        let path = crate::runtime::options_file::package_file(&channel_package(&project.repo)?);
         if pc_settings_marker(&project.repo).exists() {
             return None;
         }
@@ -273,7 +273,7 @@ impl App {
         if !crate::game_settings::pc::untouched(&text) {
             return None;
         }
-        Some(match self.apply_larp_recommendation(&project.repo) {
+        Some(match self.apply_runtime_recommendation(&project.repo) {
             Ok(_) => "Set the game's settings up for this PC (Graphics, Game settings shows them)."
                 .to_owned(),
             Err(error) => format!("Could not set the game's settings up for this PC: {error}"),
@@ -281,7 +281,7 @@ impl App {
     }
 
     /// Whether a project's game runs: its job plays, or a program runs from its folders.
-    pub(crate) fn larp_game_running(&self, repo: &str) -> bool {
+    pub(crate) fn runtime_game_running(&self, repo: &str) -> bool {
         self.project_job(repo).is_some_and(|job| {
             let job = job.lock().unwrap();
             job.state.running && job.state.stage == "Playing"
@@ -299,11 +299,11 @@ impl App {
     }
 
     /// larp's game settings for a project, as the Graphics tab shows them.
-    pub(crate) fn larp_settings(
+    pub(crate) fn runtime_settings(
         &self,
         repo: &str,
-    ) -> Result<crate::game_settings::larp::View, String> {
-        let path = self.larp_settings_file(repo)?;
+    ) -> Result<crate::runtime::options_file::View, String> {
+        let path = self.runtime_settings_file(repo)?;
         let live = self.package_features(repo).is_some_and(|f| f.settings_live);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => Some(text),
@@ -313,7 +313,7 @@ impl App {
         Ok(settings_view(
             &path,
             text.as_deref(),
-            self.larp_game_running(repo),
+            self.runtime_game_running(repo),
             live,
         ))
     }
@@ -321,17 +321,17 @@ impl App {
     /// Sets one of larp's game settings for a project, keeping the rest of its file as it is.
     /// Refused while the game runs, unless its runtime applies changes live: larp's own menu
     /// saves the file as it read it at start.
-    pub(crate) fn set_larp_setting(
+    pub(crate) fn set_runtime_setting(
         &self,
         repo: &str,
         key: &str,
         value: &str,
-    ) -> Result<crate::game_settings::larp::View, String> {
+    ) -> Result<crate::runtime::options_file::View, String> {
         let live = self.settings_live(repo);
-        let running = self.larp_game_running(repo);
+        let running = self.runtime_game_running(repo);
         refuse_while_playing(running, live)?;
 
-        let path = self.larp_settings_file(repo)?;
+        let path = self.runtime_settings_file(repo)?;
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -343,10 +343,10 @@ impl App {
             Err(error) => return Err(msg!("Could not read the game's settings: {error}")),
         };
         let changed =
-            crate::game_settings::larp::change(&text, key, value, live).map_err(|_| {
+            crate::runtime::options_file::change(&text, key, value, live).map_err(|_| {
                 msg_str!("That is not a value larp offers for this setting.").to_owned()
             })?;
-        crate::game_settings::larp::write(&path, &changed)
+        crate::runtime::options_file::write(&path, &changed)
             .map_err(|error| msg!("Could not save the game's settings: {error}"))?;
         Ok(settings_view(&path, Some(&changed), running, live))
     }
@@ -355,7 +355,7 @@ impl App {
     /// or a package that lists none (one made before `features.json`).
     pub(crate) fn launch_options(&self, repo: &str) -> Result<LaunchOptionsView, String> {
         let project = self.project(repo)?;
-        let running = self.larp_game_running(repo);
+        let running = self.runtime_game_running(repo);
         let Some(package) = project
             .is_channel()
             .then(|| channel_package(&project.repo))
@@ -433,7 +433,7 @@ impl App {
             },
         )?;
         if changed != text {
-            crate::game_settings::larp::write(&path, &changed)
+            crate::runtime::options_file::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the build's launch options: {error}"))?;
         }
         self.launch_options(repo)
@@ -453,7 +453,7 @@ impl App {
             crate::game_settings::package_features::read(&package).is_some_and(|f| f.bindings_live);
         Ok((
             crate::game_settings::bindings::path(&package),
-            self.larp_game_running(repo),
+            self.runtime_game_running(repo),
             live,
         ))
     }
@@ -504,7 +504,7 @@ impl App {
             }
         })?;
         if text.as_deref() != Some(changed.as_str()) {
-            crate::game_settings::larp::write(&path, &changed)
+            crate::runtime::options_file::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the build's controls: {error}"))?;
         }
         Ok(crate::game_settings::bindings::view(
@@ -541,16 +541,16 @@ pub(crate) struct RecommendationView {
 }
 
 /// The settings view of a project's file, with what its running game says it runs with when
-/// the runtime applies changes live and wrote its status (larp_settings.rs `Status`).
+/// the runtime applies changes live and wrote its status (runtime/options_file.rs `Status`).
 pub(crate) fn settings_view(
     path: &Path,
     text: Option<&str>,
     running: bool,
     live: bool,
-) -> crate::game_settings::larp::View {
-    let view = crate::game_settings::larp::view(text, running, live);
+) -> crate::runtime::options_file::View {
+    let view = crate::runtime::options_file::view(text, running, live);
     match (running && live)
-        .then(|| crate::game_settings::larp::read_status(path))
+        .then(|| crate::runtime::options_file::read_status(path))
         .flatten()
     {
         Some(status) => view.with_status(&status),
@@ -584,7 +584,7 @@ fn an_old_package_refuses_changes_while_playing_and_a_live_one_shows_its_status(
     let text = "[picture]\r\n; HDR10. Output.\r\n; Values: default, off, on. Takes effect at the next start (once).\r\nhdr = on\r\n";
     std::fs::write(&path, text).unwrap();
     std::fs::write(
-        crate::game_settings::larp::status_file(&path),
+        crate::runtime::options_file::status_file(&path),
         r#"{"pid": 1, "options": {"hdr": {"running": "off", "when": "start"}}}"#,
     )
     .unwrap();

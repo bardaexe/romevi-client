@@ -4,6 +4,8 @@
 //! What a game's log line can show: the marks the launcher looks for, crash places and exception
 //! codes, and what they mean.
 
+use crate::runtime::problems;
+
 /// The ids of the problems [`from_log`] finds, for the community benchmark (telemetry.rs):
 /// short, stable and never shown to the player.
 pub(crate) const LOG_AGILITY_RUNTIME: &str = "log-agility-runtime";
@@ -46,10 +48,6 @@ pub(crate) fn amd_compiler_frame(line: &str) -> bool {
     line.starts_with('#') && line.to_ascii_lowercase().contains("amdxc64.dll+0x")
 }
 
-pub(crate) const LOG_LARP_CRASH: &str = "log-larp-crash";
-
-pub(crate) const LOG_LARP_WATER_TARGET: &str = "log-larp-water-target";
-
 pub(crate) const LOG_NVIDIA_SHADER_HEAP: &str = "log-nvidia-shader-heap";
 
 /// Whether `line` is the game's loader refusing the program image it keeps in the cache
@@ -65,68 +63,8 @@ pub(crate) fn cached_image_refused(line: &str) -> bool {
 pub(crate) const UNHANDLED_EXCEPTION_TOKENS: &[&str] = &[
     "VIctory: unhandled exception",
     "Leonida: unhandled exception",
-    "larp: unhandled exception",
+    problems::CRASHED,
 ];
-
-/// The most hexadecimal digits in a crash offset (a 64-bit number).
-const CRASH_OFFSET_HEX_DIGITS: usize = 16;
-
-/// The offset in the title's image where larp's crash reporter says the game stopped
-/// (`larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3e42541`, in
-/// its output or `<data>\7952987A\crashes.log`), lower case without leading zeros.
-pub(crate) fn larp_crash_offset(line: &str) -> Option<String> {
-    let (_, rest) = line.split_once("larp-image-")?;
-    let (_, rest) = rest.split_once("+0x")?;
-    let hex: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
-    let hex = hex.trim_start_matches('0').to_ascii_lowercase();
-    (!hex.is_empty() && hex.len() <= CRASH_OFFSET_HEX_DIGITS).then_some(hex)
-}
-
-/// What larp's documented crash offsets mean (larpcity/larp, GPL-3.0-or-later,
-/// docs/troubleshooting-and-crashes.md, section 3), as a title and advice for the player.
-/// The offsets are in the retail title's image (b99f876b74d4a77f), so they hold for every
-/// larp build of it.
-pub(crate) fn larp_crash(offset: &str) -> Option<(&'static str, &'static str)> {
-    Some(match offset {
-        "3e42541" => (
-            msg_str!("The game copy is missing its graphics texture database."),
-            msg_str!("The game stopped as it entered the world because data\\ttdb\\graphics\\ttdb_graphics.ttpf is not in the game folder (incomplete copies sometimes leave out the graphics folder). Copy that file from your own complete copy of the game into the game folder, then Play again."),
-        ),
-        "247af2d" => (
-            msg_str!("The game stopped on an output size this build does not support."),
-            msg_str!("A resolution other than the console profile's own, set in the game's settings.ini (in the project's data folder, under 7952987A), stops older builds at the start. Press Update for a build that supports 1440p, 1080p, 936p and 720p, or delete the resolution line from settings.ini, then Play again."),
-        ),
-        "2219650" => (
-            msg_str!("Series S cannot run the upscaler at full size."),
-            msg_str!("The game stopped during its boot screens because the upscaler scale is 1.0 (native 1080p, DLAA), which Series S does not support. Set the upscaler mode to quality or performance in the build's Game settings, or set Console profile to Series X."),
-        ),
-        "2237178" | "2237320" => (
-            msg_str!("The game could not open its packages."),
-            msg_str!("It stopped within a second because appdata0.rpf is missing, damaged or renamed (such as appdata0 (1).rpf), or game_scarlett_master.exe is not in the same folder as the .rpf files. Put the game's program beside appdata0.rpf and the other .rpf files, then Play again."),
-        ),
-        "1ce6e13" | "29defb1" => (
-            msg_str!("A game package file is damaged."),
-            msg_str!("The game stopped while it loaded because an .rpf file is cut short or filled with zeros, often story000_restofworld.rpf or levels.rpf after an interrupted copy, even when its size looks right. Copy the .rpf files again from your own copy of the game, then Play again."),
-        ),
-        "4dcbc9d" => (
-            msg_str!("The game found no audio output it could use."),
-            msg_str!("It stopped about 15 seconds in because Windows' spatial audio could not be set up on the default playback device. Press Update: newer larp builds keep running without sound. What helped on one PC: in Settings, System, Sound, open the playback device and set Spatial sound to Windows Sonic for Headphones once (you can set it back to Off), then Play again."),
-        ),
-        "3de5877" | "3de5d73" => (
-            msg_str!("A game script restarted itself until its stack was full."),
-            msg_str!("One of the game's own scripts kept starting itself again until the game ran out of room for it, and the game stopped. Play again. If it stops at the same moment again, send the report from Fix and verify: it names the place."),
-        ),
-        "2426c2" => (
-            msg_str!("The game's command queue was full."),
-            msg_str!("The game was given more commands at once than its queue holds, often by a server resource that sends one every frame, and it stopped. Play again. If it happens on one server only, tell its owner; otherwise send the report from Fix and verify."),
-        ),
-        "2215c35" | "23cf683" => (
-            msg_str!("The game stalled for 30 seconds and its watchdog closed it."),
-            msg_str!("Its main loop waited too long, usually on first-time shader work or a slow disk. Play again: the pipelines already made stay in the cache, so it goes on where it stopped."),
-        ),
-        _ => return None,
-    })
-}
 
 /// What Vesper prints before the DLL names when the title's own DLLs are not beside it.
 pub(crate) const TITLE_DLLS_MISSING: &str = "the title's own DLLs are missing:";
@@ -175,16 +113,16 @@ pub(crate) struct LogContext {
     /// the device fix ([`FIX_GRAPHICS_DEVICE`]) reach on it, so each runtime is told only what
     /// it gets (#378, #387, #444, #448).
     pub(crate) commit_fix: CommitFix,
-    /// The start went through larp's launch profile (launch_profile.rs). Also set by
+    /// The start went through a launch profile (runtime/profile.rs). Also set by
     /// [`preflight`], from the program's name.
-    pub(crate) larp: bool,
+    pub(crate) launch_profile: bool,
     /// The PC has an NVIDIA graphics card.
     pub(crate) nvidia: bool,
 }
 
 /// What Fix and verify's commit fix ([`FIX_COMMIT_MEMORY`]: Series S and the memory saver)
 /// changes for the build that ran, so the advice names only what it does (#444). The device
-/// advice reads it too (#448), with [`LogContext::larp`] for larp among [`CommitFix::SeriesS`].
+/// advice reads it too (#448), with [`LogContext::launch_profile`] for a launch profile among [`CommitFix::SeriesS`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum CommitFix {
     /// Started with `run` and the memory saver's switches (VIctory-LITE's code reads them):
@@ -194,7 +132,7 @@ pub(crate) enum CommitFix {
     /// VIctory-NVIDIA through its own `victory play`: Series S, and two pipeline workers
     /// (`VICTORY_PIPELINE_WORKERS=2`) instead of up to eight.
     VictoryNvidia,
-    /// Series S only: larp's launch profile passes only `LARP_` switches, and ReVIctory or a
+    /// Series S only: a launch profile passes only its runtime's switches, and ReVIctory or a
     /// wrapper started with `run --game-dir` read none of the memory saver's.
     SeriesS,
     /// Nothing: a standalone program started bare takes neither the console nor the switches.

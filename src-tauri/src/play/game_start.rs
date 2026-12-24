@@ -1,24 +1,19 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! How a game is started, into a server or in single player: the one place that knows what the game
-//! runtime of ROME VI's builds is started by. What comes before the start and after it
-//! ([`super::channel`]) is the same for every runtime.
+//! How a game of ROME VI's builds is started, into a server or in single player: what ROME VI in it is
+//! told, on the line of its runtime ([`crate::runtime`]).
 
 use std::path::Path;
 use std::process::Command;
 
+use crate::gamefiles::EXE_NAME;
 use crate::online::join::GameLink;
-use crate::platform::hide_window;
-use crate::play::channel::CHANNEL_CACHE_VAR;
 use crate::play::online_play::SWITCH_IN_PLACE_ENV;
 use crate::play::plan::Launch;
 use crate::play::standalone::{pages_strict_handles_value, PAGES_STRICT_HANDLES};
 use crate::play::OnlineServer;
-
-/// Whether this runtime's single player has ROME VI in it, idle: the overlay, and a way to a server.
-/// The one of today's builds starts the plain game.
-const ROMEVI_IN_SINGLE_PLAYER: bool = false;
+use crate::runtime::{self, Folders, Start};
 
 /// One start of the game.
 pub(super) struct GameStart<'a> {
@@ -35,7 +30,7 @@ pub(super) struct GameStart<'a> {
 /// Whether ROME VI is in the game that starts. Without it there is no overlay, and nothing to join
 /// from.
 pub(super) fn has_romevi(server: Option<&OnlineServer>) -> bool {
-    server.is_some() || ROMEVI_IN_SINGLE_PLAYER
+    server.is_some() || runtime::OWN.romevi_in_single_player
 }
 
 /// The link of a game in single player. The plain game has one too: the runtime does not start
@@ -48,8 +43,8 @@ pub(super) fn single_player_link(romevi: bool) -> Result<GameLink, String> {
     }
 }
 
-/// The package's `bin\launch.ps1` for this start: online into `server`, or single player
-/// without one, with the link's environment, the shared shader cache and the build's options.
+/// The line of a start into `server`, or of single player without one, with what ROME VI in the
+/// game is told.
 pub(super) fn command(start: &GameStart) -> Command {
     let GameStart {
         package,
@@ -58,52 +53,34 @@ pub(super) fn command(start: &GameStart) -> Command {
         link,
         cache,
     } = *start;
-    let mut command = Command::new("powershell.exe");
-    hide_window(&mut command);
-    command
-        .current_dir(package)
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
-        .arg(package.join("bin").join("launch.ps1"))
-        // The multiplayer program (bin\larp-multiplayer.exe) with the ROME VI client DLL, online;
-        // the same program without it, as the plain game, for single player.
-        .arg(if server.is_some() {
-            "-Multiplayer"
-        } else {
-            "-SinglePlayer"
-        });
-    if launch.series_s {
-        command.arg("-SeriesS");
-    }
-    // The build's "Skip intro movies" (on unless turned off): launch.ps1 skips them by itself.
-    if !launch.graphics.runtime.skip_intro {
-        command.arg("-Intro");
-    }
-    let env = match server {
+    let mut told = match server {
         Some(_) => link.env(),
         None => link.session_env(),
     };
-    for (key, value) in env {
-        command.env(key, value);
-    }
-    if let Some(cache) = cache {
-        command.env(CHANNEL_CACHE_VAR, cache);
-    }
     if let Some(server) = server {
-        command.env(SWITCH_IN_PLACE_ENV, "1");
-        command.env("ROMEVI_GAME_MODE", "free-roam");
-        command.env("ROMEVI_SERVER_WORLD", &server.world);
-        command.env(
-            PAGES_STRICT_HANDLES,
-            pages_strict_handles_value(launch.online.pages_strict_handles),
-        );
+        let strict = pages_strict_handles_value(launch.online.pages_strict_handles);
+        told.extend([
+            (SWITCH_IN_PLACE_ENV, "1".into()),
+            ("ROMEVI_GAME_MODE", "free-roam".into()),
+            ("ROMEVI_SERVER_WORLD", server.world.clone()),
+            (PAGES_STRICT_HANDLES, strict.into()),
+        ]);
     }
-    command
+    runtime::OWN.command(&Start {
+        at: package,
+        game: &launch.game_dir.join(EXE_NAME),
+        into_server: server.is_some(),
+        series_s: launch.series_s,
+        vram_gb: launch.vram_gb,
+        options: launch.graphics.runtime,
+        folders: Folders {
+            cache,
+            ..Folders::default()
+        },
+        switches: "",
+        arguments: &[],
+        told: &told,
+    })
 }
 
 #[cfg(test)]

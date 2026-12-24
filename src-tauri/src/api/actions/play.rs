@@ -234,7 +234,7 @@ impl App {
                     )
                     .to_owned());
                 }
-                if self.larp_game_running(&repo) {
+                if self.runtime_game_running(&repo) {
                     return Err(msg_str!(
                         "Close the game first: it uses the shaders being prepared."
                     )

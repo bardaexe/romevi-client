@@ -87,7 +87,7 @@ export interface Project {
   runnable: boolean
   /** Developer mode: the installed channel build starts the plain game, without the framework or a server (its package's features.json `single_player`), from the "..." menu's Launch single-player. */
   single_player: boolean
-  /** The installed program's launch profile (src-tauri/src/launch_profile.rs), e.g. "larp". */
+  /** The installed program's launch profile (src-tauri/src/runtime/profile.rs), e.g. "larp". */
   launch_profile: string | null
   /** ReShade beside the program of a build with a launch profile, on Windows (src-tauri/src/reshade.rs). */
   reshade: ReshadeView | null

@@ -493,7 +493,7 @@
         "rebar": "Precisa de Resizable BAR, ativado na BIOS do PC"
       }
     },
-    "larp": {
+    "runtime": {
       "dlssModel": "Modelo do DLSS",
       "dlssModelHint": "O modelo de IA com que o DLSS desenha a imagem. O larp pede M por conta própria; de J a M são os que funcionam com um arquivo DLSS recente. Usado quando o DLSS faz upscaling.",
       "dlssModelDefault": "Padrão (M)",

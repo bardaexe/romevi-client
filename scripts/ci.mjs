@@ -31,6 +31,7 @@ const STEPS = [
   { id: "install", name: "install", cmd: "pnpm install --frozen-lockfile", cwd: ROOT, optional: false },
   { id: "typecheck", name: "typecheck", cmd: "pnpm exec tsc -b", cwd: ROOT, optional: false },
   { id: "layers", name: "layers", cmd: "node scripts/check-layers.mjs", cwd: ROOT, optional: false },
+  { id: "runtime-names", name: "runtime names", cmd: "node scripts/check-runtime-names.mjs", cwd: ROOT, optional: false },
   { id: "i18n", name: "translations", cmd: "pnpm i18n:check", cwd: ROOT, optional: false },
   { id: "licenses", name: "licenses", cmd: "python scripts/check-licenses.py", cwd: ROOT, optional: false },
   { id: "packages", name: "package licenses", cmd: "node scripts/check-packages.mjs", cwd: ROOT, optional: false },

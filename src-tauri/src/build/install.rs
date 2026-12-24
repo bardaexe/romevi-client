@@ -502,7 +502,7 @@ fn after_build(
     // takes them from its author's ready-made package now; Play tries again if this fails.
     if let Some((profile, exe)) = project_exe(project)
         .ok()
-        .and_then(|exe| crate::play::profile::for_program(&exe).map(|profile| (profile, exe)))
+        .and_then(|exe| crate::runtime::profile_of(&exe).map(|profile| (profile, exe)))
     {
         if let Err(error) = ensure_replacements(job, ctx, project, profile, &exe) {
             job.lock()

@@ -242,7 +242,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
 - A "Details" hint with a nudging chevron shows when the pointer nears the bottom.
 - The Overview's Mods group and the Details rows Source, Installed from and Repository show only
   in Developer mode (`?devmode=1` in the mock); players get ROME VI's own builds.
-- Graphics › Game settings (`src/features/game-settings/larp-game-settings.tsx`) opens with a
+- Graphics › Game settings (`src/features/game-settings/runtime-game-settings.tsx`) opens with a
   **Configure for my PC** row: Review (ghost) lists each change as a row, "now → recommended"
   in `text-secondary text-fg-2 tabular-nums` with the reason as its hint, then the console and a
   "Good to know" list; Apply is the default button. Options the settings file documents use its

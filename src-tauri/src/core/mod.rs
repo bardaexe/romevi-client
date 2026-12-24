@@ -18,6 +18,8 @@
 pub(crate) mod i18n;
 pub(crate) mod brand;
 pub(crate) mod dirs;
+#[cfg(test)]
+pub(crate) mod golden;
 pub(crate) mod notify;
 pub(crate) mod scrub;
 pub(crate) mod startup_trace;

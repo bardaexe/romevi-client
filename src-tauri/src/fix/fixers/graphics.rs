@@ -158,10 +158,12 @@ pub(crate) fn fix_graphics_device(
     job: &Arc<Mutex<Job>>,
     project: &Project,
     launch: &mut Launch,
-    larp: bool,
+    launch_profile: bool,
 ) -> Result<String, String> {
     let done = fix_graphics(job, project, launch, false)?;
-    if !larp_stream_budget_helps(larp, launch.vram_gb) || launch.graphics.runtime.stream_budget {
+    if !lower_stream_budget_helps(launch_profile, launch.vram_gb)
+        || launch.graphics.runtime.stream_budget
+    {
         return Ok(done);
     }
     let mut graphics = launch.graphics;
@@ -177,8 +179,8 @@ pub(crate) fn fix_graphics_device(
 
 /// Whether the device fix turns on larp's Lower stream budget: larp, and a card known to have
 /// less than 11 GB of video memory.
-pub(crate) fn larp_stream_budget_helps(larp: bool, vram_gb: Option<f64>) -> bool {
-    larp && vram_gb.is_some_and(|vram| vram > 0.0 && vram < STREAM_BUDGET_BELOW_VRAM_GB)
+pub(crate) fn lower_stream_budget_helps(launch_profile: bool, vram_gb: Option<f64>) -> bool {
+    launch_profile && vram_gb.is_some_and(|vram| vram > 0.0 && vram < STREAM_BUDGET_BELOW_VRAM_GB)
 }
 
 /// Windows' commit (RAM and page file) ran out: Series S and the memory saver, which ask
@@ -256,11 +258,11 @@ mod tests {
 
     #[test]
     fn the_device_fix_lowers_larps_stream_budget_on_a_small_card() {
-        assert!(larp_stream_budget_helps(true, Some(8.0)));
-        assert!(larp_stream_budget_helps(true, Some(6.0)));
-        assert!(!larp_stream_budget_helps(true, Some(12.0)));
-        assert!(!larp_stream_budget_helps(true, None));
-        assert!(!larp_stream_budget_helps(false, Some(8.0)));
+        assert!(lower_stream_budget_helps(true, Some(8.0)));
+        assert!(lower_stream_budget_helps(true, Some(6.0)));
+        assert!(!lower_stream_budget_helps(true, Some(12.0)));
+        assert!(!lower_stream_budget_helps(true, None));
+        assert!(!lower_stream_budget_helps(false, Some(8.0)));
         let job = Arc::new(Mutex::new(Job::default()));
         let mut launch = test_launch(std::env::temp_dir());
         launch.vram_gb = Some(8.0);

@@ -28,6 +28,7 @@ use crate::play::warm::shader_prep_took;
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
 use crate::projects::Project;
+use crate::runtime::own_build;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -63,7 +64,7 @@ pub(crate) fn prepare_channel_shaders(
     let script = features.file(
         &package,
         features.prepare_shaders_script.as_ref(),
-        "bin/prepare-shaders.ps1",
+        own_build::PREPARE_SCRIPT,
     );
     if !script.is_file() {
         return Err(msg_str!(
@@ -94,7 +95,7 @@ pub(crate) fn prepare_channel_shaders(
         command.arg("-Pipelines");
     }
     if let Some(cache) = channel_cache(job, project, launch, &package, Some(&features)) {
-        command.env(CHANNEL_CACHE_VAR, cache);
+        command.env(own_build::CACHE_VARIABLE, cache);
     }
     hide_window(&mut command);
     stage(
@@ -111,9 +112,6 @@ pub(crate) fn prepare_channel_shaders(
     shader_prep_took(job, began);
     ran
 }
-
-/// The variable that names a channel build's shader cache to its package's `launch.ps1`.
-pub(crate) const CHANNEL_CACHE_VAR: &str = "ROMEVI_CACHE_DIR";
 
 /// The shader and pipeline cache a channel build's package is given, where its features.json
 /// says it takes one (`cache_from_launcher`): the launcher's folder for the channel
@@ -368,7 +366,7 @@ fn start_guard(
 /// launcher, and its frame-rate readings and telemetry belong to the session. The last start's file
 /// goes first, so none of its lines count again.
 fn follow_log(job: &Arc<Mutex<Job>>, ctx: &Ctx, package: &Path) -> PlayLogFollower {
-    let play_log = package.join("logs").join("play.log");
+    let play_log = own_build::log_in(package);
     let _ = std::fs::remove_file(&play_log);
     PlayLogFollower::start(job, ctx, play_log)
 }
@@ -428,8 +426,8 @@ fn channel_package_for_start(project: &Project, launch: &Launch) -> Result<PathB
     )
     .map_err(|error| msg!("Could not prepare the game client: {error}"))?;
     // What the last run applied is not this one's: the runtime writes its own once it starts.
-    let _ = std::fs::remove_file(crate::game_settings::larp::status_file(
-        &crate::game_settings::larp::package_file(&package),
+    let _ = std::fs::remove_file(crate::runtime::options_file::status_file(
+        &crate::runtime::options_file::package_file(&package),
     ));
     Ok(package)
 }
@@ -450,7 +448,7 @@ fn write_start_options(
     let options_text = std::fs::read_to_string(&options).unwrap_or_default();
     let for_start = crate::play::options::for_start(&options_text, features.as_ref());
     if for_start != options_text {
-        if let Err(error) = crate::game_settings::larp::write(&options, &for_start) {
+        if let Err(error) = crate::runtime::options_file::write(&options, &for_start) {
             let failed = format!("Could not write options.ini: {error}");
             job.lock().unwrap().state.log.push(failed);
         }
@@ -524,7 +522,7 @@ fn start_link(
     })
 }
 
-/// A channel build's launch configuration, from its settings file (larp_settings.rs) and the
+/// A channel build's launch configuration, from its settings file (runtime/options_file.rs) and the
 /// console it started as: frame generation, and the upscaler with its mode where the file names
 /// them (`default` is the runtime's choice, which is not known here).
 pub(crate) fn channel_cfg(
@@ -536,7 +534,7 @@ pub(crate) fn channel_cfg(
     let Some(text) = settings else {
         return;
     };
-    let value = |key| crate::game_settings::larp::current(text, key).to_ascii_lowercase();
+    let value = |key| crate::runtime::options_file::current(text, key).to_ascii_lowercase();
     cfg.fg = match value("frame_generation").as_str() {
         "off" | "default" => Some(false),
         multiplier if multiplier.ends_with('x') => Some(true),
@@ -562,7 +560,7 @@ pub(crate) fn channel_cfg(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::projects::installed::package_of;
+    use crate::runtime::own_build::package_of;
 
     #[test]
     fn a_packages_own_cache_moves_to_its_channels_once() {
@@ -608,7 +606,7 @@ mod tests {
         std::fs::write(app.join("bin").join("launch.ps1"), "").unwrap();
         let package = package_of(&exe).unwrap();
         assert_eq!(package, app);
-        let file = crate::game_settings::larp::package_file(&package);
+        let file = crate::runtime::options_file::package_file(&package);
         assert_eq!(
             file,
             app.join("preferences")
@@ -622,7 +620,7 @@ mod tests {
     ; Values: default, off, 2x, 3x, 4x. Takes effect at once.\r\nframe_generation = 2x\r\n",
         )
         .unwrap();
-        let view = crate::game_settings::larp::view(
+        let view = crate::runtime::options_file::view(
             std::fs::read_to_string(&file).ok().as_deref(),
             false,
             false,

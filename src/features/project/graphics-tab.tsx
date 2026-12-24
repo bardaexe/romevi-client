@@ -6,7 +6,7 @@ import { Group, Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { ChevronRight } from "lucide-react"
 import { useState } from "react"
-import { LarpGameSettings } from "@/features/game-settings/larp-game-settings"
+import { RuntimeGameSettings } from "@/features/game-settings/runtime-game-settings"
 import { ReshadeGroup, ReshadePackages } from "@/features/mods/reshade-group"
 import { GraphicsGroups, RuntimeGroup } from "@/features/shared/graphics-groups"
 import { useT } from "@/i18n"
@@ -60,7 +60,7 @@ function ProfileGraphics({ project }: { project: Project }) {
   // options (larp's start) do not reach its launch.ps1: Developer mode only.
   if (isChannel(project.repo)) {
     return (
-      <LarpGameSettings
+      <RuntimeGameSettings
         project={project}
         effects={project.reshade && <ReshadeGroup project={project} openPackages={() => setPackages(true)} />}
         advanced={
@@ -82,12 +82,12 @@ function ProfileGraphics({ project }: { project: Project }) {
       />
     )
   }
-  if (gameSettings) return <LarpGameSettings project={project} back={() => setGameSettings(false)} />
+  if (gameSettings) return <RuntimeGameSettings project={project} back={() => setGameSettings(false)} />
   return (
     <div className="space-y-8">
       <Group>
         <button type="button" onClick={() => setGameSettings(true)} className="group block w-full cursor-pointer text-start">
-          <Row label={t("larp.row")} hint={t("larp.rowHint")}>
+          <Row label={t("runtime.row")} hint={t("runtime.rowHint")}>
             <ChevronRight className="size-4 text-fg-4 group-hover:text-fg rtl:rotate-180" aria-hidden />
           </Row>
         </button>

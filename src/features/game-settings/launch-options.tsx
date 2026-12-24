@@ -9,15 +9,15 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
-import larpMessages from "@/i18n/messages/en/larp"
+import runtimeMessages from "@/i18n/messages/en/runtime"
 import type { Graphics, LaunchOption, LaunchOptionsView, Project } from "@/lib/types"
 import { run } from "@/state/refresh"
 
-type LaunchKey = Exclude<keyof typeof larpMessages.launch, "auto" | "number" | "range" | "values" | "console" | "skip_intro">
-type LaunchWord = keyof typeof larpMessages.launch.values
-type ValueWord = keyof typeof larpMessages.values
+type LaunchKey = Exclude<keyof typeof runtimeMessages.launch, "auto" | "number" | "range" | "values" | "console" | "skip_intro">
+type LaunchWord = keyof typeof runtimeMessages.launch.values
+type ValueWord = keyof typeof runtimeMessages.values
 
-const isLaunchKey = (key: string): key is LaunchKey => key in larpMessages.launch && !["auto", "number", "range", "values", "console", "skip_intro"].includes(key)
+const isLaunchKey = (key: string): key is LaunchKey => key in runtimeMessages.launch && !["auto", "number", "range", "values", "console", "skip_intro"].includes(key)
 
 /** The game's languages, each by its own name: the same in every language. */
 const LANGUAGES: Record<string, string> = {
@@ -56,14 +56,14 @@ export function useLaunchValue() {
   const t = useT()
   return (key: string, value: string): string => {
     const lower = value.toLowerCase()
-    if (lower === "default") return t("larp.default")
-    if (lower === "auto") return t("larp.launch.auto")
+    if (lower === "default") return t("runtime.default")
+    if (lower === "auto") return t("runtime.launch.auto")
     if (key === "game_language") return LANGUAGES[lower] ?? value
     if (key === "dlss_preset") return value.toUpperCase()
     if (key === "resolution") return value.replace("x", " × ")
-    if (lower === "auto-soft") return t("larp.launch.values.autoSoft")
-    if (lower in larpMessages.launch.values) return t(`larp.launch.values.${lower as LaunchWord}`)
-    if (lower in larpMessages.values) return t(`larp.values.${lower as ValueWord}`)
+    if (lower === "auto-soft") return t("runtime.launch.values.autoSoft")
+    if (lower in runtimeMessages.launch.values) return t(`runtime.launch.values.${lower as LaunchWord}`)
+    if (lower in runtimeMessages.values) return t(`runtime.values.${lower as ValueWord}`)
     return value
   }
 }
@@ -80,15 +80,15 @@ export function LaunchOptionRow({ option, view, set }: { option: LaunchOption; v
   const isNumber = option.min !== null && option.value.toLowerCase() !== "default" && !option.choices.some((c) => c.toLowerCase() === option.value.toLowerCase())
   const [typing, setTyping] = useState(isNumber)
   if (!isLaunchKey(option.key)) return null
-  const label = t(`larp.launch.${option.key}.label`)
+  const label = t(`runtime.launch.${option.key}.label`)
   const waits = view.running && option.started !== null && option.started.toLowerCase() !== option.value.toLowerCase()
   const hint = (
     <>
-      {t(`larp.launch.${option.key}.hint`)}
-      {waits && <span className="mt-1 block">{t("larp.nextStart")}</span>}
+      {t(`runtime.launch.${option.key}.hint`)}
+      {waits && <span className="mt-1 block">{t("runtime.nextStart")}</span>}
     </>
   )
-  const defaultLabel = option.default_is ? t("larp.defaultIs", { value: valueLabel(option.key, option.default_is) }) : t("larp.default")
+  const defaultLabel = option.default_is ? t("runtime.defaultIs", { value: valueLabel(option.key, option.default_is) }) : t("runtime.default")
   const field = option.min !== null && (
     <NumberField key={option.value} option={option} label={label} placeholder={option.choices.length ? "" : defaultLabel} onCommit={(value) => set(option.key, value)} />
   )
@@ -102,7 +102,7 @@ export function LaunchOptionRow({ option, view, set }: { option: LaunchOption; v
   const options = [
     { value: "default", label: defaultLabel },
     ...option.choices.map((c) => ({ value: c, label: valueLabel(option.key, c) })),
-    ...(option.min !== null ? [{ value: NUMBER, label: t("larp.launch.number") }] : []),
+    ...(option.min !== null ? [{ value: NUMBER, label: t("runtime.launch.number") }] : []),
   ]
   const current = typing || isNumber ? NUMBER : option.value.toLowerCase() === "default" ? "default" : (option.choices.find((c) => c.toLowerCase() === option.value.toLowerCase()) ?? option.value)
   return (
@@ -140,7 +140,7 @@ function NumberField({ option, label, placeholder, onCommit }: { option: LaunchO
         inputMode={option.decimals > 0 ? "decimal" : "numeric"}
         value={text}
         placeholder={placeholder}
-        title={option.min !== null && option.max !== null ? t("larp.launch.range", { min: option.min, max: option.max }) : undefined}
+        title={option.min !== null && option.max !== null ? t("runtime.launch.range", { min: option.min, max: option.max }) : undefined}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
@@ -163,8 +163,8 @@ export function ConsoleRow({ project }: { project: Project }) {
   const saved = project.launch.graphics
   const set = (graphics: Graphics) => void run(setProjectGraphics(project.repo, graphics))
   return (
-    <Row label={t("larp.launch.console.label")} hint={t("larp.launch.console.hint")}>
-      <Select label={t("larp.launch.console.label")} value={saved.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => set({ ...saved, series_s: v === "s" })} />
+    <Row label={t("runtime.launch.console.label")} hint={t("runtime.launch.console.hint")}>
+      <Select label={t("runtime.launch.console.label")} value={saved.series_s ? "s" : "x"} options={CONSOLES} onChange={(v) => set({ ...saved, series_s: v === "s" })} />
     </Row>
   )
 }
@@ -174,11 +174,11 @@ export function SkipIntroRow({ project }: { project: Project }) {
   const t = useT()
   const graphics = project.launch.graphics
   return (
-    <Row label={t("larp.launch.skip_intro.label")} hint={t("larp.launch.skip_intro.hint")}>
+    <Row label={t("runtime.launch.skip_intro.label")} hint={t("runtime.launch.skip_intro.hint")}>
       <Switch
         checked={graphics.runtime.skip_intro}
         onCheckedChange={(skip_intro) => void run(setProjectGraphics(project.repo, { ...graphics, runtime: { ...graphics.runtime, skip_intro } }))}
-        aria-label={t("larp.launch.skip_intro.label")}
+        aria-label={t("runtime.launch.skip_intro.label")}
       />
     </Row>
   )

@@ -1,9 +1,9 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { LarpWhen } from "@/lib/types"
+import type { RuntimeWhen } from "@/lib/types"
 
-/** larp's game settings (src-tauri/src/larp_settings.rs, SETTINGS): key, section (picture, untested), values. */
+/** larp's game settings (src-tauri/src/runtime/options_file.rs, SETTINGS): key, section (picture, untested), values. */
 export const SWITCH = ["off", "on"]
 export const QUALITY = ["low", "medium", "high", "ultra"]
 export const DISTANCE = ["0.25", "0.5", "0.75", "1", "1.5", "2", "4"]
@@ -111,8 +111,8 @@ export const LARP_SETTINGS: [string, "p" | "u", string[]][] = [
 ]
 
 export const SHADERS_ONCE = "the title's shaders are translated with it once, at start"
-/** VODKA's settings file, cut short: key, section, values, its own name and line on each, and when a change lands (larp_settings.rs `documented`). */
-export const VODKA_SETTINGS: [string, "p" | "u", string[], string, string, LarpWhen, string?][] = [
+/** VODKA's settings file, cut short: key, section, values, its own name and line on each, and when a change lands (runtime/options_file.rs `documented`). */
+export const VODKA_SETTINGS: [string, "p" | "u", string[], string, string, RuntimeWhen, string?][] = [
   ["resolution", "p", ["3840x2160", "2560x1440", "1920x1080", "1280x720"], "Resolution", "The window's and the back buffers' size.", "start", "the title makes its window and back buffers at this size once, at start"],
   ["display_mode", "p", ["borderless", "windowed"], "Window mode", "Borderless: fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed: standard movable window with a frame.", "now"],
   ["hdr", "p", SWITCH, "HDR10", "HDR10 output (BT.2020 PQ). Requires Windows HDR turned on for your display.", "start", "the title queries HDR capability once at startup"],

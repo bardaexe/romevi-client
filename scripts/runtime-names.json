@@ -1,0 +1,13 @@
+{
+  "src-tauri/src/api/actions/game_settings.rs": 1,
+  "src-tauri/src/app/reshade_actions.rs": 1,
+  "src-tauri/src/core/i18n/pack.rs": 1,
+  "src-tauri/src/fix/diagnose/from_log.rs": 13,
+  "src-tauri/src/fix/fixers/cache.rs": 2,
+  "src-tauri/src/fix/fixers/graphics.rs": 1,
+  "src/api/types/saves.ts": 2,
+  "src/i18n/messages/en/legal.ts": 2,
+  "src/i18n/messages/en/library.ts": 3,
+  "src/i18n/messages/en/runtime.ts": 6,
+  "src/i18n/messages/en/saveImport.ts": 5
+}

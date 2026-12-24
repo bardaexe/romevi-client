@@ -974,11 +974,13 @@ fn a_game_program_the_build_cannot_find_is_named() {
 #[test]
 fn larps_documented_crash_offsets_are_named() {
     assert_eq!(
-        larp_crash_offset("larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3E42541 on thread 7"),
+        crate::runtime::log::crash_offset("larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x3E42541 on thread 7"),
         Some("3e42541".to_string())
     );
     assert_eq!(
-        larp_crash_offset("VIctory: unhandled exception at victory-image-0.dll+0x3e42541"),
+        crate::runtime::log::crash_offset(
+            "VIctory: unhandled exception at victory-image-0.dll+0x3e42541"
+        ),
         None
     );
     for (offset, words) in [
@@ -1001,7 +1003,7 @@ fn larps_documented_crash_offsets_are_named() {
         );
         let found = from_log_ids(&[line]);
         let (id, finding) = &found[0];
-        assert_eq!(*id, LOG_LARP_CRASH, "{offset}");
+        assert_eq!(*id, crate::runtime::problems::CRASH_ID, "{offset}");
         assert!(
             finding.title.contains(words) || finding.detail.contains(words),
             "{offset}: {finding:?}"
@@ -1029,7 +1031,7 @@ fn larps_water_target_stop_points_at_the_graphics_chip_and_memory() {
     ]);
     let (_, finding) = found
         .iter()
-        .find(|(id, _)| *id == LOG_LARP_WATER_TARGET)
+        .find(|(id, _)| *id == crate::runtime::problems::WATER_TARGET_ID)
         .expect("the water target finding");
     assert!(finding.detail.contains("High performance"));
     assert!(finding.detail.contains("Series S"));
@@ -1045,7 +1047,7 @@ fn the_device_finding_says_what_each_runtime_gets() {
             &lines,
             LogContext {
                 commit_fix,
-                larp,
+                launch_profile: larp,
                 ..LogContext::default()
             },
         )
@@ -1114,7 +1116,7 @@ fn a_lost_device_under_larp_on_nvidia_names_the_shader_heap() {
             .any(|(id, _)| *id == LOG_NVIDIA_SHADER_HEAP)
     };
     let larp_nvidia = LogContext {
-        larp: true,
+        launch_profile: true,
         nvidia: true,
         ..LogContext::default()
     };
@@ -1124,7 +1126,7 @@ fn a_lost_device_under_larp_on_nvidia_names_the_shader_heap() {
         ..larp_nvidia
     }));
     assert!(!heap(LogContext {
-        larp: false,
+        launch_profile: false,
         ..larp_nvidia
     }));
     let found = from_log_ids_in(&lines, larp_nvidia);

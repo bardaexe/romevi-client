@@ -16,7 +16,7 @@ with a hard rule, the rule wins: stop and say so in your answer.
   area, a typed function per action; `src/api/types/` the types, `src/lib/types.ts` their barrel).
   `src/dev/mock.ts` and `src/dev/mock/<area>.ts` are the browser mock backend; keep them in step
   with `src/api/types/`.
-- `src-tauri/src/`: the Rust launcher, in layers: `core/`, `platform/`, `net/` and `job/`; the
+- `src-tauri/src/`: the Rust launcher, in layers: `core/`, `platform/`, `net/`, `job/` and `runtime/`; the
   areas (`settings/`, `projects/`, `gamefiles/`, `build/`, `play/`, `saves/`, `fix/`, `mods/`,
   `game_settings/`, `bench/`, `online/`, `integrations/`, `dev/`, `selfupdate/`); `app/` (state,
   jobs, ticks); `api/` (`actions/<area>.rs`, `view/<area>.rs`, `commands.rs`); `window/`, `cli/`
@@ -62,6 +62,11 @@ code that names a system's own symbol needs a real `#[cfg]`.
   files 600 lines, functions 100, structs 25 fields; UI files 350 lines, components 180. The
   baselines (`scripts/layers-baseline.rust.json`, `.ui.json`) record today's breaks and only
   shrink: fix a new break, don't write it into the baseline.
+- **One place for the game runtimes** (`src-tauri/src/runtime/`): what is particular to one (its
+  name, files, switches, log words, options) stands there as data, and everything else asks it.
+  `node scripts/check-runtime-names.mjs` fails on a name anywhere else in code or in a player's
+  text; `scripts/runtime-names.json` holds the ones left, and only shrinks.
+  `tests/golden/start-lines.txt` holds every line a game is started by.
 - **No magic numbers.** A number whose meaning isn't obvious becomes a named constant with a doc
   comment (`///` in Rust, `/** */` in TypeScript) saying what it is and its unit. 0, 1, clear
   indexes, loop steps and design values in styles stay.
@@ -94,7 +99,7 @@ then `pnpm design:shots`, and look at every PNG `git diff --stat docs/design/scr
 Node.js 22, pnpm 10 and Rust stable with the MSVC toolchain on Windows (`rustup override set
 stable-x86_64-pc-windows-msvc` here if your default is GNU).
 
-- `pnpm ci:check` runs what CI runs: install, typecheck, layers, translations, licenses, UI tests,
+- `pnpm ci:check` runs what CI runs: install, typecheck, layers, runtime names, translations, licenses, UI tests,
   vite build, and `cargo fmt --check`, clippy with `-D warnings` and `cargo test --locked` in
   `src-tauri` and `pad-bridge`. It stops at the first failure.
 - `node scripts/ci.mjs --only typecheck,vite,test --json` runs a subset and writes

@@ -17,10 +17,10 @@ pub(crate) struct GraphicsSettings {
     pub(crate) output: OutputResolution,
     #[serde(default)]
     pub(crate) memory: MemorySaver,
-    /// A launch profile's options (launch_profile.rs): larp's frame rate, stream budget and
+    /// A launch profile's options (runtime/profile.rs): larp's frame rate, stream budget and
     /// intro videos. Other builds ignore them.
     #[serde(default)]
-    pub(crate) runtime: crate::play::profile::Options,
+    pub(crate) runtime: crate::runtime::Options,
 }
 
 /// How hard the game is asked to give memory back (after VIctory-LITE's low-memory launcher by

@@ -25,7 +25,7 @@ const PROGRAM_SUFFIX: &str = ".exe";
 pub(crate) fn game_names(project: &Project) -> Vec<String> {
     let mut names = vec![format!(
         "{}{PROGRAM_SUFFIX}",
-        crate::online::client::PROGRAM
+        crate::runtime::own_build::PROGRAM
     )];
     let own = project_exe(project).ok().and_then(|exe| {
         exe.file_name()

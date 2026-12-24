@@ -5,7 +5,7 @@
 // Each function sends one of the launcher's actions (src-tauri/src/api/actions/game_settings.rs) and answers what it answers.
 
 import { act } from "./backend"
-import type { BindingsView, LarpRecommendation, LarpSettingsView, LaunchOptionsView } from "./types/game-settings"
+import type { BindingsView, RuntimeRecommendation, RuntimeSettingsView, LaunchOptionsView } from "./types/game-settings"
 
 export function setControllerKeys(on: boolean): Promise<null> {
   return act({ area: "game_settings", type: "set_controller_keys", on })
@@ -19,20 +19,20 @@ export function setControllerKey(control: string, key: number | null): Promise<n
   return act({ area: "game_settings", type: "set_controller_key", control, key })
 }
 
-export function getLarpSettings(repo: string): Promise<LarpSettingsView> {
-  return act({ area: "game_settings", type: "larp_settings", repo })
+export function getRuntimeSettings(repo: string): Promise<RuntimeSettingsView> {
+  return act({ area: "game_settings", type: "runtime_settings", repo })
 }
 
-export function setLarpSetting(repo: string, key: string, value: string): Promise<LarpSettingsView> {
-  return act({ area: "game_settings", type: "set_larp_setting", repo, key, value })
+export function setRuntimeSetting(repo: string, key: string, value: string): Promise<RuntimeSettingsView> {
+  return act({ area: "game_settings", type: "set_runtime_setting", repo, key, value })
 }
 
-export function getLarpRecommendation(repo: string): Promise<LarpRecommendation> {
-  return act({ area: "game_settings", type: "larp_recommendation", repo })
+export function getRuntimeRecommendation(repo: string): Promise<RuntimeRecommendation> {
+  return act({ area: "game_settings", type: "runtime_recommendation", repo })
 }
 
-export function applyLarpRecommendation(repo: string): Promise<LarpSettingsView> {
-  return act({ area: "game_settings", type: "apply_larp_recommendation", repo })
+export function applyRuntimeRecommendation(repo: string): Promise<RuntimeSettingsView> {
+  return act({ area: "game_settings", type: "apply_runtime_recommendation", repo })
 }
 
 export function getLaunchOptions(repo: string): Promise<LaunchOptionsView> {

@@ -16,44 +16,16 @@
 
 use crate::api::Action;
 use crate::app::App;
+use crate::core::golden::*;
 use crate::settings::Saved;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// How many actions the window can send: one sample of each is in `actions.jsonl`.
 const ACTION_COUNT: usize = 170;
 
 const SNAPSHOT_ROOT: &str = "ROMEVI_TEST_GOLDEN_SNAPSHOT_ROOT";
-
-fn golden_path(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("golden")
-        .join(name)
-}
-
-fn golden(name: &str) -> String {
-    std::fs::read_to_string(golden_path(name))
-        .unwrap_or_else(|error| panic!("{name}: {error}"))
-        .replace("\r\n", "\n")
-}
-
-fn blessing() -> bool {
-    std::env::var_os("ROMEVI_GOLDEN_BLESS").is_some()
-}
-
-/// Compares `text` with the golden file `name`, or writes it there when blessing.
-pub(crate) fn same_as_golden(name: &str, text: &str) {
-    if blessing() {
-        std::fs::write(golden_path(name), text).unwrap();
-        return;
-    }
-    assert!(
-        golden(name) == text,
-        "{name} changed: rerun with ROMEVI_GOLDEN_BLESS=1 only if the change is meant\n{text}"
-    );
-}
 
 #[test]
 fn every_action_sample_is_read() {

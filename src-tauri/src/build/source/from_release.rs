@@ -178,7 +178,7 @@ pub(crate) fn install_file(
             let mut names = vec![repo_name.as_str(), project.name.as_str(), asset_name];
             // A channel's package: its program is the game client's.
             if project.is_channel() {
-                names.insert(0, crate::online::client::PROGRAM);
+                names.insert(0, crate::runtime::own_build::PROGRAM);
             }
             match crate::build::zip::extract(file, &app, &names)? {
                 crate::build::zip::Extracted::Program(exe) => exe,

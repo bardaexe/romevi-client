@@ -39,8 +39,8 @@ pub(crate) struct Saved {
     pub(crate) output: OutputResolution,
     /// Default memory saver for projects without their own graphics settings.
     pub(crate) memory: MemorySaver,
-    /// Default launch-profile options (launch_profile.rs) for projects without their own.
-    pub(crate) runtime: crate::play::profile::Options,
+    /// Default launch-profile options (runtime/profile.rs) for projects without their own.
+    pub(crate) runtime: crate::runtime::Options,
     /// Where projects are downloaded and built (empty: the default folder).
     pub(crate) install_dir: String,
     /// Where the shader and pipeline caches go, one folder per build (empty: `<install folder>\cache`).

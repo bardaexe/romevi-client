@@ -18,7 +18,7 @@ export interface Graphics {
   fullscreen: boolean
   output: OutputResolution
   memory: MemorySaver
-  /** A launch profile's options (src-tauri/src/launch_profile.rs): larp's. Other builds ignore them. */
+  /** A launch profile's options (src-tauri/src/runtime/profile.rs): larp's. Other builds ignore them. */
   runtime: RuntimeOptions
 }
 
@@ -38,7 +38,7 @@ export interface RuntimeOptions {
   controls: RuntimeControls
 }
 
-/** DLSS's model presets offered (src-tauri/src/launch_profile.rs, DlssModel). */
+/** DLSS's model presets offered (src-tauri/src/runtime/profile.rs, DlssModel). */
 export type DlssModel = "J" | "K" | "L" | "M"
 
 export interface ScriptOptions {

@@ -5,27 +5,27 @@ import { Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Select } from "@/components/ui/select"
 import { useT } from "@/i18n"
-import type { LarpOption, LarpSettingsView } from "@/lib/types"
+import type { RuntimeOption, RuntimeSettingsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { DEFAULTS, isPicture, isUntested, OVERLAY_MODES, PRODUCTS, WORDS } from "./larp-data"
+import { DEFAULTS, isPicture, isUntested, OVERLAY_MODES, PRODUCTS, WORDS } from "./runtime-data"
 
 /**
  * How the Game settings page shows a settings.ini option: its name, its value's words, the line
  * under it, and its control (a select, or a segmented control for the performance overlay).
  */
-export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, set: (key: string, value: string) => Promise<void>, waits: (o: LarpOption) => boolean) {
+export function useRuntimeOptionUi(view: RuntimeSettingsView | null, locked: boolean, set: (key: string, value: string) => Promise<void>, waits: (o: RuntimeOption) => boolean) {
   const t = useT()
   const valueLabel = (key: string, value: string): string => {
-    if (value.toLowerCase() === "default") return t("larp.default")
+    if (value.toLowerCase() === "default") return t("runtime.default")
     const word = WORDS[value.toLowerCase()]
-    if (word) return t(`larp.values.${word}`)
+    if (word) return t(`runtime.values.${word}`)
     const product = PRODUCTS[value.toLowerCase()]
     if (product) return product
     if (key === "resolution") return value.replace("x", " × ")
     if (key === "exposure") return `${value} EV`
     return value
   }
-  const select = (option: LarpOption, label: string) => {
+  const select = (option: RuntimeOption, label: string) => {
     const current = option.value.toLowerCase() === "default" ? "default" : (option.choices.find((c) => c.toLowerCase() === option.value.toLowerCase()) ?? option.value)
     if (option.key === "perf_overlay") {
       const modes = OVERLAY_MODES.filter((m) => option.choices.includes(m))
@@ -33,7 +33,7 @@ export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, 
         <Segmented
           label={label}
           value={current === "default" ? "off" : current}
-          options={modes.map((m) => ({ value: m, label: t(`larp.values.${m}`) }))}
+          options={modes.map((m) => ({ value: m, label: t(`runtime.values.${m}`) }))}
           onChange={(value) => !locked && void set(option.key, value)}
         />
       )
@@ -42,19 +42,19 @@ export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, 
     // where it names one (a documented file's runtime may choose otherwise).
     const fallback = option.title ?? (isPicture(option.key) && !view?.documented ? DEFAULTS[option.key] : undefined)
     const options = [
-      { value: "default", label: fallback ? t("larp.defaultIs", { value: valueLabel(option.key, fallback) }) : t("larp.default") },
+      { value: "default", label: fallback ? t("runtime.defaultIs", { value: valueLabel(option.key, fallback) }) : t("runtime.default") },
       ...option.choices.map((c) => ({ value: c, label: valueLabel(option.key, c) })),
     ]
     return <Select label={label} value={current} options={options} disabled={locked} onChange={(value) => void set(option.key, value)} />
   }
 
   /** An option's name: the window's own, else the file's. */
-  const label = (option: LarpOption) => (isPicture(option.key) ? t(`larp.picture.${option.key}.label`) : isUntested(option.key) ? t(`larp.untestedOptions.${option.key}`) : (option.name ?? option.key))
+  const label = (option: RuntimeOption) => (isPicture(option.key) ? t(`runtime.picture.${option.key}.label`) : isUntested(option.key) ? t(`runtime.untestedOptions.${option.key}`) : (option.name ?? option.key))
   /** What the running game says of it, and whether the change waits for the next start: plain lines under the hint. */
-  const lines = (option: LarpOption) => [option.status, waits(option) ? t("larp.nextStart") : null].filter((l): l is string => !!l)
+  const lines = (option: RuntimeOption) => [option.status, waits(option) ? t("runtime.nextStart") : null].filter((l): l is string => !!l)
   /** The line under it: the file's own where it documents its options, else the window's; then the lines above. */
-  const hint = (option: LarpOption, own = true) => {
-    const base = own ? (view?.documented && option.about) || (isPicture(option.key) ? t(`larp.picture.${option.key}.hint`) : undefined) : undefined
+  const hint = (option: RuntimeOption, own = true) => {
+    const base = own ? (view?.documented && option.about) || (isPicture(option.key) ? t(`runtime.picture.${option.key}.hint`) : undefined) : undefined
     const extra = lines(option)
     if (!extra.length) return base
     return (
@@ -69,7 +69,7 @@ export function useLarpOptionUi(view: LarpSettingsView | null, locked: boolean, 
     )
   }
   /** One settings.ini option as a row. */
-  const fileRow = (option: LarpOption) => (
+  const fileRow = (option: RuntimeOption) => (
     <Row key={option.key} label={label(option)} hint={hint(option)}>
       {select(option, label(option))}
     </Row>

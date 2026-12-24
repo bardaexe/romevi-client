@@ -46,7 +46,7 @@ impl App {
             status,
         );
         // Modded Play shares the launcher's saves only when vm6's loader accepts its folders.
-        if bridge::runtime_of(&project.repo, &exe) == "cnf-larp" {
+        if crate::runtime::mods::plays_with_mods(bridge::runtime_of(&project.repo, &exe)) {
             let game = Path::new(&self.settings.saved.game_dir);
             view.own_saves = [project_data(&project.repo), run_cache(&project.repo, game)]
                 .iter()

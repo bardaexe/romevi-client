@@ -493,7 +493,7 @@
         "rebar": "Resizable BAR kell, a gép BIOS-ában bekapcsolva"
       }
     },
-    "larp": {
+    "runtime": {
       "dlssModel": "DLSS-modell",
       "dlssModelHint": "Az AI-modell, amellyel a DLSS a képet rajzolja. A larp magától az M-et kéri; a J–M modellek működnek friss DLSS-fájllal. Akkor használja, amikor a DLSS skáláz fel.",
       "dlssModelDefault": "Alapértelmezett (M)",

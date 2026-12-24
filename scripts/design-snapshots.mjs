@@ -133,7 +133,7 @@ const SHOTS = [
   { name: "builds-update-limited", platforms: ["windows"], query: "update=limited", clip: [0, 0, 272, 800] },
   // A build at work with three projects waiting in the queue (#334); the selected one is queued.
   { name: "builds-queue", platforms: ["windows"], query: "queue=1&select=DexNom/VIctory" },
-  // A ROME VI build's Game settings tab (larp-game-settings.tsx): its package lists every option
+  // A ROME VI build's Game settings tab (runtime-game-settings.tsx): its package lists every option
   // (?larp=vodka); a sub-section each, scrolled to a heading. With ?playing=1 its game runs and
   // takes changes live.
   ...[

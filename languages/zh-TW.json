@@ -489,7 +489,7 @@
         "rebar": "需要在電腦 BIOS 中開啟 Resizable BAR"
       }
     },
-    "larp": {
+    "runtime": {
       "dlssModel": "DLSS 模型",
       "dlssModelHint": "DLSS 用來繪製畫面的 AI 模型。larp 會自行選用 M；J 到 M 是能搭配較新 DLSS 檔案使用的模型。在 DLSS 升頻時使用。",
       "dlssModelDefault": "預設（M）",

@@ -24,7 +24,6 @@
 //! - [`record`]: the session record of a Play.
 //! - [`victory`]: what a VIctory build offers.
 //! - [`streamline`]: NVIDIA's Streamline files for DLSS.
-//! - [`profile`]: launch profiles: how a runtime other than VIctory starts.
 //! - [`env_preset`]: a project's shell env presets.
 //! - [`script_preset`]: a project's script presets.
 //! - [`switch_guide`]: a build's own list of launch switches.
@@ -58,7 +57,6 @@ pub(crate) mod own_launcher;
 pub(crate) mod pad_bridge;
 pub(crate) mod plan;
 pub(crate) mod presets;
-pub(crate) mod profile;
 pub(crate) mod proton;
 pub(crate) mod quit_hotkey;
 pub(crate) mod record;

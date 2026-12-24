@@ -17,6 +17,7 @@
 //! `settings.ini` or `temp`, which larp's FAQ says make the game crash when copied.
 // Adapted from Ignition (zro-zro-zro-zro/Ignition, MIT), Saves.cs and SavesPage.cs.
 
+use crate::runtime::own_saves;
 use crate::saves::wgs::container_folder;
 use std::collections::HashSet;
 use std::fs;
@@ -216,9 +217,9 @@ pub fn slots(saves: &Path) -> Vec<Slot> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     /// larp started on its own: `%LOCALAPPDATA%\larp\data`.
-    Larp,
+    RuntimeOwn,
     /// A `LARP_DATA_DIR` set for the player.
-    LarpEnv,
+    RuntimeNamed,
     /// Ignition's package (the folder with `Ignition.exe`), picked by the player.
     Ignition,
     /// A larp fork's own folder (`%APPDATA%\GimzzyLarp\data`), named by `name`.
@@ -230,8 +231,8 @@ pub enum Kind {
 impl Kind {
     pub fn code(self) -> &'static str {
         match self {
-            Kind::Larp => "larp",
-            Kind::LarpEnv => "larp_env",
+            Kind::RuntimeOwn => own_saves::OWN_SAVES,
+            Kind::RuntimeNamed => own_saves::NAMED_SAVES,
             Kind::Ignition => "ignition",
             Kind::Fork => "fork",
             Kind::Folder => "folder",
@@ -262,7 +263,7 @@ impl Source {
 pub struct Places {
     pub local: Option<PathBuf>,
     pub roaming: Option<PathBuf>,
-    pub larp_data_dir: Option<PathBuf>,
+    pub named_data_dir: Option<PathBuf>,
 }
 
 impl Places {
@@ -275,7 +276,7 @@ impl Places {
         Places {
             local: var("LOCALAPPDATA"),
             roaming: var("APPDATA"),
-            larp_data_dir: var("LARP_DATA_DIR"),
+            named_data_dir: var(own_saves::DATA_VARIABLE),
         }
     }
 }
@@ -305,10 +306,10 @@ fn source_at(kind: Kind, name: String, title: PathBuf) -> Option<Source> {
 pub fn find(places: &Places, own: &[PathBuf]) -> Vec<Source> {
     let mut candidates: Vec<(Kind, String, PathBuf)> = Vec::new();
     if let Some(local) = &places.local {
-        candidates.push((Kind::Larp, String::new(), local.join("larp").join("data")));
+        candidates.push((Kind::RuntimeOwn, String::new(), own_saves::own_data(local)));
     }
-    if let Some(data) = &places.larp_data_dir {
-        candidates.push((Kind::LarpEnv, String::new(), data.clone()));
+    if let Some(data) = &places.named_data_dir {
+        candidates.push((Kind::RuntimeNamed, String::new(), data.clone()));
     }
     let mut roots: Vec<&PathBuf> = places.roaming.iter().chain(&places.local).collect();
     roots.dedup();
@@ -319,9 +320,7 @@ pub fn find(places: &Places, own: &[PathBuf]) -> Vec<Source> {
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().to_str()?.to_owned();
-                name.to_ascii_lowercase()
-                    .contains("larp")
-                    .then(|| (name, entry.path().join("data")))
+                own_saves::is_a_forks_folder(&name).then(|| (name, entry.path().join("data")))
             })
             .collect();
         forks.sort();
@@ -987,11 +986,11 @@ mod tests {
         let places = Places {
             local: Some(local.clone()),
             roaming: Some(roaming),
-            larp_data_dir: Some(workspace.join("data/build")),
+            named_data_dir: Some(workspace.join("data/build")),
         };
         let found = find(&places, &[workspace]);
         let kinds: Vec<_> = found.iter().map(|s| (s.kind, s.name.as_str())).collect();
-        assert_eq!(kinds, [(Kind::Larp, ""), (Kind::Fork, "GimzzyLarp")]);
+        assert_eq!(kinds, [(Kind::RuntimeOwn, ""), (Kind::Fork, "GimzzyLarp")]);
         assert!(found.iter().all(|s| s.slots.len() == 1));
     }
 

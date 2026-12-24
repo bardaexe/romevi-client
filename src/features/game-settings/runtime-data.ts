@@ -1,14 +1,14 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import larpMessages from "@/i18n/messages/en/larp"
+import runtimeMessages from "@/i18n/messages/en/runtime"
 
-type PictureKey = keyof typeof larpMessages.picture
-type UntestedKey = keyof typeof larpMessages.untestedOptions
-type ValueWord = keyof typeof larpMessages.values
+type PictureKey = keyof typeof runtimeMessages.picture
+type UntestedKey = keyof typeof runtimeMessages.untestedOptions
+type ValueWord = keyof typeof runtimeMessages.values
 
-export const isPicture = (key: string): key is PictureKey => key in larpMessages.picture
-export const isUntested = (key: string): key is UntestedKey => key in larpMessages.untestedOptions
+export const isPicture = (key: string): key is PictureKey => key in runtimeMessages.picture
+export const isUntested = (key: string): key is UntestedKey => key in runtimeMessages.untestedOptions
 
 /**
  * The [picture] options in three groups, in the order the page shows them: larp's, and those

@@ -3,8 +3,8 @@
 
 // A build's own game settings: larp's settings, launch options, controls, controller keys.
 
-/** larp's own game settings for a project (src-tauri/src/larp_settings.rs, View). */
-export interface LarpSettingsView {
+/** larp's own game settings for a project (src-tauri/src/runtime/options_file.rs, View). */
+export interface RuntimeSettingsView {
   /** larp writes its settings file at the game's first start. */
   exists: boolean
   /** The project's game runs: nothing can be changed then, unless `live`. */
@@ -15,14 +15,14 @@ export interface LarpSettingsView {
   live: boolean
   /** The running game said what it runs with (settings.status.json beside the file). */
   status: boolean
-  options: LarpOption[]
+  options: RuntimeOption[]
 }
 
 /** When a change reaches the running game: at once, at once by a short renderer reset, or at the next start. */
-export type LarpWhen = "now" | "reset" | "start"
+export type RuntimeWhen = "now" | "reset" | "start"
 
 /** One of larp's game settings: its key in the file, its section, the values offered (without "default") and the file's value. */
-export interface LarpOption {
+export interface RuntimeOption {
   key: string
   section: "picture" | "untested"
   choices: string[]
@@ -31,7 +31,7 @@ export interface LarpOption {
   name: string | null
   about: string | null
   /** When a change reaches the running game (the game's status, else the file's comment); null where neither says. */
-  when: LarpWhen | null
+  when: RuntimeWhen | null
   /** Why it waits for the next start, in the runtime's words (English). */
   reason: string | null
   /** The value the running game uses; null when it does not run or did not say. */
@@ -101,7 +101,7 @@ export interface BindingControl {
 }
 
 /** "Configure for my PC" (src-tauri/src/pc_settings.rs, Recommendation; actions.rs RecommendationView). */
-export interface LarpRecommendation {
+export interface RuntimeRecommendation {
   /** The settings file exists yet (the game writes it at its first start). */
   exists: boolean
   /** The settings to change, each with its reason; empty when the file already matches. */
@@ -137,10 +137,10 @@ export type GameSettingsAction =
   | { type: "set_controller_keys"; on: boolean }
   | { type: "set_ps_pads"; on: boolean }
   | { type: "set_controller_key"; control: string; key: number | null }
-  | { type: "larp_settings"; repo: string }
-  | { type: "set_larp_setting"; repo: string; key: string; value: string }
-  | { type: "larp_recommendation"; repo: string }
-  | { type: "apply_larp_recommendation"; repo: string }
+  | { type: "runtime_settings"; repo: string }
+  | { type: "set_runtime_setting"; repo: string; key: string; value: string }
+  | { type: "runtime_recommendation"; repo: string }
+  | { type: "apply_runtime_recommendation"; repo: string }
   | { type: "launch_options"; repo: string }
   | { type: "set_launch_option"; repo: string; key: string; value: string }
   | { type: "bindings"; repo: string }

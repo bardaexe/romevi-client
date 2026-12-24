@@ -23,6 +23,7 @@ core = 0
 platform = 1
 net = 2
 job = 2
+runtime = 2
 settings = 3
 projects = 3
 gamefiles = 3

@@ -21,8 +21,6 @@ use crate::net::release_manifest::{self, Checked, Wanted};
 /// The portal's API.
 pub(crate) const CLIENT_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
 
-/// The program in the client's package (`bin/larp-multiplayer.exe`), the one Play starts.
-pub(crate) const PROGRAM: &str = "larp-multiplayer";
 /// The package's file name on the portal.
 pub(crate) const FILE: &str = "romevi-client-windows.zip";
 /// The largest package accepted: a guard against a nonsense size (the checks come after).

@@ -130,15 +130,7 @@ pub(crate) fn channel_package(repo: &str) -> Option<PathBuf> {
     if crate::online::channels::is_custom(repo) {
         return crate::online::channels::custom_package();
     }
-    package_of(&installed_exe(repo))
-}
-
-/// The package a channel build's program is in: the folder above its `bin`, with `launch.ps1`.
-pub(crate) fn package_of(exe: &Path) -> Option<PathBuf> {
-    exe.parent()
-        .and_then(Path::parent)
-        .filter(|dir| dir.join("bin").join("launch.ps1").is_file())
-        .map(Path::to_path_buf)
+    crate::runtime::own_build::package_of(&installed_exe(repo))
 }
 
 /// Written once the launcher set a build's game settings up for this PC (pc_settings.rs), by

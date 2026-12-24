@@ -230,7 +230,7 @@ pub(crate) fn commit_fix_reach(project: &Project, launch: &Launch) -> diagnose::
     commit_fix_for(
         &project.repo,
         &exe,
-        crate::play::profile::for_program(&exe).is_some(),
+        crate::runtime::profile_of(&exe).is_some(),
         || starts_native(&exe, launch),
     )
 }
@@ -253,7 +253,7 @@ pub(crate) fn commit_fix_for(
         return diagnose::CommitFix::SeriesS;
     }
     match crate::mods::vicemods_bridge::runtime_of(repo, exe) {
-        "cnf-larp" => diagnose::CommitFix::SeriesS,
+        contract if crate::runtime::mods::plays_with_mods(contract) => diagnose::CommitFix::SeriesS,
         // ReVIctory reads `VICTORY_PIPELINE_WORKERS` but none of the memory saver's switches,
         // and Vesper only its own `VESPER_` ones (monte-alt/vesper README): both get Series S.
         "revictory" => diagnose::CommitFix::SeriesS,

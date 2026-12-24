@@ -3,7 +3,7 @@
 
 // larp's own options on a larp build's Graphics tab: the upscaler's options and shader loading
 // (src/features/library/graphics-tab.tsx), and the game settings drill-in
-// (src/features/library/larp-game-settings.tsx, src-tauri/src/larp_settings.rs).
+// (src/features/library/runtime-game-settings.tsx, src-tauri/src/runtime/options_file.rs).
 export default {
   /** The launcher's own larp options, beside the frame rate. */
   dlssModel: "DLSS model",

@@ -32,6 +32,7 @@ mod online;
 mod platform;
 mod play;
 mod projects;
+mod runtime;
 mod saves;
 mod selfupdate;
 mod settings;

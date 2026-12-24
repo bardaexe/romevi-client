@@ -104,6 +104,11 @@ jobs:
       - name: Check the layers
         run: node scripts/check-layers.mjs
 
+      # Only src-tauri/src/runtime/ names a game runtime or its files; what still does elsewhere is
+      # in scripts/runtime-names.json.
+      - name: Check the runtime names
+        run: node scripts/check-runtime-names.mjs
+
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny

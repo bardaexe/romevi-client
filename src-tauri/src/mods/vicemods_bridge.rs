@@ -20,6 +20,7 @@
 //! Revision 2: a preset is a Vice Mods VI profile; the launcher keeps only which one each build
 //! plays with (`Saved::vicemods_presets`) and never a mod list of its own.
 
+use crate::runtime::mods as runtime_mods;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -38,60 +39,40 @@ const INSTALLED_CHECK_SECS: u64 = 5;
 const SETTINGS_SEARCH_FOLDERS: usize = 3;
 /// How many folders, the program's own included, are looked at for a `bin` folder.
 const BIN_SEARCH_FOLDERS: usize = 2;
-/// The larp options a launcher profile carries (§2; vm6's `ENV_KEYS`, uppercase). Left out:
-/// `LARP_PROMPTS` and `LARP_DS_TRIGGERS`, which Vice Mods VI's package options always set.
-pub(crate) const PROFILE_ENV: &[&str] = &[
-    "LARP_FRAME_RATE",
-    "LARP_CONTROLS",
-    "LARP_MOUSE_CAMERA",
-    "LARP_KEYBOARD_DRIVING",
-    "LARP_VEHICLE_AUTO_CENTER",
-    "LARP_DLSS_PRESET",
-    "LARP_FSR_AUTO_EXPOSURE",
-    "LARP_PIPELINE_WAIT_MS",
-    "LARP_STREAM_BUDGET",
-    "LARP_CONSOLE",
-    "LARP_SKIP_INTRO",
-];
 pub(crate) const PROFILE_FILE: &str = "launcher-profile.json";
 
 // --- Runtimes -------------------------------------------------------------------------------
 
-/// The runtime a build is, as the contract names it: `cnf-larp`, `revictory`, `vodka` or
-/// `victory`. VODKA is a larp fork with its own loader (`vicemods/vodka`), so it is
-/// told apart from larp by its program's name before larp's checks.
+/// The runtime a build is, as the contract names it: a described runtime's own name, `revictory` or
+/// `victory`.
 pub(crate) fn runtime_of(repo: &str, program: &Path) -> &'static str {
-    let stem = program
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if stem == "vodka" || stem == "vodka-launcher" {
-        "vodka"
-    } else if crate::play::profile::for_program(program).is_some_and(|profile| profile.id == "larp")
-        || stem == "larp"
-        || stem == "larp-nerr"
-    {
-        "cnf-larp"
-    } else if repo.to_ascii_lowercase().contains("revictory") {
-        "revictory"
-    } else {
-        "victory"
+    match runtime_mods::mods_name(program) {
+        Some(name) => name.contract,
+        None if repo.to_ascii_lowercase().contains(REVICTORY) => REVICTORY,
+        None => "victory",
     }
 }
 
+/// ReVIctory, as the contract and its repositories' names have it.
+const REVICTORY: &str = "revictory";
+
 /// Whether a Vice Mods VI loader starts this runtime (vm6-mod's `mod-loaders/`).
 pub(crate) fn has_loader(runtime: &str) -> bool {
-    matches!(runtime, "cnf-larp" | "revictory" | "vodka")
+    runtime == REVICTORY
+        || runtime_mods::MODS_NAMES
+            .iter()
+            .any(|name| name.contract == runtime)
 }
 
 /// The runtime's name in the window ("Not for VIctory").
 pub(crate) fn runtime_name(runtime: &str) -> &'static str {
-    match runtime {
-        "cnf-larp" => "larp",
-        "vodka" => "VODKA",
-        "revictory" => "ReVIctory",
-        _ => "VIctory",
+    let described = runtime_mods::MODS_NAMES
+        .iter()
+        .find(|name| name.contract == runtime);
+    match described {
+        Some(name) => name.shown,
+        None if runtime == REVICTORY => "ReVIctory",
+        None => "VIctory",
     }
 }
 
@@ -403,7 +384,7 @@ pub(crate) fn profile_root(program: &Path) -> Option<PathBuf> {
 }
 
 /// The launcher profile for a start the launcher would make with `command` (larp's launch
-/// profile, launch_profile.rs): its data and cache folders, its shader replacements' folder,
+/// profile, runtime/profile.rs): its data and cache folders, its shader replacements' folder,
 /// and the allowlisted larp options it sets. None when the command names no data or cache
 /// folder, or one that is not absolute.
 pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
@@ -416,10 +397,10 @@ pub(crate) fn profile_from(command: &Command) -> Option<LauncherProfile> {
             continue;
         };
         match key {
-            "LARP_DATA_DIR" => data = Some(value.to_owned()),
-            "LARP_CACHE_DIR" => cache = Some(value.to_owned()),
-            "LARP_SHADER_REPLACE" => replace = Some(value.to_owned()),
-            _ if PROFILE_ENV.contains(&key) && plain_value(value) => {
+            runtime_mods::DATA_VARIABLE => data = Some(value.to_owned()),
+            runtime_mods::CACHE_VARIABLE => cache = Some(value.to_owned()),
+            runtime_mods::REPLACEMENTS_VARIABLE => replace = Some(value.to_owned()),
+            _ if runtime_mods::MODS_OPTIONS.contains(&key) && plain_value(value) => {
                 env.insert(key.to_owned(), value.to_owned());
             }
             _ => {}
@@ -480,7 +461,7 @@ fn write_profile_checked(
         env: profile.env.clone(),
     };
     profile.env.retain(|key, value| {
-        PROFILE_ENV.contains(&key.as_str())
+        runtime_mods::MODS_OPTIONS.contains(&key.as_str())
             && key.bytes().all(|byte| !byte.is_ascii_lowercase())
             && plain_value(value)
     });

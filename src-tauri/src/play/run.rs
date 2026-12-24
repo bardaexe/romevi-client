@@ -22,7 +22,7 @@ use crate::fix::findings::run_fixes;
 use crate::fix::fixers::cache::run_cache;
 use crate::fix::start_fixes;
 use crate::gamefiles::check::game_program_problem;
-use crate::gamefiles::check::larp_game_folder_problem;
+use crate::gamefiles::check::incomplete_game_copy;
 use crate::gamefiles::EXE_NAME;
 use crate::play::channel::play_channel;
 use crate::play::env::f1_menu_text;
@@ -94,7 +94,7 @@ pub(crate) fn play(
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(project)?)?);
     prefer_main_gpu(job, project, launch, &exe);
     // A runtime with its own launch profile (larp): started as its own launch script does.
-    let profile = crate::play::profile::for_program(&exe);
+    let profile = crate::runtime::profile_of(&exe);
     let version = installed_version(&project.repo);
     if profile.is_some() {
         follow_reshade(job, project);
@@ -127,13 +127,13 @@ pub(crate) fn play(
     // The game's crash log (`<data>\<title id>\crashes.log`) names where it stopped, which its
     // output may not (larp writes it there only): what it gains is read for a failed run.
     let crash_sizes = crate::dev::harness::crash_sizes(&data);
-    let mut command = if let Some(profile) = profile {
+    let mut command = if let Some(described) = crate::runtime::of_program(&exe) {
         profile_command(
             job,
-            profile,
+            described,
             launch,
             &exe,
-            &replacement_places(&project.repo, profile),
+            &replacement_places(&project.repo, described.1),
             &cache,
             &data,
             version.as_deref(),
@@ -298,7 +298,7 @@ fn check_profile(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     project: &Project,
-    profile: &'static crate::play::profile::Profile,
+    profile: &'static crate::runtime::Profile,
     exe: &Path,
     version: Option<&str>,
 ) -> Result<(), String> {
@@ -309,7 +309,7 @@ fn check_profile(
     }
     // Without its compiled replacement shaders the runtime stops at once with its own
     // "no replacement shaders" error (#375): say what is missing instead.
-    // The author's package's, when the build made none (launch_profile.rs, OFFER_PREBUILT).
+    // The author's package's, when the build made none (runtime/profile.rs, OFFER_PREBUILT).
     if profile.replacements.is_some() {
         if let Err(error) = ensure_replacements(job, ctx, project, profile, exe) {
             let others = replacement_places(&project.repo, profile);
@@ -337,7 +337,7 @@ fn check_before_start(
     ctx: &Ctx,
     project: &Project,
     launch: &mut Launch,
-    profile: Option<&'static crate::play::profile::Profile>,
+    profile: Option<&'static crate::runtime::Profile>,
     exe: &Path,
 ) -> Result<PathBuf, String> {
     // Quick known problems are repaired and checked before the game starts; one that cannot
@@ -350,8 +350,8 @@ fn check_before_start(
         return Err(problem);
     }
     // larp's documented stops from an incomplete game copy, checked before its long first run.
-    if profile.is_some_and(|profile| profile.id == "larp") {
-        let (stop, notes) = larp_game_folder_problem(&launch.game_dir);
+    if profile.is_some() {
+        let (stop, notes) = incomplete_game_copy(&launch.game_dir);
         job.lock().unwrap().state.log.extend(notes);
         if let Some(stop) = stop {
             return Err(stop);

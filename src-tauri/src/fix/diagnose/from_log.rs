@@ -11,8 +11,6 @@ use crate::fix::diagnose::exception_meaning;
 use crate::fix::diagnose::exit_code_finding;
 use crate::fix::diagnose::fix_agility;
 use crate::fix::diagnose::is_stall_line;
-use crate::fix::diagnose::larp_crash;
-use crate::fix::diagnose::larp_crash_offset;
 use crate::fix::diagnose::missing_title_dlls;
 use crate::fix::diagnose::stall_before_watchdog;
 use crate::fix::diagnose::title_window_refused;
@@ -37,9 +35,6 @@ use crate::fix::diagnose::LOG_COMMIT_MEMORY;
 use crate::fix::diagnose::LOG_DEVICE_REMOVED;
 use crate::fix::diagnose::LOG_GAME_PROGRAM_NOT_FOUND;
 use crate::fix::diagnose::LOG_IMAGE_LOAD;
-use crate::fix::diagnose::LOG_LARP_CRASH;
-use crate::fix::diagnose::LOG_LARP_STALL;
-use crate::fix::diagnose::LOG_LARP_WATER_TARGET;
 use crate::fix::diagnose::LOG_MACOS_BLOCKED;
 use crate::fix::diagnose::LOG_MALFORMED_IMAGE;
 use crate::fix::diagnose::LOG_NVIDIA_SHADER_HEAP;
@@ -52,6 +47,7 @@ use crate::fix::diagnose::LOG_UNHANDLED_EXCEPTION;
 use crate::fix::diagnose::LOG_XMEM_RESERVE;
 use crate::fix::diagnose::UNHANDLED_EXCEPTION_TOKENS;
 use crate::fix::diagnose::WATCHDOG_OFFSET;
+use crate::runtime::{log, problems};
 use std::path::Path;
 /// Problems the game's own output shows, read after it stopped.
 #[cfg(test)]
@@ -232,11 +228,11 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
     // from that, and clearing the switches does not help (#329).
     // larp's crash reporter names where in the title's image it stopped, and its makers
     // documented what the common places mean: that advice is better than the switches'.
-    let larp_crash = larp_crash_found(lines);
-    let larp_crashed = larp_crash.is_some();
-    found.extend(larp_crash);
+    let known_crash = known_crash_found(lines);
+    let known_crashed = known_crash.is_some();
+    found.extend(known_crash);
     found.extend(water_target_found(lines));
-    if !xmem && !larp_crashed && has(UNHANDLED_EXCEPTION_TOKENS) {
+    if !xmem && !known_crashed && has(UNHANDLED_EXCEPTION_TOKENS) {
         // #364, #366: the code is the one the reporter printed (0xe06d7363 there), not an
         // example of another.
         let code = lines.iter().find_map(|line| exception_code(line.as_ref()));
@@ -297,7 +293,7 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
     // NVIDIA's driver gives a D3D12 program a 512 MB shader heap, which larp fills right after
     // the loading screen; larp's own `nv-profile` raises it (larpcity/larp,
     // docs/troubleshooting-and-crashes.md, 2A).
-    if device_removed && context.larp && context.nvidia {
+    if device_removed && context.launch_profile && context.nvidia {
         found.push((LOG_NVIDIA_SHADER_HEAP, Finding {
             title: msg_str!("NVIDIA's shader heap may be too small for larp.").to_string(),
             detail: msg_str!("NVIDIA's driver gives a D3D12 program 512 MB for shaders, and larp fills it right after the loading screen, which ends in a lost graphics device (0x887A0005). Open PowerShell as administrator in the build's folder and run .\\larp.exe nv-profile --mb 2048 (--mb 1024 on a card with 8 to 10 GB), then Play again. .\\larp.exe nv-profile alone shows the setting.").to_string(),
@@ -326,7 +322,7 @@ pub(crate) fn from_log_ids_in<S: AsRef<str>>(
             // stream_budget, delete Larp\cache" (larpcity/larp,
             // docs/troubleshooting-and-crashes.md, section 1). Its profile passes only `LARP_`
             // switches and the console, never the render scale or the texture switches.
-            CommitFix::SeriesS if context.larp => (
+            CommitFix::SeriesS if context.launch_profile => (
                 msg_str!("Fix and verify turns on Series S and, on a card with 10 GB of video memory or less, larp's Lower stream budget, as larp's troubleshooting guide gives for this error. The launcher's render scale and 8 GB graphics card fix do not reach larp."),
                 Some(FIX_GRAPHICS_DEVICE),
             ),
@@ -483,7 +479,7 @@ fn water_target_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Findi
     lines
         .iter()
         .any(|line| line.as_ref().contains("WaterTarget: no host copy"))
-        .then(|| (LOG_LARP_WATER_TARGET, Finding {
+        .then(|| (problems::WATER_TARGET_ID, Finding {
             title: msg_str!("The game could not keep its water picture in memory.").to_string(),
             detail: msg_str!("It stopped (WaterTarget: no host copy) because it ran on the wrong graphics chip or the card's memory was full. On a laptop or a PC with integrated graphics, set larp.exe to High performance in Windows Settings, System, Display, Graphics. With 6 to 8 GB of video memory, set Console profile to Series S and turn on Lower stream budget. Let Windows manage the page file size too (System, About, Advanced system settings, Performance, Virtual memory).").to_string(),
             fix: None,
@@ -496,19 +492,19 @@ fn water_target_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Findi
 /// What larp's crash reporter's first known stop in `lines` means ([`larp_crash`]). A stall
 /// sample's lines name frames, not where it stopped, so they are left out; a watchdog stop with
 /// a stall sample before it says where the game stood instead (stall.rs).
-fn larp_crash_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Finding)> {
+fn known_crash_found<S: AsRef<str>>(lines: &[S]) -> Option<(&'static str, Finding)> {
     let (offset, (title, detail)) = lines
         .iter()
         .filter(|line| !is_stall_line(line.as_ref()))
-        .filter_map(|line| larp_crash_offset(line.as_ref()))
-        .find_map(|offset| larp_crash(&offset).map(|said| (offset, said)))?;
+        .filter_map(|line| log::crash_offset(line.as_ref()))
+        .find_map(|offset| problems::known_crash(&offset).map(|said| (offset, said)))?;
     let stall = (offset == WATCHDOG_OFFSET)
         .then(|| stall_before_watchdog(lines))
         .flatten();
     Some(match stall {
-        Some(stall) => (LOG_LARP_STALL, stall.finding()),
+        Some(stall) => (problems::STALL_ID, stall.finding()),
         None => (
-            LOG_LARP_CRASH,
+            problems::CRASH_ID,
             Finding {
                 title: title.to_string(),
                 detail: detail.to_string(),

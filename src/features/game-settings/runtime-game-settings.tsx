@@ -11,9 +11,9 @@ import { ControlsSettings } from "./controls-settings"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
 import { ShadersSettings } from "./shaders-settings"
 import { ConfigureForPc } from "./configure-for-pc"
-import { GROUPED, GROUPS, isUntested, lastSection, SECTIONED, type SectionId, SECTIONS } from "./larp-data"
-import { useLarpOptionUi } from "./larp-option-ui"
-import { useLarpSettings } from "./use-larp-settings"
+import { GROUPED, GROUPS, isUntested, lastSection, SECTIONED, type SectionId, SECTIONS } from "./runtime-data"
+import { useRuntimeOptionUi } from "./runtime-option-ui"
+import { useRuntimeSettings } from "./use-runtime-settings"
 
 /**
  * The game settings of a larp build (its `<data>\7952987A\settings.ini`) or a ROME VI channel
@@ -24,7 +24,7 @@ import { useLarpSettings } from "./use-larp-settings"
  * runs, each row saying when its change lands; another build is locked then, as its game saves
  * the file as it read it.
  */
-export function LarpGameSettings({
+export function RuntimeGameSettings({
   project: project,
   back,
   effects,
@@ -44,14 +44,14 @@ export function LarpGameSettings({
     lastSection.set(project.repo, id)
     setSection(id)
   }
-  const { view, setView, playing, running, live, locked, set, waits } = useLarpSettings(project.repo)
-  const { valueLabel, select, label, hint, fileRow } = useLarpOptionUi(view, locked, set, waits)
+  const { view, setView, playing, running, live, locked, set, waits } = useRuntimeSettings(project.repo)
+  const { valueLabel, select, label, hint, fileRow } = useRuntimeOptionUi(view, locked, set, waits)
 
   const byKey = new Map((view?.options ?? []).map((o) => [o.key, o]))
   // larp's list shows the [untested] options it names; a documented file, every one it has.
   const untested = (view?.options ?? []).filter((o) => o.section === "untested" && (view?.documented || isUntested(o.key)))
   const other = (view?.options ?? []).filter((o) => o.section === "picture" && !GROUPED.has(o.key))
-  const note = !view ? null : running ? (live ? t("larp.runningLive") : t("larp.running")) : !view.exists ? t("larp.missing") : null
+  const note = !view ? null : running ? (live ? t("runtime.runningLive") : t("runtime.running")) : !view.exists ? t("runtime.missing") : null
   // A channel build's launch options (its package's options.ini), read at each start.
   const channel = isChannel(project.repo)
   const launch = useLaunchOptions(project.repo, playing)
@@ -72,7 +72,7 @@ export function LarpGameSettings({
           hint={
             <>
               {hint(option)}
-              <span className="mt-1 block">{t("larp.rayReconstructionMissing")}</span>
+              <span className="mt-1 block">{t("runtime.rayReconstructionMissing")}</span>
             </>
           }
         >
@@ -82,9 +82,9 @@ export function LarpGameSettings({
     return option ? fileRow(option) : null
   }
   const untestedGroup = untested.length > 0 && (
-    <Group title={more ? t("larp.untested") : undefined}>
+    <Group title={more ? t("runtime.untested") : undefined}>
       <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="group block w-full cursor-pointer text-start">
-        <Row label={more ? t("larp.showLess") : t("larp.showMore", { count: untested.length })} hint={t("larp.untestedHint")}>
+        <Row label={more ? t("runtime.showLess") : t("runtime.showMore", { count: untested.length })} hint={t("runtime.untestedHint")}>
           <ChevronDown className={cn("size-4 text-fg-4 transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none", more && "rotate-180")} aria-hidden />
         </Row>
       </button>
@@ -110,7 +110,7 @@ export function LarpGameSettings({
     const current = shown.some((s) => s.id === section) ? section : "display"
     return (
       <div className="space-y-8">
-        <nav aria-label={t("larp.sections.label")} className="-mt-2 flex flex-wrap gap-x-4 gap-y-1">
+        <nav aria-label={t("runtime.sections.label")} className="-mt-2 flex flex-wrap gap-x-4 gap-y-1">
           {shown.map((section) => (
             <button
               key={section.id}
@@ -119,7 +119,7 @@ export function LarpGameSettings({
               onClick={() => open(section.id)}
               className={cn("h-8 cursor-pointer text-secondary font-medium transition-colors duration-150", section.id === current ? "text-fg" : "text-fg-3 hover:text-fg-2")}
             >
-              {t(`larp.sections.${section.id}`)}
+              {t(`runtime.sections.${section.id}`)}
             </button>
           ))}
         </nav>
@@ -128,7 +128,7 @@ export function LarpGameSettings({
         {current === "controls" && <ControlsSettings repo={project.repo} playing={playing} />}
         {current === "shaders" && <ShadersSettings project={project} playing={running} />}
         {groupsOf(current).map((group, i) => (
-          <Group key={group.group ?? i} title={group.group ? t(`larp.groups.${group.group}`) : undefined}>
+          <Group key={group.group ?? i} title={group.group ? t(`runtime.groups.${group.group}`) : undefined}>
             {group.rows}
           </Group>
         ))}
@@ -145,8 +145,8 @@ export function LarpGameSettings({
         <button type="button" onClick={back} className="flex cursor-pointer items-center gap-1 text-secondary text-fg-3 hover:text-fg">
           <ChevronLeft className="size-4" /> {t("common.back")}
         </button>
-        <h3 className="mt-4 text-lead font-semibold text-fg">{t("larp.title")}</h3>
-        <p className="mt-1 text-secondary text-fg-3">{t("larp.description")}</p>
+        <h3 className="mt-4 text-lead font-semibold text-fg">{t("runtime.title")}</h3>
+        <p className="mt-1 text-secondary text-fg-3">{t("runtime.description")}</p>
         {note && <p className="mt-3 text-body text-fg-2">{note}</p>}
       </div>
       {configure}
@@ -156,12 +156,12 @@ export function LarpGameSettings({
             const rows = group.keys.flatMap((key) => byKey.get(key) ?? [])
             if (!rows.length) return null
             return (
-              <Group key={group.id} title={t(`larp.groups.${group.id}`)}>
+              <Group key={group.id} title={t(`runtime.groups.${group.id}`)}>
                 {rows.map(fileRow)}
               </Group>
             )
           })}
-          {other.length > 0 && <Group title={t("larp.groups.extra")}>{other.map(fileRow)}</Group>}
+          {other.length > 0 && <Group title={t("runtime.groups.extra")}>{other.map(fileRow)}</Group>}
           {untestedGroup}
         </>
       )}

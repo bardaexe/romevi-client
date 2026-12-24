@@ -101,7 +101,7 @@ pub(crate) struct ProjectView {
     /// Developer mode: the installed channel build's package starts the plain game, without the
     /// framework or a server (features.json `single_player`): the menu's "Launch single-player".
     single_player: bool,
-    /// The installed program's launch profile (launch_profile.rs), e.g. `larp`: its options
+    /// The installed program's launch profile (runtime/profile.rs), e.g. `larp`: its options
     /// show on the Graphics tab.
     launch_profile: Option<&'static str>,
     /// ReShade for a build started through a launch profile, on Windows (reshade.rs).
@@ -388,7 +388,7 @@ impl App {
             launch_profile: installed
                 .then(|| project_exe(project).ok())
                 .flatten()
-                .and_then(|exe| crate::play::profile::for_program(&exe))
+                .and_then(|exe| crate::runtime::profile_of(&exe))
                 .map(|profile| profile.id),
             reshade: self.reshade_view(project, installed),
             vicemods: installed

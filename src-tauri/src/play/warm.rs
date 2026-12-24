@@ -23,6 +23,7 @@ use crate::play::victory::victory_help;
 use crate::play::victory::victory_output;
 use crate::projects::installed::built_file;
 use crate::projects::Project;
+use crate::runtime::{Folders, Profile, Runtime, Start};
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
@@ -74,7 +75,7 @@ pub(crate) fn prepare_pipeline_cache(command: &Command) -> Result<(), String> {
 }
 
 /// Makes sure a launch profile's program has its compiled replacement shaders: when none of
-/// its places holds them and the profile's ready-made package is offered (launch_profile.rs,
+/// its places holds them and the profile's ready-made package is offered (runtime/profile.rs,
 /// `OFFER_PREBUILT`), downloads that package from the third party hosting it (never from the
 /// launcher), checks its SHA-256 and unpacks only its `shader-replace` folder into the
 /// launcher's folder for the build. The folder found, or why there is none.
@@ -82,14 +83,14 @@ pub(crate) fn ensure_replacements(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
     project: &Project,
-    profile: &crate::play::profile::Profile,
+    profile: &Profile,
     exe: &Path,
 ) -> Result<PathBuf, NoReplacements> {
     let others = replacement_places(&project.repo, profile);
     let found = profile.replacements_for(exe, &others);
     if let Some(found) = found
         .as_ref()
-        .filter(|dir| crate::play::profile::has_compiled_replacements(dir))
+        .filter(|dir| crate::runtime::profile::has_compiled_replacements(dir))
     {
         return Ok(found.clone());
     }
@@ -135,13 +136,13 @@ pub(crate) fn ensure_replacements(
             },
         )
         .map_err(NoReplacements::Download)?;
-        if !crate::play::profile::checksum_matches(prebuilt, &digest) {
+        if !crate::runtime::profile::checksum_matches(prebuilt, &digest) {
             return Err(NoReplacements::Checksum(format!(
                 "{} does not match its SHA-256 checksum (expected {}, got {digest}), so it was not used",
                 prebuilt.asset, prebuilt.sha256
             )));
         }
-        crate::play::profile::install_replacements(prebuilt, &file, &digest, dest)
+        crate::runtime::profile::install_replacements(prebuilt, &file, &digest, dest)
             .map_err(NoReplacements::Missing)
     })();
     let _ = std::fs::remove_file(&file);
@@ -200,10 +201,7 @@ pub(crate) fn installed_version(repo: &str) -> Option<String> {
 /// author's package's (kept apart, so a sync of the build's own never empties it). The program looks only beside itself and two folders up
 /// (`<install>\target\shader-replace`, shared by every build), so the launcher names the
 /// folder it found in the profile's variable.
-pub(crate) fn replacement_places(
-    repo: &str,
-    profile: &crate::play::profile::Profile,
-) -> Vec<PathBuf> {
+pub(crate) fn replacement_places(repo: &str, profile: &Profile) -> Vec<PathBuf> {
     let Some((_, folder)) = profile.replacements else {
         return Vec::new();
     };
@@ -216,13 +214,13 @@ pub(crate) fn replacement_places(
     ]
 }
 
-/// The command for a runtime with a launch profile (launch_profile.rs, after XSEmu's larp
+/// The command for a runtime with a launch profile (runtime/profile.rs, after XSEmu's larp
 /// runner): its caches emptied when the version changed, a note when its first run will make
 /// every pipeline, then the start its own launch script makes.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn profile_command(
     job: &Arc<Mutex<Job>>,
-    profile: &crate::play::profile::Profile,
+    (runtime, profile): (&Runtime, &Profile),
     launch: &Launch,
     exe: &Path,
     replacements: &[PathBuf],
@@ -246,11 +244,6 @@ pub(crate) fn profile_command(
     if profile.first_run(cache) {
         say("First run of this build: it holds the game at its menu, with a count across the top, while it makes about 58,000 pipelines (minutes to an hour, depending on the processor). Later runs reuse them, so keep the cache.".to_owned());
     }
-    let folders = crate::play::profile::Folders {
-        cache,
-        data,
-        replacements,
-    };
     let _ = std::fs::create_dir_all(cache);
     let _ = std::fs::create_dir_all(data);
     say(format!(
@@ -258,16 +251,22 @@ pub(crate) fn profile_command(
         exe.display(),
         profile.id
     ));
-    profile.command(
-        exe,
-        &launch.game_dir.join(EXE_NAME),
-        launch.series_s,
-        launch.vram_gb,
-        launch.graphics.runtime,
-        &folders,
-        &launch.extra,
-        &launch.args,
-    )
+    runtime.command(&Start {
+        at: exe,
+        game: &launch.game_dir.join(EXE_NAME),
+        into_server: false,
+        series_s: launch.series_s,
+        vram_gb: launch.vram_gb,
+        options: launch.graphics.runtime,
+        folders: Folders {
+            cache: Some(cache),
+            data: Some(data),
+            replacements,
+        },
+        switches: &launch.extra,
+        arguments: &launch.args,
+        told: &[],
+    })
 }
 
 /// On a PC with more than one graphics chip (a laptop's processor graphics and its card),
@@ -308,7 +307,7 @@ pub(crate) fn warm(
     place_build_outputs(job, project);
     if let Some(profile) = project_exe(project)
         .ok()
-        .and_then(|exe| crate::play::profile::for_program(&exe))
+        .and_then(|exe| crate::runtime::profile_of(&exe))
     {
         return Err(format!(
             "{} makes its shaders and pipelines itself on its first run, so the launcher's warm-up is not used for it",

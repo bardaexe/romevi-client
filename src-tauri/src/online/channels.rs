@@ -6,6 +6,7 @@
 //! installs its channel's newest game client from the portal ([`super::client`]).
 
 use super::feed::Channel;
+use crate::runtime::own_build::missing_from;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -63,18 +64,7 @@ pub(crate) fn custom_package() -> Option<PathBuf> {
         .lock()
         .unwrap()
         .clone()
-        .filter(|dir| missing_from_package(dir).is_none())
-}
-
-/// What a package folder lacks to be played: the first file missing, or None.
-fn missing_from_package(dir: &Path) -> Option<&'static str> {
-    [
-        "bin/launch.ps1",
-        "bin/larp-multiplayer.exe",
-        "framework/romevi-client.dll",
-    ]
-    .into_iter()
-    .find(|file| !dir.join(file).is_file())
+        .filter(|dir| missing_from(dir).is_none())
 }
 
 /// The package a folder the developer picked is: the folder itself, or the one above it when
@@ -83,13 +73,13 @@ pub(crate) fn custom_package_at(picked: &Path) -> Result<PathBuf, String> {
     let dir = if picked
         .file_name()
         .is_some_and(|name| name.eq_ignore_ascii_case("bin"))
-        && missing_from_package(picked).is_some()
+        && missing_from(picked).is_some()
     {
         picked.parent().unwrap_or(picked)
     } else {
         picked
     };
-    match missing_from_package(dir) {
+    match missing_from(dir) {
         None => Ok(dir.to_path_buf()),
         Some(file) => {
             let file = file.replace('/', std::path::MAIN_SEPARATOR_STR);

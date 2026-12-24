@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
-import larpMessages from "@/i18n/messages/en/larp"
+import runtimeMessages from "@/i18n/messages/en/runtime"
 import type { BindingControl, BindingOption, BindingsView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { run } from "@/state/refresh"
@@ -23,10 +23,10 @@ const SLIDER_DECIMALS = 3
 /** How long Reset waits for its confirming second click, in milliseconds. */
 const RESET_ARMED_MS = 4000
 
-type ControlKey = keyof typeof larpMessages.controls.keys
-type OptionKey = keyof typeof larpMessages.controls.options
-type ValueKey = keyof typeof larpMessages.controls.values
-type GroupKey = keyof typeof larpMessages.controls.groups
+type ControlKey = keyof typeof runtimeMessages.controls.keys
+type OptionKey = keyof typeof runtimeMessages.controls.options
+type ValueKey = keyof typeof runtimeMessages.controls.values
+type GroupKey = keyof typeof runtimeMessages.controls.groups
 
 /** The mouse options, then the keyboard ones, as the game's own menu had them. */
 const MOUSE: OptionKey[] = ["AimSensitivity", "Sensitivity", "InvertY", "MenuMouse", "NativeAim"]
@@ -42,7 +42,7 @@ const KEY_GROUPS: { id: GroupKey; keys: ControlKey[] }[] = [
 ]
 const MINIGAMES: ControlKey[] = ["RightStickMouse", "LookUp", "LookDown", "LookLeft", "LookRight"]
 
-const isControl = (key: string): key is ControlKey => key in larpMessages.controls.keys
+const isControl = (key: string): key is ControlKey => key in runtimeMessages.controls.keys
 
 /**
  * A channel build's mouse and keyboard controls (its package's bindings.ini): the mouse and
@@ -65,7 +65,7 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
   }
   const option = (key: OptionKey) => view.options.find((o) => o.key === key)
   const control = (key: ControlKey) => view.controls.find((c) => c.key === key)
-  const note = view.running ? (view.live ? t("larp.controls.runningLive") : t("larp.controls.running")) : !view.exists ? t("larp.controls.missing") : null
+  const note = view.running ? (view.live ? t("runtime.controls.runningLive") : t("runtime.controls.running")) : !view.exists ? t("runtime.controls.missing") : null
   const setKeys = (control: BindingControl, keys: string[]) => void apply(setBinding(repo, control.key, keys))
   const keyRows = (keys: ControlKey[]) =>
     keys.flatMap((key) => control(key) ?? []).map((c) => <KeyRow key={c.key} control={c} locked={locked} onChange={(keys) => setKeys(c, keys)} />)
@@ -74,8 +74,8 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
     <div className="space-y-8">
       {note && <p className="text-body text-fg-2">{note}</p>}
       {[
-        { title: t("larp.controls.mouse"), keys: MOUSE },
-        { title: t("larp.controls.keyboard"), keys: KEYBOARD },
+        { title: t("runtime.controls.mouse"), keys: MOUSE },
+        { title: t("runtime.controls.keyboard"), keys: KEYBOARD },
       ].map((group) => (
         <Group key={group.title} title={group.title}>
           {group.keys.flatMap((key) => option(key) ?? []).map((option) => (
@@ -84,20 +84,20 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
         </Group>
       ))}
       {KEY_GROUPS.map((group) => (
-        <Group key={group.id} title={t(`larp.controls.groups.${group.id}`)}>
+        <Group key={group.id} title={t(`runtime.controls.groups.${group.id}`)}>
           {keyRows(group.keys)}
         </Group>
       ))}
-      <Group title={minigames ? t("larp.controls.groups.minigames") : undefined}>
+      <Group title={minigames ? t("runtime.controls.groups.minigames") : undefined}>
         <button type="button" onClick={() => setMinigames((v) => !v)} aria-expanded={minigames} className="group block w-full cursor-pointer text-start">
-          <Row label={minigames ? t("larp.controls.hideMinigames") : t("larp.controls.showMinigames")} hint={t("larp.controls.minigamesHint")}>
+          <Row label={minigames ? t("runtime.controls.hideMinigames") : t("runtime.controls.showMinigames")} hint={t("runtime.controls.minigamesHint")}>
             <ChevronDown className={cn("size-4 text-fg-4 transition-transform duration-150 group-hover:text-fg motion-reduce:transition-none", minigames && "rotate-180")} aria-hidden />
           </Row>
         </button>
         {minigames && keyRows(MINIGAMES)}
       </Group>
       <Group>
-        <Row label={t("larp.controls.reset")} hint={t("larp.controls.resetHint")}>
+        <Row label={t("runtime.controls.reset")} hint={t("runtime.controls.resetHint")}>
           <ResetButton disabled={locked} onReset={() => void apply(resetBindings(repo))} />
         </Row>
       </Group>
@@ -109,8 +109,8 @@ export function ControlsSettings({ repo, playing }: { repo: string; playing: boo
 function OptionRow({ option, locked, onChange }: { option: BindingOption; locked: boolean; onChange(value: string): void }) {
   const t = useT()
   const key = option.key as OptionKey
-  const label = t(`larp.controls.options.${key}.label`)
-  const hint = t(`larp.controls.options.${key}.hint`)
+  const label = t(`runtime.controls.options.${key}.label`)
+  const hint = t(`runtime.controls.options.${key}.hint`)
   if (option.steps.length > 0) {
     const value = Number(option.value)
     // The nearest step: a file's own value between two shows on the closer one.
@@ -142,7 +142,7 @@ function OptionRow({ option, locked, onChange }: { option: BindingOption; locked
       </Row>
     )
   }
-  const options = option.choices.map((c) => ({ value: c, label: c in larpMessages.controls.values ? t(`larp.controls.values.${c as ValueKey}`) : c }))
+  const options = option.choices.map((c) => ({ value: c, label: c in runtimeMessages.controls.values ? t(`runtime.controls.values.${c as ValueKey}`) : c }))
   return (
     <Row label={label} hint={hint}>
       <Select label={label} value={option.value} options={options} disabled={locked} onChange={onChange} />
@@ -158,7 +158,7 @@ function KeyRow({ control, locked, onChange }: { control: BindingControl; locked
   const t = useT()
   const [waiting, setWaiting] = useState<number | null>(null)
   if (!isControl(control.key)) return null
-  const label = t(`larp.controls.keys.${control.key}`)
+  const label = t(`runtime.controls.keys.${control.key}`)
   const isDefault = control.keys.length === control.default.length && control.keys.every((k, i) => k === control.default[i])
   const addAt = control.single && control.keys.length > 0 ? null : control.keys.length
   const finish = (name: string | null, clear = false) => {
@@ -170,18 +170,18 @@ function KeyRow({ control, locked, onChange }: { control: BindingControl; locked
     } else if (name) onChange(withKey(control.keys, at, name, control.single))
   }
   return (
-    <Row label={label} hint={waiting !== null ? t("larp.controls.pressHint") : undefined}>
+    <Row label={label} hint={waiting !== null ? t("runtime.controls.pressHint") : undefined}>
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {control.keys.length === 0 && waiting === null && <span className="text-secondary text-fg-4">{t("larp.controls.none")}</span>}
+        {control.keys.length === 0 && waiting === null && <span className="text-secondary text-fg-4">{t("runtime.controls.none")}</span>}
         {control.keys.map((key, i) => (
-          <KeyChip key={key} label={key} title={t("larp.controls.changeKey", { key })} waiting={waiting === i} locked={locked} onStart={() => setWaiting(i)} onDone={finish} />
+          <KeyChip key={key} label={key} title={t("runtime.controls.changeKey", { key })} waiting={waiting === i} locked={locked} onStart={() => setWaiting(i)} onDone={finish} />
         ))}
         {addAt !== null && (
-          <KeyChip label="+" title={t("larp.controls.add")} waiting={waiting === addAt} locked={locked} onStart={() => setWaiting(addAt)} onDone={finish} />
+          <KeyChip label="+" title={t("runtime.controls.add")} waiting={waiting === addAt} locked={locked} onStart={() => setWaiting(addAt)} onDone={finish} />
         )}
         {!isDefault && (
-          <Tooltip label={t("larp.controls.toDefault")}>
-            <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={t("larp.controls.toDefault")} onClick={() => onChange(control.default)}>
+          <Tooltip label={t("runtime.controls.toDefault")}>
+            <Button variant="ghost" size="icon-sm" disabled={locked} aria-label={t("runtime.controls.toDefault")} onClick={() => onChange(control.default)}>
               <RotateCcw />
             </Button>
           </Tooltip>
@@ -239,14 +239,14 @@ function KeyChip({ label, title, waiting, locked, onStart, onDone }: { label: st
       type="button"
       disabled={locked}
       title={title}
-      aria-label={waiting ? t("larp.controls.press") : title}
+      aria-label={waiting ? t("runtime.controls.press") : title}
       onClick={() => !waiting && onStart()}
       className={cn(
         "h-7 min-w-8 cursor-pointer rounded-md border border-line px-2 text-secondary text-fg tabular-nums transition-colors duration-150 hover:bg-fill-2 disabled:cursor-default disabled:opacity-45",
         waiting && "border-accent bg-accent/12 text-fg",
       )}
     >
-      {waiting ? t("larp.controls.press") : label}
+      {waiting ? t("runtime.controls.press") : label}
     </button>
   )
 }
@@ -271,7 +271,7 @@ function ResetButton({ disabled, onReset }: { disabled: boolean; onReset(): void
         onReset()
       }}
     >
-      {armed ? t("larp.controls.resetConfirm") : t("larp.controls.reset")}
+      {armed ? t("runtime.controls.resetConfirm") : t("runtime.controls.reset")}
     </Button>
   )
 }

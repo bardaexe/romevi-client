@@ -563,13 +563,13 @@ impl Drop for Session {
 }
 
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
-/// The renderers whose own lines give the frame rate, as their logs name them: VIctory's, and
-/// the ROME VI runtime's.
-const RENDERERS: [&str; 2] = ["victory_gpu::host", "larp_gpu::host"];
+/// VIctory's renderer, whose lines give the frame rate; the other runtimes' are in
+/// [`crate::runtime::log`].
+const VICTORY_RENDERER: &str = "victory_gpu::host";
 
 pub(crate) fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
-    if !RENDERERS.iter().any(|host| prefix.contains(host)) {
+    if !prefix.contains(VICTORY_RENDERER) && !crate::runtime::log::is_frame_rate(prefix) {
         return None;
     }
     let (ms, _) = rest.split_once(" ms/frame")?;

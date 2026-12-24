@@ -493,7 +493,7 @@
         "rebar": "Braucht Resizable BAR, im BIOS des PCs eingeschaltet"
       }
     },
-    "larp": {
+    "runtime": {
       "dlssModel": "DLSS-Modell",
       "dlssModelHint": "Das KI-Modell, mit dem DLSS das Bild berechnet. larp fordert selbst M an; J bis M funktionieren mit einer aktuellen DLSS-Datei. Gilt, wenn DLSS hochskaliert.",
       "dlssModelDefault": "Standard (M)",

@@ -3,11 +3,11 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { applyLarpRecommendation, getLarpRecommendation } from "@/api/game-settings"
+import { applyRuntimeRecommendation, getRuntimeRecommendation } from "@/api/game-settings"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
-import type { LarpRecommendation, LarpSettingsView, Project } from "@/lib/types"
+import type { RuntimeRecommendation, RuntimeSettingsView, Project } from "@/lib/types"
 import { run } from "@/state/refresh"
 
 /**
@@ -27,37 +27,37 @@ export function ConfigureForPc({
   locked: boolean
   valueLabel(key: string, value: string): string
   labelOf(key: string): string
-  onApplied(view: LarpSettingsView): void
+  onApplied(view: RuntimeSettingsView): void
 }) {
   const t = useT()
-  const [rec, setRec] = useState<LarpRecommendation | null>(null)
+  const [rec, setRec] = useState<RuntimeRecommendation | null>(null)
   const [open, setOpen] = useState(false)
   const load = useCallback(() => {
-    void run(getLarpRecommendation(project.repo)).then((found) => found && setRec(found))
+    void run(getRuntimeRecommendation(project.repo)).then((found) => found && setRec(found))
   }, [project.repo])
   useEffect(load, [load])
   const consoleName = (seriesS: boolean) => (seriesS ? "Series S" : "Series X") // i18n-ignore: product names
   const nothing = !!rec && rec.changes.length === 0 && !rec.console_change
   const apply = async () => {
-    const view = await run(applyLarpRecommendation(project.repo))
+    const view = await run(applyRuntimeRecommendation(project.repo))
     if (view) {
       onApplied(view)
-      toast.success(t("larp.configure.applied"))
+      toast.success(t("runtime.configure.applied"))
       load()
     }
   }
-  const hintText = !rec ? t("larp.configure.hint") : !rec.exists ? t("larp.configure.afterFirstStart") : nothing ? t("larp.configure.none") : t("larp.configure.hint")
+  const hintText = !rec ? t("runtime.configure.hint") : !rec.exists ? t("runtime.configure.afterFirstStart") : nothing ? t("runtime.configure.none") : t("runtime.configure.hint")
   return (
     <Group>
-      <Row label={t("larp.configure.title")} hint={hintText}>
+      <Row label={t("runtime.configure.title")} hint={hintText}>
         {rec?.exists && !nothing && (
           <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            {open ? t("larp.configure.hide") : t("larp.configure.review")}
+            {open ? t("runtime.configure.hide") : t("runtime.configure.review")}
           </Button>
         )}
         {rec?.exists && !nothing && (
           <Button size="sm" disabled={locked} onClick={() => void apply()}>
-            {t("larp.configure.apply")}
+            {t("runtime.configure.apply")}
           </Button>
         )}
       </Row>
@@ -65,16 +65,16 @@ export function ConfigureForPc({
         <>
           {rec.changes.map((change) => (
             <Row key={change.key} label={labelOf(change.key)} hint={change.why}>
-              <span className="text-secondary text-fg-2 tabular-nums">{t("larp.configure.change", { now: valueLabel(change.key, change.now), value: valueLabel(change.key, change.value) })}</span>
+              <span className="text-secondary text-fg-2 tabular-nums">{t("runtime.configure.change", { now: valueLabel(change.key, change.now), value: valueLabel(change.key, change.value) })}</span>
             </Row>
           ))}
           {rec.console_change && rec.series_s !== null && (
-            <Row label={t("larp.configure.console")} hint={rec.series_s_why ?? undefined}>
-              <span className="text-secondary text-fg-2">{t("larp.configure.change", { now: consoleName(rec.series_s_now), value: consoleName(rec.series_s) })}</span>
+            <Row label={t("runtime.configure.console")} hint={rec.series_s_why ?? undefined}>
+              <span className="text-secondary text-fg-2">{t("runtime.configure.change", { now: consoleName(rec.series_s_now), value: consoleName(rec.series_s) })}</span>
             </Row>
           )}
           {rec.advice.length > 0 && (
-            <Row label={t("larp.configure.advice")} hint={<ul className="list-disc space-y-1 ps-4">{rec.advice.map((a) => <li key={a}>{a}</li>)}</ul>} />
+            <Row label={t("runtime.configure.advice")} hint={<ul className="list-disc space-y-1 ps-4">{rec.advice.map((a) => <li key={a}>{a}</li>)}</ul>} />
           )}
         </>
       )}

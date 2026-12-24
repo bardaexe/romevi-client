@@ -35,6 +35,9 @@ pub(crate) const ENGLISH_MESSAGES: &str =
 /// What a pack file says it is.
 const FORMAT: &str = "romevi-language";
 const VERSION: u32 = 1;
+/// The window's messages on a build's game settings, and what packs made before called them.
+const RUNTIME_MESSAGES: &str = "runtime";
+const RUNTIME_MESSAGES_BEFORE: &str = "larp";
 /// The largest pack read: the shipped ones are about 300 KB.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// The longest language tag a pack may have, in bytes.
@@ -150,7 +153,12 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Pack, String> {
     }
     let window = match file.window {
         Value::Null => Value::Object(Default::default()),
-        Value::Object(map) => Value::Object(map),
+        Value::Object(mut map) => {
+            if let Some(messages) = map.remove(RUNTIME_MESSAGES_BEFORE) {
+                map.entry(RUNTIME_MESSAGES).or_insert(messages);
+            }
+            Value::Object(map)
+        }
         _ => return Err(msg_str!("The language file's window part is not an object.").into()),
     };
     let mut kept = Vec::new();
@@ -362,6 +370,22 @@ mod tests {
             "Install failed: disk full"
         );
         assert_eq!(parsed.catalog.localize("Stopped", 0), "Stopped");
+    }
+
+    #[test]
+    fn a_pack_made_before_keeps_its_game_settings() {
+        let window = |name: &str| {
+            let bytes = json!({
+                "format": FORMAT, "version": VERSION, "tag": "nl", "name": "Nederlands",
+                "window": { name: { "title": "Spelinstellingen" } }
+            });
+            parse(bytes.to_string().as_bytes()).unwrap().window
+        };
+        assert_eq!(
+            window(RUNTIME_MESSAGES_BEFORE)["runtime"]["title"],
+            "Spelinstellingen"
+        );
+        assert_eq!(window("runtime"), window(RUNTIME_MESSAGES_BEFORE));
     }
 
     #[test]

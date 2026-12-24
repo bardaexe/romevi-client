@@ -19,7 +19,7 @@
 //! ```
 //!
 //! - `settings_live`: the runtime watches its `settings.ini` and applies a change while it runs,
-//!   so the launcher may change the file then (larp_settings.rs); `status_file` is where it says
+//!   so the launcher may change the file then (runtime/options_file.rs); `status_file` is where it says
 //!   what it runs with.
 //! - `frame_rate_in_settings`: the frame-rate cap is `settings.ini`'s `frame_rate` (the package's
 //!   `launch.ps1` moved it there once); `options.ini` no longer sets it.

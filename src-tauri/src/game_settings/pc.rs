@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! "Configure for my PC": the game settings that suit this PC best, for a build's settings file
-//! (larp_settings.rs), each with its reason, and the console the game should see.
+//! (runtime/options_file.rs), each with its reason, and the console the game should see.
 //!
 //! The rules follow what larp's players found (larpcity/larp's `recommend` advice): the game is
 //! limited by the processor at about 25 to 30 frames a second on any card, so the choices are
@@ -112,7 +112,7 @@ impl Pc {
 /// One setting to change.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct Change {
-    /// The option's key (larp_settings.rs `current_key`).
+    /// The option's key (runtime/options_file.rs `current_key`).
     pub key: String,
     /// What the file has now, and what is recommended.
     pub now: String,
@@ -182,11 +182,11 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
     let changes = wanted
         .into_iter()
         .filter_map(|(key, value, why)| {
-            let (_, choices) = crate::game_settings::larp::offered(text, key, false)?;
+            let (_, choices) = crate::runtime::options_file::offered(text, key, false)?;
             if !choices.iter().any(|choice| choice == value) {
                 return None;
             }
-            let now = crate::game_settings::larp::current(text, key);
+            let now = crate::runtime::options_file::current(text, key);
             (!now.eq_ignore_ascii_case(value)).then(|| Change {
                 key: key.to_owned(),
                 now,
@@ -233,20 +233,21 @@ pub(crate) fn recommend(pc: &Pc, text: &str) -> Recommendation {
 /// `text` with every change of `rec` made.
 pub(crate) fn apply(text: &str, rec: &Recommendation) -> String {
     rec.changes.iter().fold(text.to_owned(), |text, change| {
-        crate::game_settings::larp::change(&text, &change.key, &change.value, false).unwrap_or(text)
+        crate::runtime::options_file::change(&text, &change.key, &change.value, false)
+            .unwrap_or(text)
     })
 }
 
 /// Whether every option the file offers is still at `default`: nobody has chosen anything yet,
 /// so the first start may set it up for this PC.
 pub(crate) fn untouched(text: &str) -> bool {
-    crate::game_settings::larp::view(Some(text), false, false)
+    crate::runtime::options_file::view(Some(text), false, false)
         .options
         .iter()
         .all(|option| {
             option
                 .value
-                .eq_ignore_ascii_case(crate::game_settings::larp::DEFAULT)
+                .eq_ignore_ascii_case(crate::runtime::options_file::DEFAULT)
         })
 }
 

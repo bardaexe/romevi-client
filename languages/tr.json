@@ -493,7 +493,7 @@
         "rebar": "Bilgisayarın BIOS'unda açılmış Resizable BAR gerekiyor"
       }
     },
-    "larp": {
+    "runtime": {
       "dlssModel": "DLSS modeli",
       "dlssModelHint": "DLSS’in görüntüyü çizerken kullandığı yapay zekâ modeli. larp kendiliğinden M’yi ister; J’den M’ye kadar olanlar yeni bir DLSS dosyasıyla çalışır. DLSS ölçekleme yaptığında kullanılır.",
       "dlssModelDefault": "Varsayılan (M)",

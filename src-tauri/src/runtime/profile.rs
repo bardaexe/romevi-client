@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Launch profiles: how a runtime other than VIctory must be started, chosen by its program's
-//! name, not by the project that ships it. One for now: larp (`larp.exe`, the CNF project's
-//! runtime).
+//! name, not by the project that ships it. One for now: larp ([`super::larp`]).
 //!
 //! Adapted from XSEmu's larp runner (zortos293/XSEmu v0.5.3, GPL-3.0-or-later, its catalog
 //! entry `larp` and Runner.cpp): the start larp's own launch script makes, the options it
@@ -32,6 +31,8 @@
 //!   ([`install_replacements`]), into the launcher's folder for the build; the program stays
 //!   the one built from source.
 
+use super::larp;
+use super::start::Start;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -108,70 +109,6 @@ pub(crate) struct Profile {
     pub prebuilt: Option<Prebuilt>,
 }
 
-/// The launch profiles, by program.
-pub(crate) const PROFILES: &[Profile] = &[Profile {
-    id: "larp",
-    program: "larp",
-    prefix: "LARP_",
-    cache_var: "LARP_CACHE_DIR",
-    data_var: "LARP_DATA_DIR",
-    frame_rate_var: "LARP_FRAME_RATE",
-    default_frame_rate: 60,
-    dlss_model_var: "LARP_DLSS_PRESET",
-    fsr_exposure_off: ("LARP_FSR_AUTO_EXPOSURE", "0"),
-    // larp's FAQ and troubleshooting guide suggest 8 ms against hitches while driving.
-    shader_wait: ("LARP_PIPELINE_WAIT_MS", "8"),
-    beside_program: &[("LARP_DLSS_PATH", "dlss"), ("LARP_FSR_PATH", "fsr")],
-    replacements: Some(("LARP_SHADER_REPLACE", "shader-replace")),
-    stream_budget: "--stream-budget",
-    // larp's setup guide: 6 GB cards 1500, 8-10 GB 2500, 12 GB and more 3000 (cards report a
-    // little under their size, so the bounds sit between the sizes).
-    stream_budgets: &[(7, 1500), (11, 2500), (u32::MAX, 3000)],
-    default_stream_budget: 2000,
-    // larp's docs/launchers: 3-Play-*-KBM.bat, 4-Play-*-Gamepad-Xbox.bat, 5-Play-*-Gamepad-PS.bat.
-    controls: &[
-        (
-            Controls::Keyboard,
-            &[
-                ("LARP_CONTROLS", "mnk"),
-                ("LARP_PROMPTS", "keys"),
-                ("LARP_MOUSE_CAMERA", "direct"),
-                ("LARP_KEYBOARD_DRIVING", "1"),
-                ("LARP_VEHICLE_AUTO_CENTER", "0"),
-            ],
-        ),
-        (
-            Controls::Xbox,
-            &[("LARP_CONTROLS", "pad"), ("LARP_PROMPTS", "xbox")],
-        ),
-        (
-            Controls::PlayStation,
-            &[
-                ("LARP_CONTROLS", "pad"),
-                ("LARP_PROMPTS", "playstation"),
-                ("LARP_DS_TRIGGERS", "1"),
-            ],
-        ),
-    ],
-    shader_heap_command: Some("nv-profile"),
-    skip_intro: &["-skipToIIS"],
-    clear_on_version_change: &["shaders", "pipelines"],
-    first_run_folder: "pipelines",
-    // 2026.12.05 shipped an empty shader-replace folder: wrong ray-traced shadows and light.
-    broken_versions: &["2026.12.05"],
-    // The author's release package, as XSEmu hosts it (its catalog entry `larp`). It holds
-    // compiled replacement shaders made from the title's own shader programs, and NVIDIA's
-    // DLSS files under NVIDIA's licence. Offered only when OFFER_PREBUILT is true; set this to
-    // None to drop it.
-    prebuilt: Some(Prebuilt {
-        tag: "2026.12.05.3",
-        url: "https://pub-da8e4edb40894fb6b3e26e9cdffb1688.r2.dev/larp/{tag}/larp-win64.zip",
-        asset: "larp-win64.zip",
-        sha256: "3b52013c4a48c7a4df31032da8358b23bdf798f12def71d2b099cadfe11ed9ac",
-        replacements: "bin/shader-replace",
-    }),
-}];
-
 /// What the player plays with, for a profile's start: the input mode and the button prompts
 /// its launchers pair with it. Auto sets nothing (the runtime picks).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,10 +182,16 @@ pub(crate) const FRAME_RATES: &[u32] = &[30, 40, 60];
 /// The profile of a program, by its file name.
 pub(crate) fn for_program(exe: &Path) -> Option<&'static Profile> {
     let stem = exe.file_stem()?.to_str()?;
-    PROFILES
+    larp::PROFILES
         .iter()
+        .copied()
         .find(|profile| profile.program.eq_ignore_ascii_case(stem))
-        .or_else(|| PROFILES.iter().find(|profile| is_fork_of(exe, profile)))
+        .or_else(|| {
+            larp::PROFILES
+                .iter()
+                .copied()
+                .find(|profile| is_fork_of(exe, profile))
+        })
 }
 
 /// A fork renamed from the profile's program (vodka.exe is larp's): the program reads the
@@ -384,10 +327,11 @@ pub(crate) fn install_replacements(
     result
 }
 
-/// Where a start's files go.
+/// Where a start's files go; one left out is the runtime's own.
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Folders<'a> {
-    pub cache: &'a Path,
-    pub data: &'a Path,
+    pub cache: Option<&'a Path>,
+    pub data: Option<&'a Path>,
     /// Where else the replacements may be (the build's own `target\shader-replace`).
     pub replacements: &'a [PathBuf],
 }
@@ -451,20 +395,16 @@ impl Profile {
     }
 
     /// The command that starts the title, as the runtime's own launch script does.
-    /// `switches` are the player's `NAME=value` lines; only those with the prefix are taken.
-    /// `args` are the player's own: `run`'s first, then after `--` the title's.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn command(
-        &self,
-        exe: &Path,
-        game_exe: &Path,
-        series_s: bool,
-        vram_gb: Option<f64>,
-        options: Options,
-        folders: &Folders,
-        switches: &str,
-        args: &[String],
-    ) -> Command {
+    /// The player's switches are `NAME=value` lines; only those with the prefix are taken. Of
+    /// their arguments `run`'s come first, then after `--` the title's.
+    pub(super) fn command(&self, start: &Start) -> Command {
+        let &Start {
+            at: exe,
+            options,
+            ref folders,
+            switches,
+            ..
+        } = start;
         let mut command = Command::new(exe);
         for (name, _) in std::env::vars_os() {
             if name.to_string_lossy().starts_with(self.prefix) {
@@ -474,17 +414,22 @@ impl Profile {
         // Vice Mods VI's files may sit in the game folder (vice_mods.rs): its runtimes load mods
         // only when the app started the game ("modded"), so the launcher's own start says clean.
         command.env("VICEMODS_PLAY_MODE", "clean");
-        command
-            .env(self.cache_var, folders.cache)
-            .env(self.data_var, folders.data)
-            .env(
-                self.frame_rate_var,
-                options
-                    .frame_rate
-                    .filter(|fps| FRAME_RATES.contains(fps))
-                    .unwrap_or(self.default_frame_rate)
-                    .to_string(),
-            );
+        for (name, folder) in [
+            (self.cache_var, folders.cache),
+            (self.data_var, folders.data),
+        ] {
+            if let Some(folder) = folder {
+                command.env(name, folder);
+            }
+        }
+        command.env(
+            self.frame_rate_var,
+            options
+                .frame_rate
+                .filter(|fps| FRAME_RATES.contains(fps))
+                .unwrap_or(self.default_frame_rate)
+                .to_string(),
+        );
         // The upscaler's options and the shader wait, under the player's own switches.
         if let Some(model) = options.dlss_model {
             command.env(self.dlss_model_var, model.letter());
@@ -527,6 +472,20 @@ impl Profile {
             }
         }
         command.current_dir(dir);
+        self.add_arguments(&mut command, start);
+        command
+    }
+
+    /// The arguments of `run`, and after `--` the title's.
+    fn add_arguments(&self, command: &mut Command, start: &Start) {
+        let &Start {
+            game: game_exe,
+            series_s,
+            vram_gb,
+            options,
+            arguments: args,
+            ..
+        } = start;
         command
             .arg("run")
             .arg(game_exe)
@@ -551,7 +510,6 @@ impl Profile {
         if !skip.is_empty() || !title_args.is_empty() {
             command.arg("--").args(skip).args(title_args);
         }
-        command
     }
 
     /// Before a run of `version`: empties the cache folders another version's output fills,
@@ -600,6 +558,33 @@ mod tests {
         for_program(Path::new("x/release/LARP.exe")).unwrap()
     }
 
+    /// A start of `exe` with `profile`.
+    #[allow(clippy::too_many_arguments)]
+    fn line(
+        profile: &Profile,
+        exe: &Path,
+        game: &Path,
+        series_s: bool,
+        vram_gb: Option<f64>,
+        options: Options,
+        folders: &Folders,
+        switches: &str,
+        arguments: &[String],
+    ) -> Command {
+        profile.command(&Start {
+            at: exe,
+            game,
+            into_server: false,
+            series_s,
+            vram_gb,
+            options,
+            folders: *folders,
+            switches,
+            arguments,
+            told: &[],
+        })
+    }
+
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("vil-profile-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -641,12 +626,13 @@ mod tests {
         let exe = bin.join("larp.exe");
         let (cache, data) = (root.join("cache"), root.join("data"));
         let folders = Folders {
-            cache: &cache,
-            data: &data,
+            cache: Some(&cache),
+            data: Some(&data),
             replacements: &[],
         };
         let game = Path::new("G:/game/title.exe");
-        let command = larp().command(
+        let command = line(
+            larp(),
             &exe,
             game,
             false,
@@ -695,7 +681,7 @@ mod tests {
             controls: Controls::Auto,
         };
         let own = ["--fast".to_owned(), "--".to_owned(), "-title".to_owned()];
-        let command = larp().command(&exe, game, true, None, options, &folders, "", &own);
+        let command = line(larp(), &exe, game, true, None, options, &folders, "", &own);
         assert_eq!(
             args(&command)[3..],
             [
@@ -714,7 +700,7 @@ mod tests {
             frame_rate: Some(7),
             ..options
         };
-        let command = larp().command(&exe, game, true, None, odd, &folders, "", &[]);
+        let command = line(larp(), &exe, game, true, None, odd, &folders, "", &[]);
         assert_eq!(env(&command, "LARP_FRAME_RATE"), Some(Some("60".into())));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -734,8 +720,8 @@ mod tests {
         assert_eq!(Profile::shader_heap_mb(None), 1024);
         let root = temp("budget");
         let folders = Folders {
-            cache: &root,
-            data: &root,
+            cache: Some(&root),
+            data: Some(&root),
             replacements: &[],
         };
         let options = Options {
@@ -743,7 +729,8 @@ mod tests {
             ..Options::default()
         };
         let exe = root.join("larp.exe");
-        let command = profile.command(
+        let command = line(
+            profile,
             &exe,
             Path::new("g.exe"),
             true,
@@ -761,8 +748,8 @@ mod tests {
     fn controls_set_what_larps_own_launchers_set_under_the_players_switches() {
         let root = temp("controls");
         let folders = Folders {
-            cache: &root,
-            data: &root,
+            cache: Some(&root),
+            data: Some(&root),
             replacements: &[],
         };
         let exe = root.join("larp.exe");
@@ -771,7 +758,8 @@ mod tests {
                 controls,
                 ..Options::default()
             };
-            larp().command(
+            line(
+                larp(),
                 &exe,
                 Path::new("g.exe"),
                 false,
@@ -892,13 +880,14 @@ mod tests {
     fn the_upscalers_options_and_the_shader_wait_set_larps_switches() {
         let root = temp("upscaler");
         let folders = Folders {
-            cache: &root,
-            data: &root,
+            cache: Some(&root),
+            data: Some(&root),
             replacements: &[],
         };
         let exe = root.join("larp.exe");
         let start = |options: Options, switches: &str| {
-            larp().command(
+            line(
+                larp(),
                 &exe,
                 Path::new("g.exe"),
                 false,

@@ -41,18 +41,18 @@ const CONSOLES = [
   { value: "s", label: "Series S" }, // i18n-ignore: product name
 ] as const
 
-/** DLSS's model presets offered (src-tauri/src/launch_profile.rs, DlssModel). */
+/** DLSS's model presets offered (src-tauri/src/runtime/profile.rs, DlssModel). */
 const DLSS_MODELS: readonly DlssModel[] = ["J", "K", "L", "M"]
 
-/** Frame rates offered besides Default (src-tauri/src/launch_profile.rs, FRAME_RATES). */
+/** Frame rates offered besides Default (src-tauri/src/runtime/profile.rs, FRAME_RATES). */
 const FRAME_RATES = [30, 40, 60] as const
 /** The frame rate a launch profile sets for Default. */
 const DEFAULT_FRAME_RATE = 60
 
-/** The controls choices (src-tauri/src/launch_profile.rs, Controls). */
+/** The controls choices (src-tauri/src/runtime/profile.rs, Controls). */
 const CONTROLS: RuntimeControls[] = ["auto", "keyboard", "xbox", "playstation"]
 
-/** The NVIDIA shader heap larp's setup guide gives a card (launch_profile.rs, shader_heap_mb). */
+/** The NVIDIA shader heap larp's setup guide gives a card (runtime/profile.rs, shader_heap_mb). */
 function shaderHeapMb(vram: number | null): number {
   return vram !== null && vram >= BIG_HEAP_VRAM_GB ? BIG_HEAP_MB : SMALL_HEAP_MB
 }
@@ -94,19 +94,19 @@ export function RuntimeGroup({ graphics, onChange, console = false, repo }: { gr
           onChange={(v) => onChange({ ...graphics, runtime: { ...runtime, frame_rate: v === "default" ? null : Number(v) } })}
         />
       </Row>
-      <Row label={t("larp.dlssModel")} hint={t("larp.dlssModelHint")}>
+      <Row label={t("runtime.dlssModel")} hint={t("runtime.dlssModelHint")}>
         <Select
-          label={t("larp.dlssModel")}
+          label={t("runtime.dlssModel")}
           value={runtime.dlss_model ?? "default"}
-          options={[{ value: "default", label: t("larp.dlssModelDefault") }, ...DLSS_MODELS.map((m) => ({ value: m, label: m }))]}
+          options={[{ value: "default", label: t("runtime.dlssModelDefault") }, ...DLSS_MODELS.map((m) => ({ value: m, label: m }))]}
           onChange={(v) => onChange({ ...graphics, runtime: { ...runtime, dlss_model: v === "default" ? null : (v as DlssModel) } })}
         />
       </Row>
-      <Row label={t("larp.fsrExposure")} hint={t("larp.fsrExposureHint")}>
-        <Switch checked={runtime.fsr_auto_exposure} onCheckedChange={(fsr_auto_exposure) => onChange({ ...graphics, runtime: { ...runtime, fsr_auto_exposure } })} aria-label={t("larp.fsrExposure")} />
+      <Row label={t("runtime.fsrExposure")} hint={t("runtime.fsrExposureHint")}>
+        <Switch checked={runtime.fsr_auto_exposure} onCheckedChange={(fsr_auto_exposure) => onChange({ ...graphics, runtime: { ...runtime, fsr_auto_exposure } })} aria-label={t("runtime.fsrExposure")} />
       </Row>
-      <Row label={t("larp.smoothShaders")} hint={t("larp.smoothShadersHint")}>
-        <Switch checked={runtime.smooth_shaders} onCheckedChange={(smooth_shaders) => onChange({ ...graphics, runtime: { ...runtime, smooth_shaders } })} aria-label={t("larp.smoothShaders")} />
+      <Row label={t("runtime.smoothShaders")} hint={t("runtime.smoothShadersHint")}>
+        <Switch checked={runtime.smooth_shaders} onCheckedChange={(smooth_shaders) => onChange({ ...graphics, runtime: { ...runtime, smooth_shaders } })} aria-label={t("runtime.smoothShaders")} />
       </Row>
       <Row label={t("library.graphics.streamBudget")} hint={t("library.graphics.streamBudgetHint")}>
         <Switch checked={runtime.stream_budget} onCheckedChange={(stream_budget) => onChange({ ...graphics, runtime: { ...runtime, stream_budget } })} aria-label={t("library.graphics.streamBudget")} />

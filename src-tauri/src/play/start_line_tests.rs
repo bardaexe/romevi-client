@@ -13,8 +13,9 @@ use std::process::Command;
 use crate::online::join::GameLink;
 use crate::play::game_start::{command, GameStart};
 use crate::play::plan::{test_launch, Launch};
-use crate::play::profile::{for_program, Controls, DlssModel, Folders, Options};
 use crate::play::OnlineServer;
+use crate::runtime::profile::{Controls, DlssModel};
+use crate::runtime::{of_program, Folders, Options, Start};
 
 /// What differs from run to run, by the name it has in the file.
 type Names = Vec<(String, &'static str)>;
@@ -153,16 +154,23 @@ fn projects(root: &Path) -> String {
                  switches: &str,
                  args: &[&str]| {
         let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
-        let folders = Folders {
-            cache: &cache,
-            data: &data,
-            replacements: &[],
-        };
-        let command = for_program(&exe)
-            .expect("a runtime with a launch profile")
-            .command(
-                &exe, &game, series_s, vram, options, &folders, switches, &args,
-            );
+        let (runtime, _) = of_program(&exe).expect("a runtime with a launch profile");
+        let command = runtime.command(&Start {
+            at: &exe,
+            game: &game,
+            into_server: false,
+            series_s,
+            vram_gb: vram,
+            options,
+            folders: Folders {
+                cache: Some(&cache),
+                data: Some(&data),
+                replacements: &[],
+            },
+            switches,
+            arguments: &args,
+            told: &[],
+        });
         written(&format!("project, {name}"), &command, &names)
     };
     let plain = Options::default();
@@ -255,5 +263,5 @@ fn every_start_line_is_as_it_was() {
     std::fs::create_dir_all(&root).unwrap();
     let text = romevi_builds(&root) + &projects(&root);
     std::fs::remove_dir_all(&root).unwrap();
-    crate::api_golden_tests::same_as_golden("start-lines.txt", &text);
+    crate::core::golden::same_as_golden("start-lines.txt", &text);
 }

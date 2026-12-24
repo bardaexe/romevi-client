@@ -7,23 +7,14 @@
 //! in), then every thread's stack. A stall written before the watchdog's stop (`2215c35`) says
 //! the game stopped responding, and where.
 
-use crate::fix::diagnose::larp_crash_offset;
 use crate::fix::diagnose::Finding;
-
-/// The id of the stall finding, for the community benchmark (telemetry.rs).
-pub(crate) const LOG_LARP_STALL: &str = "log-larp-stall";
+use crate::runtime::log;
 
 /// Where the title's watchdog stops the game after 30 s without progress.
 pub(crate) const WATCHDOG_OFFSET: &str = "2215c35";
 
-/// What every line of a stall sample's head starts with.
-const STALL_TOKEN: &str = "larp: stall ";
-
 /// The head of a stall sample after its seconds.
 const STALL_HEAD_END: &str = " s without progress";
-
-/// What the summary line of a stall sample starts with.
-const FRAMES_TOKEN: &str = "larp: stall frames: ";
 
 /// The most frames named in the finding.
 const FRAMES_SHOWN: usize = 4;
@@ -31,12 +22,12 @@ const FRAMES_SHOWN: usize = 4;
 /// Whether `line` is a stall sample's head or summary line: kept when a crash log is cut
 /// short (`dev::harness::crash_growth`).
 pub(crate) fn is_stall_line(line: &str) -> bool {
-    line.contains(STALL_TOKEN)
+    log::after_stalled(line).is_some()
 }
 
 /// The seconds in a stall sample's head (`larp: stall 25 s without progress (...)`).
 fn stall_seconds(line: &str) -> Option<u64> {
-    let (_, rest) = line.split_once(STALL_TOKEN)?;
+    let rest = log::after_stalled(line)?;
     let (seconds, _) = rest.split_once(STALL_HEAD_END)?;
     seconds.trim().parse().ok()
 }
@@ -44,11 +35,11 @@ fn stall_seconds(line: &str) -> Option<u64> {
 /// The frames of a stall sample's summary line, each as its offset in the game's code and the
 /// threads in it (`2215b10 (12 threads)`). A frame cut short at the line's end is left out.
 fn stall_frames(line: &str) -> Option<Vec<String>> {
-    let (_, rest) = line.split_once(FRAMES_TOKEN)?;
+    let rest = log::after_stall_frames(line)?;
     Some(
         rest.split(", ")
             .filter_map(|entry| {
-                let offset = larp_crash_offset(entry)?;
+                let offset = log::crash_offset(entry)?;
                 let (_, threads) = entry.split_once(" (")?;
                 let threads = threads.strip_suffix(')')?;
                 Some(format!("{offset} ({threads})"))
@@ -72,7 +63,7 @@ pub(crate) struct Stall {
 pub(crate) fn stall_before_watchdog<S: AsRef<str>>(lines: &[S]) -> Option<Stall> {
     let stop = lines.iter().position(|line| {
         let line = line.as_ref();
-        !is_stall_line(line) && larp_crash_offset(line).as_deref() == Some(WATCHDOG_OFFSET)
+        !is_stall_line(line) && log::crash_offset(line).as_deref() == Some(WATCHDOG_OFFSET)
     })?;
     let before = &lines[..stop];
     let head = before
@@ -165,14 +156,14 @@ mod tests {
     fn the_diagnosis_says_the_game_stopped_responding_in_place_of_the_watchdog() {
         let found = crate::fix::diagnose::from_log_ids(&[HEAD, FRAMES, STOP]);
         let ids: Vec<&str> = found.iter().map(|(id, _)| *id).collect();
-        assert_eq!(ids, [LOG_LARP_STALL]);
+        assert_eq!(ids, [crate::runtime::problems::STALL_ID]);
         assert!(
             found[0].1.detail.contains("2215b10 (12 threads)"),
             "{:?}",
             found[0].1
         );
         let plain = crate::fix::diagnose::from_log_ids(&[STOP]);
-        assert_eq!(plain[0].0, crate::fix::diagnose::LOG_LARP_CRASH);
+        assert_eq!(plain[0].0, crate::runtime::problems::CRASH_ID);
     }
 
     #[test]

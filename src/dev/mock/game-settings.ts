@@ -1,9 +1,9 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A build's game settings in the mock: larp's settings, launch options, controls (larp_settings.rs, mnk_bindings.rs).
+// A build's game settings in the mock: larp's settings, launch options, controls (runtime/options_file.rs, mnk_bindings.rs).
 
-import type { Action, BindingsView, LarpRecommendation, LarpSettingsView, LaunchOptionsView } from "@/lib/types"
+import type { Action, BindingsView, RuntimeRecommendation, RuntimeSettingsView, LaunchOptionsView } from "@/lib/types"
 import { BINDING_OPTIONS, CONTROLS } from "./data/bindings"
 import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { LARP_SETTINGS, VODKA_SETTINGS } from "./data/larp-settings"
@@ -11,11 +11,11 @@ import { LAUNCH_OPTIONS } from "./data/launch-options"
 import { CHANGED, params, SKIP, state } from "./state"
 
 /**
- * larp's game settings for a project, as larp_settings.rs's view; ?larp=missing or ?larp=running
+ * larp's game settings for a project, as runtime/options_file.rs's view; ?larp=missing or ?larp=running
  * previews those states, ?larp=vodka the runtime's own documented file from a package with live
  * settings (with ?playing=1 the game runs and says what it runs with).
  */
-function larpSettingsView(repo: string): LarpSettingsView {
+function larpSettingsView(repo: string): RuntimeSettingsView {
   const mode = params.get("larp")
   const values = state.larpSettings.get(repo)
   if (mode === "vodka") {
@@ -110,7 +110,7 @@ function bindingsView(repo: string): BindingsView {
 }
 
 /** "Configure for my PC" for an 8 GB card, against the mock's settings (pc_settings.rs). */
-function larpRecommendation(repo: string): LarpRecommendation {
+function larpRecommendation(repo: string): RuntimeRecommendation {
   const view = larpSettingsView(repo)
   const now = (key: string) => view.options.find((o) => o.key === key)?.value ?? "default"
   const wanted: [string, string, string][] = [
@@ -132,11 +132,11 @@ function larpRecommendation(repo: string): LarpRecommendation {
 /** The game-settings actions, as the launcher answers them; SKIP for another area's action. */
 export async function actGameSettings(action: Action): Promise<unknown> {
   switch (action.type) {
-    case "larp_settings":
+    case "runtime_settings":
       return larpSettingsView(action.repo)
-    case "larp_recommendation":
+    case "runtime_recommendation":
       return larpRecommendation(action.repo)
-    case "apply_larp_recommendation": {
+    case "apply_runtime_recommendation": {
       const values = state.larpSettings.get(action.repo) ?? new Map<string, string>()
       for (const c of larpRecommendation(action.repo).changes) values.set(c.key, c.value)
       state.larpSettings.set(action.repo, values)
@@ -161,7 +161,7 @@ export async function actGameSettings(action: Action): Promise<unknown> {
       state.launchOptions.set(action.repo, values)
       return launchOptionsView(action.repo)
     }
-    case "set_larp_setting": {
+    case "set_runtime_setting": {
       // ?larp=missing: no settings.ini yet; ?larp=running: the game runs.
       if (params.get("larp") === "running") throw new Error("Close the game first: its own menu saves the settings it started with, which would undo this change.")
       if (params.get("larp") === "missing") throw new Error("The game's settings appear after its first start. Play once, then change them here.")

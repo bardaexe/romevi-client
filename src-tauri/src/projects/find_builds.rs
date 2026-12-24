@@ -63,15 +63,13 @@ pub(crate) struct Candidate<'a> {
     pub mirror: Option<&'a str>,
 }
 
-/// The programs the runtimes the launcher plays are called, besides a project's own name.
-const RUNTIMES: [&str; 6] = [
-    "victory",
-    "larp",
-    "revictory",
-    "vesper",
-    "vodka",
-    "valhalla",
-];
+/// The programs VIctory and its forks are called, besides a project's own name.
+const RUNTIMES: [&str; 4] = ["victory", "revictory", "vesper", "valhalla"];
+
+/// Whether a program of this name is a runtime the launcher plays.
+fn is_a_runtime(stem: &str) -> bool {
+    RUNTIMES.contains(&stem) || crate::runtime::is_program_name(stem)
+}
 
 /// Folders never looked into for a program: build intermediates, git's own, packages.
 const SKIP_DIRS: [&str; 8] = [
@@ -228,7 +226,7 @@ pub(crate) fn find_program(dir: &Path, prefer: &str) -> Option<PathBuf> {
         }
         let rank = if !own.is_empty() && name_key(&stem) == own {
             0
-        } else if RUNTIMES.contains(&stem.as_str()) {
+        } else if is_a_runtime(&stem) {
             1
         } else {
             return None;

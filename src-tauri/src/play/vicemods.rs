@@ -118,7 +118,10 @@ pub(crate) fn keep_modded_saves(job: &Arc<Mutex<Job>>, project: &Project) {
         return;
     };
     if project.local_exe.is_some()
-        || crate::mods::vicemods_bridge::runtime_of(&project.repo, &exe) != "cnf-larp"
+        || !crate::runtime::mods::plays_with_mods(crate::mods::vicemods_bridge::runtime_of(
+            &project.repo,
+            &exe,
+        ))
     {
         return;
     }

@@ -12,6 +12,5 @@
 
 pub(crate) mod bindings;
 pub(crate) mod controller_keys;
-pub(crate) mod larp;
 pub(crate) mod package_features;
 pub(crate) mod pc;

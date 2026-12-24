@@ -50,8 +50,7 @@ pub(crate) fn custom_build_project(dir: &Path) -> Project {
         summary: msg!("Your own build, not an official one, played from {folder}."),
         custom: false,
         local_exe: Some(
-            dir.join("bin")
-                .join(format!("{}.exe", crate::online::client::PROGRAM))
+            crate::runtime::own_build::program_in(dir)
                 .display()
                 .to_string(),
         ),

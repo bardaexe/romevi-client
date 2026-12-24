@@ -111,9 +111,8 @@ pub(crate) fn apply_finding(
         diagnose::FIX_GRAPHICS_MEMORY => fix_graphics(job, project, launch, true),
         diagnose::FIX_COMMIT_MEMORY => fix_commit(job, project, launch),
         diagnose::FIX_GRAPHICS_DEVICE => {
-            let larp =
-                crate::play::profile::for_program(exe).is_some_and(|profile| profile.id == "larp");
-            fix_graphics_device(job, project, launch, larp)
+            let launch_profile = crate::runtime::profile_of(exe).is_some();
+            fix_graphics_device(job, project, launch, launch_profile)
         }
         diagnose::FIX_DRIVER_PAGE => open_driver_page(launch.gpu_vendor),
         diagnose::FIX_REPO_SWITCH => fix_repo_switch(job, project, launch, finding.data.as_deref()),
@@ -273,9 +272,8 @@ pub(crate) fn report_known_problems(
         agility_in_place: project_exe(project)
             .is_ok_and(|exe| diagnose::agility_ready(&exe, &repo_dir(&project.repo))),
         commit_fix: commit_fix_reach(project, launch),
-        larp: project_exe(project).is_ok_and(|exe| {
-            crate::play::profile::for_program(&exe).is_some_and(|profile| profile.id == "larp")
-        }),
+        launch_profile: project_exe(project)
+            .is_ok_and(|exe| crate::runtime::profile_of(&exe).is_some()),
         nvidia: launch
             .hardware
             .gpus
@@ -347,7 +345,7 @@ mod tests {
         ];
         let context = diagnose::LogContext {
             commit_fix: diagnose::CommitFix::SeriesS,
-            larp: true,
+            launch_profile: true,
             ..diagnose::LogContext::default()
         };
         let said: Vec<String> = diagnose::from_log_in(&lines, context)

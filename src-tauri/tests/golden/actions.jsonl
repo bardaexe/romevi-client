@@ -95,10 +95,10 @@
 {"area":"install","type":"set_project_branch","repo":"x","value":null}
 {"area":"launch","type":"set_project_switches","repo":"x","value":null}
 {"area":"launch","type":"apply_advice","repo":"x","id":"x"}
-{"area":"game_settings","type":"larp_settings","repo":"x"}
-{"area":"game_settings","type":"set_larp_setting","repo":"x","key":"x","value":"x"}
-{"area":"game_settings","type":"larp_recommendation","repo":"x"}
-{"area":"game_settings","type":"apply_larp_recommendation","repo":"x"}
+{"area":"game_settings","type":"runtime_settings","repo":"x"}
+{"area":"game_settings","type":"set_runtime_setting","repo":"x","key":"x","value":"x"}
+{"area":"game_settings","type":"runtime_recommendation","repo":"x"}
+{"area":"game_settings","type":"apply_runtime_recommendation","repo":"x"}
 {"area":"game_settings","type":"launch_options","repo":"x"}
 {"area":"game_settings","type":"set_launch_option","repo":"x","key":"x","value":"x"}
 {"area":"game_settings","type":"bindings","repo":"x"}

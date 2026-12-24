@@ -300,8 +300,7 @@ pub(crate) fn preflight_with_permissions(check: &Check, probe_permissions: bool)
             agility_in_place: check.installed && agility_ready(check.exe, check.repo_dir),
             commit_fix: check.commit_fix,
             // Only the device advice reads it here: the shader heap one also needs `nvidia`.
-            larp: crate::play::profile::for_program(check.exe)
-                .is_some_and(|profile| profile.id == "larp"),
+            launch_profile: crate::runtime::profile_of(check.exe).is_some(),
             ..LogContext::default()
         },
     );

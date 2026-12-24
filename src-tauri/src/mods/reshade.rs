@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! ReShade (reshade.me, by crosire): effects drawn over the game's picture, offered on the
-//! Graphics tab of a build started through the larp launch profile (launch_profile.rs), on
+//! Graphics tab of a build started through the larp launch profile (runtime/profile.rs), on
 //! Windows. Opt-in: nothing is downloaded until the player presses Install, and the launcher
 //! never hosts or mirrors ReShade or an effect package. Files come only from reshade.me and the
 //! effect packages' own GitHub repositories.
