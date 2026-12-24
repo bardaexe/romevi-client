@@ -66,6 +66,9 @@ enum Package {
 
 /// The program in either.
 const OVERLAY_PROGRAM: &str = "framework/nui/romevi-nui.exe";
+/// A small program that starts it as it would start itself, in packages that have one: the large one
+/// is loaded once then, which counts while a game keeps every core busy.
+const OVERLAY_STARTER: &str = "framework/nui/romevi-nui-start.exe";
 
 /// The launcher's window brings the overlay's program. Without one (the command
 /// line) a game is told there is no overlay.
@@ -119,10 +122,23 @@ pub(crate) fn program() -> Result<PathBuf, String> {
 impl Package {
     fn program(self) -> Result<PathBuf, String> {
         match self {
-            Package::Own(folder) => Ok(OVERLAY_PROGRAM
-                .split('/')
-                .fold(folder, |path, part| path.join(part))),
-            Package::Mod(folder) => super::mod_home::checked(&folder, OVERLAY_PROGRAM),
+            Package::Own(folder) => {
+                let at = |path: &str| {
+                    path.split('/')
+                        .fold(folder.clone(), |at, part| at.join(part))
+                };
+                let starter = at(OVERLAY_STARTER);
+                Ok(if starter.is_file() {
+                    starter
+                } else {
+                    at(OVERLAY_PROGRAM)
+                })
+            }
+            // Both are looked at, as the starter runs the other. One that is not as signed is not used.
+            Package::Mod(folder) => {
+                let program = super::mod_home::checked(&folder, OVERLAY_PROGRAM)?;
+                Ok(super::mod_home::checked(&folder, OVERLAY_STARTER).unwrap_or(program))
+            }
         }
     }
 }
@@ -217,6 +233,17 @@ mod tests {
         let folder = std::env::temp_dir().join("romevi-no-manifest-here");
         let program = folder.join("framework").join("nui").join("romevi-nui.exe");
         assert_eq!(Package::Own(folder.clone()).program(), Ok(program));
+        // With the small starter in the package, that one is run.
+        let with_starter =
+            std::env::temp_dir().join(format!("romevi-starter-{}", std::process::id()));
+        let starter = with_starter
+            .join("framework")
+            .join("nui")
+            .join("romevi-nui-start.exe");
+        std::fs::create_dir_all(starter.parent().unwrap()).unwrap();
+        std::fs::write(&starter, "").unwrap();
+        assert_eq!(Package::Own(with_starter.clone()).program(), Ok(starter));
+        std::fs::remove_dir_all(with_starter).unwrap();
         assert!(Package::Mod(folder).program().is_err());
     }
 
