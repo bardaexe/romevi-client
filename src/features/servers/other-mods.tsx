@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
 import { run } from "@/state/refresh"
 
-/** The other mods in the game, and the server the player wants to join. */
+/** The other mods in the game, often none, and the server the player wants to join. */
 type Question = { mods: string[]; server: string }
 type Shown = {
   question: Question | null
@@ -19,10 +19,10 @@ type Shown = {
 export const useOtherMods = create<Shown>(() => ({ question: null, answer: null }))
 
 /**
- * A game another launcher started has other mods in it, and online ROME VI plays alone. Asks whether
- * the game may start again without them; their files stay as they are.
+ * A game another launcher started plays its story, and a join restarts it. Asks whether it may; with
+ * other mods in it, whether it may without them, as online ROME VI plays alone. Their files stay.
  */
-export function askOtherMods(question: Question): Promise<boolean> {
+export function askToRestart(question: Question): Promise<boolean> {
   // A join already waiting is answered no: only the newest goes on.
   useOtherMods.getState().answer?.(false)
   return new Promise((resolve) => useOtherMods.setState({ question, answer: resolve }))
@@ -41,7 +41,28 @@ export async function agree() {
 
 export function OtherMods() {
   const question = useOtherMods((s) => s.question)
-  return question && <OtherModsDialog {...question} />
+  if (!question) return null
+  return question.mods.length > 0 ? <OtherModsDialog {...question} /> : <RestartDialog server={question.server} />
+}
+
+export function RestartDialog({ server }: { server: string }) {
+  const t = useT()
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && close(false)}
+      title={t("servers.restart.title", { server })}
+      description={t("servers.restart.text")}
+      footer={
+        <>
+          <Button variant="primary" onClick={() => void agree()}>{t("servers.restart.confirm")}</Button>
+          <Button variant="ghost" onClick={() => close(false)}>{t("common.cancel")}</Button>
+        </>
+      }
+    >
+      {null}
+    </Dialog>
+  )
 }
 
 export function OtherModsDialog({ mods, server }: Question) {

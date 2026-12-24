@@ -52,7 +52,7 @@ export function joinServer(id: string, repo?: string | null): Promise<PlayNext> 
 }
 
 /** Takes the game that plays on a server back to single player; `play` says how far it got. */
-/** The player agreed that the game another launcher started starts without their other mods. */
+/** The player agreed that the game another launcher started restarts, without their other mods if there are any. */
 export function holdModsBack(): Promise<null> {
   return act({ area: "play", type: "hold_mods_back" })
 }

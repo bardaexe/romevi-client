@@ -2176,6 +2176,31 @@
         "share": "Teilen",
         "refuse": "Nicht teilen",
         "failed": "Deine Antwort hat das ROME-VI-Portal nicht erreicht: {error}"
+      },
+      "otherMods": {
+        "title": "Andere Mods sind im Spiel",
+        "text": "Auf Servern ist ROME VI die einzige Mod. Das Spiel kann ohne diese hier neu starten:",
+        "restart": "Ohne sie neu starten und {server} beitreten",
+        "back": "An ihren Dateien ändert sich nichts. Wenn du den Server verlässt, startet das Spiel wieder mit ihnen. Was deine Story noch nicht gespeichert hat, geht beim Neustart verloren."
+      },
+      "restart": {
+        "title": "Spiel neu starten, um {server} beizutreten?",
+        "text": "Das Spiel startet neu. Was deine Story noch nicht gespeichert hat, geht verloren.",
+        "confirm": "Neu starten und beitreten"
+      },
+      "joining": "ROME VI wird gestartet…",
+      "alreadyHere": "Du spielst bereits auf {name}.",
+      "fullNow": "{name} ist gerade voll. Versuche es gleich noch einmal.",
+      "switch": "Wechseln",
+      "switching": "Wechsel zu {name}…",
+      "switchAsk": {
+        "title": "{from} verlassen und {to} beitreten?",
+        "body": "Du verlässt diesen Server und trittst dem anderen bei. Bei manchen Wechseln startet das Spiel neu.",
+        "dontAsk": "Nicht mehr fragen"
+      },
+      "link": {
+        "offline": "Dieser Server läuft gerade nicht.",
+        "loading": "Server wird gesucht…"
       }
     }
   },
@@ -2697,6 +2722,9 @@
     "Don't share": "Nicht teilen",
     "You can change this at any time on the ROME VI portal.": "Du kannst das jederzeit im ROME-VI-Portal ändern.",
     "{seconds} s left": "Noch {seconds} s",
-    "Close": "Schließen"
+    "Close": "Schließen",
+    "This server is not running right now.": "Dieser Server läuft gerade nicht.",
+    "This server is not on the server list: it may be private or gone.": "Dieser Server steht nicht auf der Serverliste: Vielleicht ist er privat oder es gibt ihn nicht mehr.",
+    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "ROME VI prüft noch, welche anderen Mods im Spiel sind. Versuche es gleich noch einmal."
   }
 }

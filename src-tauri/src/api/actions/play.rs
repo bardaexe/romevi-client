@@ -53,8 +53,8 @@ pub(crate) enum PlayAction {
     },
     /// Takes the game that plays on a server back to single player, asking nothing.
     LeaveServer,
-    /// The player agreed that the game another launcher started starts without their other mods, to
-    /// play on a server. The join is asked for again.
+    /// The player agreed to what the last join asked: that the game another launcher started restarts,
+    /// without their other mods if there are any. The join is asked for again.
     HoldModsBack,
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json

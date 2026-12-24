@@ -33,7 +33,7 @@ export interface PlayChoice {
   recommended: number | null
 }
 
-export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "switching" } | { next: "telemetry_notice" } | { next: "vicemods_signin" } | { next: "other_mods"; mods: string[]; server: string }
+export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "switching" } | { next: "telemetry_notice" } | { next: "vicemods_signin" } | { next: "other_mods"; mods: string[]; server: string } | { next: "restart"; server: string }
 
 /** What the window can ask the launcher to do about starting a build and joining a server (the `act` command). */
 export type PlayAction =
@@ -49,6 +49,7 @@ export type PlayAction =
   | { type: "server_info"; id: string }
   /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
   | { type: "leave_server" }
+  /** Yes to the restart the last join asked about (`other_mods`, `restart`). */
   | { type: "hold_mods_back" }
   | { type: "join_server"; id: string; repo?: string | null }
   /** Starts the installed channel build into the server running on this PC; refused when none answers. */

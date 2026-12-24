@@ -81,7 +81,7 @@ export const state = {
   play: (params.get("playing") && params.get("server")
     ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached: null }
     : attached && { ...(params.get("server") ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay" } : { server_id: "", address: "", name: "" }), local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached }) as Snapshot["play"],
-  /** The player agreed to a start without the other mods. */
+  /** The player agreed to the restart a join asked about. */
   modsAgreed: false,
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],
   graphics,

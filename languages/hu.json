@@ -2176,6 +2176,31 @@
         "share": "Megosztás",
         "refuse": "Nem osztom meg",
         "failed": "A válaszod nem jutott el a ROME VI portálra: {error}"
+      },
+      "otherMods": {
+        "title": "Más modok is vannak a játékban",
+        "text": "A szervereken a ROME VI az egyetlen mod. A játék ezek nélkül újraindulhat:",
+        "restart": "Újraindítás nélkülük és csatlakozás: {server}",
+        "back": "A fájljaik nem változnak. Amikor elhagyod a szervert, a játék újra velük indul. Amit a történeted még nem mentett el, az újraindításkor elvész."
+      },
+      "restart": {
+        "title": "Újraindítod a játékot, hogy csatlakozz ide: {server}?",
+        "text": "A játék újraindul. Amit a történeted még nem mentett el, elvész.",
+        "confirm": "Újraindítás és csatlakozás"
+      },
+      "joining": "A ROME VI indítása…",
+      "alreadyHere": "Már ezen a szerveren játszol: {name}.",
+      "fullNow": "A szerver most tele van: {name}. Próbáld újra egy kicsit később.",
+      "switch": "Váltás",
+      "switching": "Váltás ide: {name}…",
+      "switchAsk": {
+        "title": "Elhagyod ezt: {from}, és csatlakozol ide: {to}?",
+        "body": "Elhagyod ezt a szervert, és csatlakozol a másikhoz. Egyes váltásoknál a játék újraindul.",
+        "dontAsk": "Ne kérdezze többé"
+      },
+      "link": {
+        "offline": "Ez a szerver most nem fut.",
+        "loading": "Szerver keresése…"
       }
     }
   },
@@ -2697,6 +2722,9 @@
     "Don't share": "Nem osztom meg",
     "You can change this at any time on the ROME VI portal.": "Ezt bármikor megváltoztathatod a ROME VI portálon.",
     "{seconds} s left": "Még {seconds} mp",
-    "Close": "Bezárás"
+    "Close": "Bezárás",
+    "This server is not running right now.": "Ez a szerver most nem fut.",
+    "This server is not on the server list: it may be private or gone.": "Ez a szerver nincs a szerverlistán: lehet, hogy privát, vagy már nem létezik.",
+    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "A ROME VI még ellenőrzi, milyen más modok vannak a játékban. Próbáld újra egy kicsit később."
   }
 }

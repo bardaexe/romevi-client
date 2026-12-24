@@ -70,6 +70,9 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    `mods_folder` and `only_folder`. A runtime without `only_folder` always loads its own mods folder: the
    player then reads which files to move, each with its folder. A file that loads with the game itself is
    named too. No file of another mod is ever changed, moved or removed.
+   Without other mods it asks as well when the game is in single player, as the restart ends the story
+   that runs: "Restart and join", or Cancel. It is one question either way, a yes counts for one join, and
+   from one server to another nothing is asked here.
 2. **The server**, as before any start: the ticket, the protocol, the server's key, its streamed assets.
    A refusal leaves the game where it is.
 3. `switch` is answered with the server and `way: restart`. The game covers its screen and tells

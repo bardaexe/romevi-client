@@ -5,9 +5,9 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, expect, it, vi } from "vitest"
 import { joinServer } from "./connect-link"
-import { agree, OtherModsDialog, useOtherMods } from "./other-mods"
+import { agree, OtherModsDialog, RestartDialog, useOtherMods } from "./other-mods"
 
-const api = vi.hoisted(() => ({ agreed: false, joins: 0 }))
+const api = vi.hoisted(() => ({ agreed: false, joins: 0, mods: ["fps.dll"] }))
 vi.mock("@/state/store", () => ({ useStore: Object.assign(vi.fn(), { getState: () => ({ setView: vi.fn() }) }) }))
 vi.mock("@/state/refresh", () => ({ run: (call: Promise<unknown>) => call }))
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
@@ -16,7 +16,8 @@ vi.mock("@/api/play", () => ({
   // As the launcher: no join goes on before the player agreed.
   joinServer: async () => {
     api.joins += 1
-    return api.agreed ? { next: "switching" } : { next: "other_mods", mods: ["fps.dll"], server: "Vice Nights" }
+    if (api.agreed) return { next: "switching" }
+    return api.mods.length > 0 ? { next: "other_mods", mods: api.mods, server: "Vice Nights" } : { next: "restart", server: "Vice Nights" }
   },
   holdModsBack: async () => {
     api.agreed = true
@@ -37,6 +38,7 @@ vi.mock("@/components/ui/dialog", () => ({
 beforeEach(() => {
   api.agreed = false
   api.joins = 0
+  api.mods = ["fps.dll"]
   useOtherMods.setState({ question: null, answer: null })
 })
 
@@ -56,7 +58,19 @@ it("stays where it is when the player does not agree", async () => {
   await asked()
   useOtherMods.getState().answer!(false)
   expect(await joining).toBe(false)
-  expect(api).toEqual({ agreed: false, joins: 1 })
+  expect(api).toMatchObject({ agreed: false, joins: 1 })
+})
+
+it("asks once before a restart that ends the story, also without other mods", async () => {
+  api.mods = []
+  const joining = joinServer("id", "Joining")
+  await asked()
+  expect(useOtherMods.getState().question).toEqual({ mods: [], server: "Vice Nights" })
+  await agree()
+  expect(await joining).toBe(true)
+  expect(api.joins).toBe(2)
+  const html = renderToStaticMarkup(<RestartDialog server="Vice Nights" />)
+  for (const text of ["Vice Nights", "What your story has not saved is lost.", "Restart and join", "Cancel"]) expect(html).toContain(text)
 })
 
 it("names every mod and the server", () => {

@@ -57,11 +57,31 @@ struct Attached {
     found: Option<Found>,
     /// This run was started by this launcher, into a server.
     by_us: bool,
-    /// The player agreed to a start without their other mods.
-    agreed: bool,
+    question: Question,
     link: GameLink,
     /// Its overlay's program is of its version.
     _overlay: Playing,
+}
+
+/// The question before a restart into a server, which ends the story that runs: by the other mods it
+/// named, as the player's yes is to these alone, and to one join.
+#[derive(Default)]
+struct Question {
+    asked: Option<Vec<String>>,
+    agreed: Option<Vec<String>>,
+}
+
+impl Question {
+    /// Whether the player must be asked about a restart without `mods` first. A yes is used up.
+    fn is_due(&mut self, mods: &[String]) -> bool {
+        let due = self.agreed.take().is_none_or(|agreed| agreed != mods);
+        self.asked = due.then(|| mods.to_vec());
+        due
+    }
+
+    fn agree(&mut self) {
+        self.agreed = self.asked.take();
+    }
 }
 
 /// The game, and when the last one ended.
@@ -188,7 +208,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         game,
         found: None,
         by_us: false,
-        agreed: false,
+        question: Question::default(),
         link,
         _overlay: Playing::as_a_mod(folder.clone()),
     });
@@ -307,20 +327,21 @@ pub(crate) fn plays() -> Plays {
     }
 }
 
-/// The player agreed to a start without their other mods, for this run of the game.
+/// The player agreed to what the last join asked ([`asks_first`]).
 pub(crate) fn agree() {
     if let Some(game) = now().game.as_mut() {
-        game.agreed = true;
+        game.question.agree();
     }
 }
 
-/// The other mods that a start into a server holds back: none, or those the player has not agreed
-/// to yet. An error says what stays in the way, for the player.
-pub(crate) fn held_back() -> Result<Vec<String>, String> {
-    let now = now();
-    let game = now.game.as_ref().ok_or(msg_str!("No game is running"))?;
-    if game.by_us || game.agreed {
-        return Ok(Vec::new());
+/// What a join asks the player first: nothing from one server to another, else whether the game may
+/// restart, by the other mods it then starts without (often none). An error says what stays in the
+/// way, for the player.
+pub(crate) fn asks_first() -> Result<Option<Vec<String>>, String> {
+    let mut now = now();
+    let game = now.game.as_mut().ok_or(msg_str!("No game is running"))?;
+    if game.by_us {
+        return Ok(None);
     }
     let found = game.found.as_ref().ok_or(msg_str!(
         "ROME VI is still looking which other mods are in the game. Try again in a moment."
@@ -336,10 +357,11 @@ pub(crate) fn held_back() -> Result<Vec<String>, String> {
             .map(|folder| folder.join(name).display().to_string())
     };
     let can = game.game.switches.holds_mods_back();
-    others(found, &place_of, can, &game.runtime.name)
+    let mods = others(found, &place_of, can, &game.runtime.name)?;
+    Ok(game.question.is_due(&mods).then_some(mods))
 }
 
-/// What [`held_back`] says of `found`. `place_of` gives where in the mods folders a file is, and none
+/// The other mods a start into a server leaves out, of `found`. `place_of` gives where in the mods folders a file is, and none
 /// for one that loads with the game itself; `can`: the runtime can be told to leave its folders out.
 fn others(
     found: &Found,
@@ -434,7 +456,7 @@ pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
         runtime,
         found,
         by_us: online,
-        agreed: false,
+        question: Question::default(),
         link,
         _overlay: Playing::as_a_mod(game.version.clone()),
         game,
@@ -552,6 +574,24 @@ mod tests {
         // One that loads with the game itself is told as anywhere.
         let refused = never(&found(&["mod-a.dll", "dinput8.dll"], &[])).unwrap_err();
         assert!(refused.contains("dinput8.dll") && !refused.contains("mod-a.dll"));
+    }
+
+    #[test]
+    fn a_yes_is_to_what_was_asked_and_to_one_join() {
+        let mods = ["fps.dll".to_owned()];
+        let mut question = Question::default();
+        // A yes nobody asked for is none.
+        question.agree();
+        assert!(question.is_due(&[]));
+        question.agree();
+        assert!(!question.is_due(&[]));
+        // The join was refused, and the story went on.
+        assert!(question.is_due(&[]));
+        question.agree();
+        // Another mod was found meanwhile.
+        assert!(question.is_due(&mods));
+        question.agree();
+        assert!(!question.is_due(&mods));
     }
 
     #[test]

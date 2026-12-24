@@ -73,7 +73,7 @@ function leave() {
 /** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
 function joined() {
   const mods = state.play?.attached?.found?.loaders ?? []
-  if (mods.length > 0 && !state.modsAgreed) return { next: "other_mods", mods, server: "Vice Nights" }
+  if (state.play?.attached && !state.play.server_id && !state.modsAgreed) return mods.length > 0 ? { next: "other_mods", mods, server: "Vice Nights" } : { next: "restart", server: "Vice Nights" }
   return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
 }
 
@@ -125,7 +125,8 @@ export async function actPlay(action: Action): Promise<unknown> {
       state.modsAgreed = true
       return null
     case "join_server":
-      if (joined().next === "other_mods") return joined()
+      if (["other_mods", "restart"].includes(joined().next)) return joined()
+      state.modsAgreed = false
       if (state.play) return switchTo(action.id, (await mockServerPage(action.id)).name)
       return joined()
     case "join_local":

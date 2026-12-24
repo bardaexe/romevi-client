@@ -53,17 +53,21 @@ impl App {
         Ok(json!({ "next": "switching" }))
     }
 
-    /// Takes the game another launcher started to `server`. With other mods in it the player is asked
-    /// first (`{"next": "other_mods"}`, then [`crate::online::attached::agree`]).
+    /// Takes the game another launcher started to `server`. From single player the game restarts, so
+    /// the player is asked first (`{"next": "restart"}`, or `{"next": "other_mods"}` with other mods
+    /// in the game; then [`crate::online::attached::agree`]).
     pub(crate) fn join_attached(&mut self, server: OnlineServer) -> Result<Value, String> {
         let going = self.beside.with(|playing| {
             let there = !playing.left && same_server(&playing.server, &server);
             switch_allowed(playing.going.is_some(), there)
         });
         going.ok_or(msg_str!("No game is running"))??;
-        let mods = crate::online::attached::held_back()?;
-        if !mods.is_empty() {
-            return Ok(json!({ "next": "other_mods", "mods": mods, "server": server.name }));
+        if let Some(mods) = crate::online::attached::asks_first()? {
+            return Ok(if mods.is_empty() {
+                json!({ "next": "restart", "server": server.name })
+            } else {
+                json!({ "next": "other_mods", "mods": mods, "server": server.name })
+            });
         }
         let plan = crate::app::attached::Plan {
             assets: self.assets(),

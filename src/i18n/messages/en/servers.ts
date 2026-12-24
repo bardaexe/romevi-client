@@ -17,6 +17,12 @@ export default {
     restart: "Restart without them and join {server}",
     back: "No file of theirs is changed. When you leave the server, the game starts with them again. What your story has not saved is lost when the game restarts.",
   },
+  /** The same without other mods (other-mods.tsx). */
+  restart: {
+    title: "Restart the game to join {server}?",
+    text: "The game restarts. What your story has not saved is lost.",
+    confirm: "Restart and join",
+  },
   /** The anti-cheat, on the list and in Settings › About (src/features/shared/anti-cheat.tsx). */
   antiCheat: {
     title: "Anti-cheat",
