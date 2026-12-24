@@ -321,6 +321,7 @@ impl GameLink {
             std::thread::Builder::new()
                 .name("romevi-game-link".into())
                 .spawn(move || {
+                    crate::platform::hurry_thread();
                     while !shared.stop.load(Ordering::Acquire) {
                         let Ok(stream) = listener.accept() else {
                             std::thread::sleep(ACCEPT_RETRY);
@@ -332,7 +333,10 @@ impl GameLink {
                         let shared = shared.clone();
                         let _ = std::thread::Builder::new()
                             .name("romevi-game-line".into())
-                            .spawn(move || serve(&shared, stream));
+                            .spawn(move || {
+                                crate::platform::hurry_thread();
+                                serve(&shared, stream);
+                            });
                     }
                 })
                 .map_err(|e| e.to_string())?

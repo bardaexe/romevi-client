@@ -349,7 +349,7 @@ function checkRust(cfg) {
         const line = lineAt(code, m.index)
         if (inRanges(tests, line)) continue
         const near = lines.slice(line - 1, line + 8).join("\n")
-        if (!/\bhide_window\b/.test(near)) count++
+        if (!/\bhide_window(_and_hurry)?\b/.test(near)) count++
       }
       if (count) findings.sizes[`command: ${path}`] = count
     }

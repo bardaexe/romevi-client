@@ -102,6 +102,7 @@ pub(crate) fn follow(folder: &Path, changed: impl Fn() + Send + 'static) {
     let Some(channel) = channel else { return };
     let spawned = std::thread::Builder::new().name("romevi-mod-update".into());
     let _ = spawned.spawn(move || {
+        crate::platform::let_others_first();
         let begins = || {
             is_now(Some(Update::Downloading));
             changed();

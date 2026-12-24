@@ -16,6 +16,33 @@ pub(crate) fn hide_window(command: &mut Command) {
     let _ = command;
 }
 
+/// [`hide_window`] for a program the player waits for in a running game: it goes before the ordinary
+/// programs from its first moment, as a runtime that prepares its shaders keeps every core busy.
+pub(crate) fn hide_window_and_hurry(command: &mut Command) {
+    #[cfg(windows)]
+    super::windows::hide_window_and_hurry(command);
+    #[cfg(not(windows))]
+    hide_window(command);
+}
+
+/// This whole program goes before the ordinary ones: one that only answers a game.
+pub(crate) fn hurry_program() {
+    #[cfg(windows)]
+    super::windows::hurry_program();
+}
+
+/// This thread goes before the ordinary ones: a game waits for what it does.
+pub(crate) fn hurry_thread() {
+    #[cfg(windows)]
+    super::windows::hurry_thread();
+}
+
+/// This thread takes what the others leave: nobody waits for what it does.
+pub(crate) fn let_others_first() {
+    #[cfg(windows)]
+    super::windows::let_others_first();
+}
+
 /// The folders the build tools are installed to. Empty on Windows (its
 /// installers write the `PATH` themselves).
 pub(crate) fn tool_dirs() -> Vec<PathBuf> {
