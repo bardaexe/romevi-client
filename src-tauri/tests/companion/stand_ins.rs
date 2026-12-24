@@ -30,6 +30,8 @@ pub const VERSION: &str = "0.2.0";
 /// Where each run of the game says what it is, and where the overlay takes its orders.
 pub const RUNS: &str = "runs";
 pub const ORDERS: &str = "orders";
+/// How often the launcher called the overlay up.
+pub const OPEN: &str = "open.json";
 
 const POLL: Duration = Duration::from_millis(200);
 const ATTACH_TRIES: usize = 300;
@@ -97,7 +99,11 @@ pub fn game() {
     let number = std::fs::read_dir(&runs).unwrap().count() + 1;
     put(&runs.join(format!("{number}.json")), &run);
     loop {
-        link.ask(&json!({ "op": "social", "start": true, "width": 1920, "height": 1080 }));
+        let overlay =
+            link.ask(&json!({ "op": "social", "start": true, "width": 1920, "height": 1080 }));
+        if overlay["value"]["open"].is_u64() {
+            put(&root().join(OPEN), &overlay["value"]["open"]);
+        }
         let says = json!({ "op": "switch", "protocol": "41", "in_place": false, "why": "a stand-in",
                            "in_world": run["server"].is_string() });
         let answer = link.ask(&says);

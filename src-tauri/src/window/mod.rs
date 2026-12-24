@@ -110,6 +110,7 @@ fn opened(app: &tauri::AppHandle, links: Vec<String>) {
 fn answer_other_games(handle: tauri::AppHandle) {
     use crate::online::{attach, attached};
     attached::on_change(move || {
+        crate::app::attached::tell_discord(true);
         let _ = handle.emit("launcher://changed", ());
         social::changed();
     });
@@ -169,10 +170,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     let mut app = App::new(ctx, crate::settings::store::load());
     crate::core::startup_trace::mark("launcher state");
-    crate::integrations::discord::configure(
-        !app.settings.saved.discord_off,
-        !app.settings.saved.discord_server_off,
-    );
+    app.configure_discord();
     // Play on open (#313), only when nothing else (the updater's restart) started it.
     app.arm_autoplay(crate::app::plain_start(std::env::args()));
     tauri_app.manage(Shared {

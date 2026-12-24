@@ -233,6 +233,8 @@ export interface AttachedGame {
   found: { loaders: string[]; vise: string[] } | null
   /** The next version of ROME VI on its way (src-tauri/src/online/mod_feed.rs `Update`); null when there is none. */
   update: { state: "downloading" } | { state: "ready"; version: string } | { state: "failed"; why: string } | null
+  /** The player pressed Join in Discord: the overlay takes the server and joins (src/social/invited.tsx). */
+  invited: boolean
 }
 
 /** `none`: there is none for this launcher. `off`: Developer mode runs without it. */

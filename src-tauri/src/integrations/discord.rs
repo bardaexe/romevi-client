@@ -14,6 +14,14 @@
 //!   romevi-server's `SetRichPresence` family); what they leave unset stays ROME VI's.
 //! - With "Show the server and let friends join" off, only "Playing online".
 //!
+//! - In single player of a game another launcher started ([`beside_single_player`]): nothing. Its
+//!   runtime may show a presence of its own. A Join the player presses in Discord is heard all the
+//!   same, while they show their servers.
+//!
+//! **One launcher speaks.** The open launcher and the one beside another launcher's game may both
+//! run. Only the one that has the [`floor`] connects; the one beside a game keeps it for as long as
+//! it runs ([`keep_the_floor`]), and the other shows itself again after it.
+//!
 //! **Joining.** The party is the server and the join secret names it by its public id
 //! (`online::links::join_secret`): nothing in it is secret. A friend who presses Join, or an
 //! invite the player sent into a chat, gets it from Discord over their own launcher's connection
@@ -50,10 +58,12 @@ use serde_json::{json, Value};
 use crate::core::brand;
 
 mod custom;
+mod floor;
 mod link;
 mod speaker;
 
 use custom::{rules, Custom};
+use floor::Floor;
 use link::{Link, Missed};
 use speaker::Speaker;
 
@@ -66,6 +76,8 @@ const LINE_MAX: usize = 120;
 #[derive(Clone, Debug, PartialEq)]
 enum Doing {
     Launcher,
+    /// Single player of a game another launcher started: nothing of ROME VI's shows.
+    Quiet,
     /// A game plays: the listed project's name (none: a custom build), and since when (Unix
     /// seconds).
     Playing {
@@ -88,6 +100,7 @@ impl Doing {
             Doing::Playing { .. } => 1,
             Doing::Server(_) => 2,
             Doing::Hidden { .. } => 3,
+            Doing::Quiet => 4,
         }
     }
 
@@ -139,6 +152,15 @@ struct Wish {
     /// When Discord started the launcher for a join, which it hands over once the launcher
     /// connects ([`asked_to_join`]).
     asked: Option<Instant>,
+    /// This program keeps the floor for as long as it runs.
+    keeps_floor: bool,
+}
+
+impl Wish {
+    /// Nothing is shown, but a Join pressed in Discord is heard.
+    fn only_hears(&self) -> bool {
+        self.on && self.show_server && self.doing == Doing::Quiet
+    }
 }
 
 struct State {
@@ -152,6 +174,7 @@ static STATE: Mutex<State> = Mutex::new(State {
         show_server: true,
         doing: Doing::Launcher,
         asked: None,
+        keeps_floor: false,
     },
     started: false,
 });
@@ -197,6 +220,19 @@ pub(crate) fn asked_to_join() {
     let mut state = STATE.lock().unwrap();
     state.wish.asked = Some(Instant::now());
     wake(&mut state, true);
+}
+
+/// This program runs beside a game of another launcher: it alone speaks to Discord until it ends.
+/// Said before [`configure`], so nothing is connected or shown against the player's settings.
+pub(crate) fn keep_the_floor() {
+    let mut state = STATE.lock().unwrap();
+    state.wish.keeps_floor = true;
+    state.wish.doing = Doing::Quiet;
+}
+
+/// A game another launcher started is in single player.
+pub(crate) fn beside_single_player() {
+    set(Doing::Quiet);
 }
 
 /// Wakes the talking thread, which starts the first time it is `needed`.
@@ -284,6 +320,8 @@ fn connect(app: &str) -> Result<Link, Missed> {
     Ok(link)
 }
 
+/// The file whose holder speaks to Discord, in the settings folder all of ROME VI's launchers share.
+const FLOOR: &str = "discord.lock";
 /// How often a connected Discord is looked at for a join, and noticed gone.
 const LISTEN_EVERY: Duration = Duration::from_secs(1);
 /// How long Discord holds a join for a launcher it started.
@@ -291,6 +329,9 @@ const JOIN_HELD: Duration = Duration::from_secs(180);
 
 fn worker() {
     let mut speaker = Speaker::new(platform_app());
+    let folder = crate::core::dirs::settings_folder();
+    let mut floor =
+        Floor::new(move || crate::platform::Turn::take(&folder.join(FLOOR), Duration::ZERO));
     loop {
         if let Some(secret) = speaker.listen() {
             STATE.lock().unwrap().wish.asked = None;
@@ -308,9 +349,16 @@ fn worker() {
         let asked = wish
             .asked
             .is_some_and(|at| now.saturating_duration_since(at) < JOIN_HELD);
+        if wish.keeps_floor {
+            floor.taken();
+        }
+        let mut connect = |app: &str| floor.connect(|| connect(app));
         let mut wait = speaker.step(wish.on, &doing, now, &mut connect);
-        speaker.lend_ear(asked, &mut connect);
-        if asked || speaker.link.is_some() {
+        speaker.lend_ear(asked || wish.only_hears(), &mut connect);
+        if !wish.keeps_floor && speaker.link.is_none() && speaker.ear.is_none() {
+            floor.give_back();
+        }
+        if asked || speaker.link.is_some() || speaker.ear.is_some() {
             wait = wait.min(LISTEN_EVERY);
         }
         let state = STATE.lock().unwrap();
@@ -323,6 +371,9 @@ fn worker() {
 /// The application and activity Discord is told for `doing`: the server's own application, else
 /// `platform` (ROME VI's); none when there is no application to speak as.
 fn wanted(doing: &Doing, platform: Option<&str>) -> Option<(String, Value)> {
+    if *doing == Doing::Quiet {
+        return None;
+    }
     let own = match doing {
         Doing::Server(server) => server.custom.as_ref().and_then(|c| c.app_id.clone()),
         _ => None,
@@ -337,6 +388,8 @@ fn activity(doing: &Doing, platform: bool) -> Value {
     use crate::core::i18n::localize;
     let mut activity = match doing {
         Doing::Launcher => json!({ "details": cut(&localize(msg_str!("In the launcher"))) }),
+        // Never sent ([`wanted`]).
+        Doing::Quiet => return Value::Null,
         Doing::Playing { name, since } => {
             let details = match name {
                 Some(name) => localize(&msg!("Playing {name}")),
@@ -795,6 +848,32 @@ mod tests {
         let wait = speaker.step(true, &Doing::Launcher, soon, &mut |_| unreachable!());
         assert_eq!(wait, RESEND - Duration::from_secs(5));
         assert_eq!(activities(&written).len(), 1);
+    }
+
+    #[test]
+    fn beside_single_player_nothing_shows_and_a_join_is_heard() {
+        let mut speaker = Speaker::new(Some(ROME_VI));
+        let at = Instant::now();
+        let join = r#"{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":"romevi-join:x"}}"#;
+        let (link, written) = fake::link(ROME_VI, &[(link::FRAME, join)]);
+        let mut discord = Some(link);
+        let mut connect = |_: &str| discord.take().ok_or(Missed::NoDiscord);
+        assert_eq!(wanted(&Doing::Quiet, Some(ROME_VI)), None);
+        speaker.step(true, &Doing::Quiet, at, &mut connect);
+        assert!(speaker.link.is_none() && speaker.reported.is_empty());
+        speaker.lend_ear(true, &mut connect);
+        assert_eq!(speaker.listen().as_deref(), Some("romevi-join:x"));
+        assert!(activities(&written).is_empty());
+        // Only while the player shows their servers.
+        let wish = |on, show_server| Wish {
+            on,
+            show_server,
+            doing: Doing::Quiet,
+            asked: None,
+            keeps_floor: true,
+        };
+        assert!(wish(true, true).only_hears());
+        assert!(!wish(true, false).only_hears() && !wish(false, true).only_hears());
     }
 
     #[test]

@@ -9,7 +9,7 @@
 //! The game learns no more than this: a number and two random names, no friend, message or token.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -131,6 +131,15 @@ fn lock<Held>(held: &Mutex<Held>) -> std::sync::MutexGuard<'_, Held> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// How often the overlay was called up ([`call_up`]).
+static CALLED_UP: AtomicU64 = AtomicU64::new(0);
+
+/// The game opens the overlay as if the player had pressed its key: they pressed Join in Discord, and
+/// see there what comes of it. Never on a server's word.
+pub(crate) fn call_up() {
+    CALLED_UP.fetch_add(1, Ordering::AcqRel);
+}
+
 /// The game's request answered; refused where there is no overlay, which the game takes as having
 /// none for its whole run.
 pub(super) fn answer(ask: Ask) -> Result<Value, String> {
@@ -155,6 +164,8 @@ pub(super) fn answer(ask: Ask) -> Result<Value, String> {
         "picture": picture,
         "input": input,
         "problem": host.problem,
+        // The game opens it when this grew since its last look.
+        "open": CALLED_UP.load(Ordering::Acquire),
     }))
 }
 
@@ -246,7 +257,14 @@ mod tests {
         assert_eq!(
             answer,
             json!({ "key": 36, "keyName": "Home", "padButtons": 0x3000, "unread": 0,
-                    "picture": "picture", "input": "input", "problem": null })
+                    "picture": "picture", "input": "input", "problem": null, "open": 0 })
         );
+        call_up();
+        let ask = Ask {
+            start: false,
+            width: 1920,
+            height: 1080,
+        };
+        assert_eq!(super::answer(ask).unwrap()["open"], 1);
     }
 }

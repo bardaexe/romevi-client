@@ -10,11 +10,11 @@ pub(crate) struct DiscordPipe {
     wait: std::time::Duration,
 }
 
-pub(crate) fn discord_pipe(index: u8, wait: std::time::Duration) -> Option<DiscordPipe> {
+pub(crate) fn discord_pipe(name: &str, wait: std::time::Duration) -> Option<DiscordPipe> {
     std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .open(format!(r"\\.\pipe\discord-ipc-{index}"))
+        .open(name)
         .ok()
         .map(|file| DiscordPipe { file, wait })
 }

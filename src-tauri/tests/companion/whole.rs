@@ -15,6 +15,7 @@ use base64::Engine;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{json, Value};
 
+use super::discord::Discord;
 use super::stand_ins::*;
 
 /// The key of this test's package. It signs nothing else.
@@ -24,6 +25,12 @@ const KEY_ID_BYTES: usize = 8;
 /// The version the portal has, and its package's name.
 const NEWER: &str = "0.3.0";
 const PACKAGE: &str = "romevi-mod-windows.zip";
+/// A listed server the portal names, which is the same one.
+const LISTED: &str = "0193b3f2-7c1a-7d2e-9f00-1234567890ab";
+const LISTED_NAME: &str = "Vice Nights";
+/// ROME VI's first DLL, of the version the player has in the mods folder and of the newer one.
+const OLD_FIRST: &str = "ours";
+const NEW_FIRST: &str = "ours, newer";
 const SERVER: &str = "127.0.0.1:46060";
 /// The protocol of the server, and how the launcher's own tests are asked to be it.
 const PROTOCOL: &str = "17";
@@ -176,6 +183,9 @@ fn answer(mut stream: TcpStream, release: &Release) {
         "POST /api/v1/launcher/join" => {
             said(json!({ "ticket": "portal-ticket", "expires_in": 60 }))
         }
+        page if page == format!("GET /api/v1/public/servers/{LISTED}/page") => said(json!({
+            "id": LISTED, "name": LISTED_NAME, "owner": "o", "players": 2, "max_players": 8,
+            "address": "127.0.0.1", "port": 46060, "icon_url": null })),
         "GET /api/v1/downloads" => said(release.listed.clone()),
         "GET /api/v1/downloads/m" => said(json!({ "url": "/api/v1/downloads/m/file" })),
         "GET /api/v1/downloads/m/manifest" => said(json!({ "manifest": release.manifest })),
@@ -199,6 +209,16 @@ fn files_of(this: &Path, version: &str) -> Vec<(String, Vec<u8>)> {
         (
             format!("framework/nui/{OVERLAY}.exe"),
             std::fs::read(this).unwrap(),
+        ),
+        ("mods/romevi.dll".into(), NEW_FIRST.into()),
+        (
+            "mods/known.sha256".into(),
+            format!(
+                "{}\n{}\n",
+                sha256(OLD_FIRST.as_bytes()),
+                sha256(NEW_FIRST.as_bytes())
+            )
+            .into(),
         ),
     ]
 }
@@ -310,7 +330,7 @@ pub fn run(this: &Path) {
     }
     let program = at("runtime").join(format!("{GAME}.exe"));
     std::fs::copy(this, &program).unwrap();
-    std::fs::write(at("runtime/mods/romevi.dll"), "ours").unwrap();
+    std::fs::write(at("runtime/mods/romevi.dll"), OLD_FIRST).unwrap();
     std::fs::write(at("runtime/mods/fps.dll"), "theirs").unwrap();
     std::fs::write(at("player/title/settings.ini"), "fps = 60").unwrap();
     std::fs::write(at("player/title/story"), "the player's").unwrap();
@@ -319,6 +339,7 @@ pub fn run(this: &Path) {
     install(&root, this);
     sign_in(&at("roaming"));
     let portal = portal(newer(this));
+    let discord = Discord::start();
     let _server = Ours(
         Command::new(server)
             .args([SERVER_TEST, "--exact", "--ignored"])
@@ -340,6 +361,7 @@ pub fn run(this: &Path) {
         .env(SAVES, at("player"))
         .env("STANDIN_PROTOCOL", PROTOCOL)
         .env("ROMEVI_PORTAL_URL", &portal)
+        .env("ROMEVI_TEST_DISCORD", &discord.pipe)
         .env("ROMEVI_MOD_HOME", at("home"))
         .env("APPDATA", at("roaming"))
         .env("LOCALAPPDATA", at("local"))
@@ -370,6 +392,12 @@ pub fn run(this: &Path) {
     });
     assert_eq!(attached()["update"]["version"], NEWER);
     assert_eq!(attached()["version"], VERSION);
+
+    // In single player ROME VI listens to Discord and shows nothing.
+    wait("a program that speaks to Discord", || {
+        (discord.connections() == 1).then_some(())
+    });
+    assert!(discord.shown().iter().all(Value::is_null));
 
     // Not with the other mod; without it once the player agreed.
     let asked = whole.act("play", "join_local");
@@ -407,6 +435,12 @@ pub fn run(this: &Path) {
     assert_eq!(whole.call("snapshot", json!({}))["play"]["address"], SERVER);
 
     assert_eq!(attached()["version"], NEWER);
+    // A server that is not listed shows nothing of itself.
+    let last = || discord.shown().last().cloned().unwrap_or_default();
+    wait("the presence on a server", || {
+        (last()["details"] == "Playing online").then_some(())
+    });
+    assert!(last()["party"].is_null() && last()["secrets"].is_null());
 
     // Back to single player with every mod.
     assert_eq!(whole.act("play", "leave_server")["next"], "leaving");
@@ -415,6 +449,41 @@ pub fn run(this: &Path) {
         assert_eq!(again[same], single[same], "{same}");
     }
     assert_eq!(whole.call("snapshot", json!({}))["play"]["address"], "");
+    wait("no presence in single player", || {
+        last().is_null().then_some(())
+    });
+
+    // The player presses Join in Discord: the game opens the overlay, which goes on with it.
+    assert_eq!(read(&root.join(OPEN)), Some(json!(0)));
+    wait("a program that listens for a join", || {
+        (discord.connections() == 1).then_some(())
+    });
+    discord.press_join(&format!("romevi-join:{LISTED}"));
+    wait("the overlay called up", || {
+        (read(&root.join(OPEN)) == Some(json!(1))).then_some(())
+    });
+    assert_eq!(attached()["invited"], true);
+    let link = whole.call("take_link", json!({}));
+    assert_eq!(link, json!({ "id": LISTED, "join": true }));
+    assert_eq!(attached()["invited"], false);
+    // The game has only just started: which mods are in it is said a moment later.
+    wait("the mods found", || {
+        (!attached()["found"].is_null()).then_some(())
+    });
+    let join = json!({ "action": { "area": "play", "type": "join_server", "id": LISTED } });
+    assert_eq!(whole.call("act", join.clone())["next"], "other_mods");
+    whole.act("play", "hold_mods_back");
+    assert_eq!(whole.call("act", join)["next"], "switching");
+    let listed = whole.game(4);
+    assert_eq!(listed["joined"]["ok"], true, "{listed}");
+    wait("the server in Discord", || {
+        (last()["details"] == LISTED_NAME).then_some(())
+    });
+    assert_eq!(last()["party"]["id"], LISTED);
+    assert_eq!(last()["secrets"]["join"], format!("romevi-join:{LISTED}"));
+    whole.act("play", "leave_server");
+    let again = whole.game(5);
+    assert_eq!(again["mods"], single["mods"]);
 
     // The game closes, and the launcher beside it ends.
     let pid = again["pid"].to_string();
@@ -429,7 +498,9 @@ pub fn run(this: &Path) {
 
     let holds = |path: &str| std::fs::read_to_string(at(path)).unwrap();
     assert_eq!(holds("runtime/mods/fps.dll"), "theirs");
-    assert_eq!(holds("runtime/mods/romevi.dll"), "ours");
+    // ROME VI's own first DLL is the newer version's now.
+    assert_eq!(holds("runtime/mods/romevi.dll"), NEW_FIRST);
+    assert_eq!(discord.connections(), 0);
     assert_eq!(holds("player/title/story"), "the player's");
     assert_eq!(std::fs::read_dir(at("runtime/mods")).unwrap().count(), 2);
     drop(_server);

@@ -288,6 +288,25 @@ pub(crate) fn run() -> Option<(u64, LinkControl)> {
     Some((game.run, game.link.control()))
 }
 
+/// How a game is: none, in single player, or on a server where this launcher took it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Plays {
+    Nothing,
+    SinglePlayer,
+    Online,
+}
+
+pub(crate) fn plays() -> Plays {
+    let now = now();
+    match &now.game {
+        // Between two runs nothing changes.
+        None if now.restarting => Plays::Online,
+        None => Plays::Nothing,
+        Some(game) if game.by_us => Plays::Online,
+        Some(_) => Plays::SinglePlayer,
+    }
+}
+
 /// The player agreed to a start without their other mods, for this run of the game.
 pub(crate) fn agree() {
     if let Some(game) = now().game.as_mut() {
@@ -413,7 +432,7 @@ pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
         pid,
         version,
         runtime,
-        found: None,
+        found,
         by_us: online,
         agreed: false,
         link,
@@ -440,6 +459,8 @@ pub(crate) struct View {
     found: Option<Found>,
     /// The next version of ROME VI on its way; null when there is none.
     update: Option<super::mod_feed::Update>,
+    /// The player pressed Join in Discord: the overlay takes the server (`take_link`) and joins.
+    invited: bool,
 }
 
 /// The game there is, for the pages.
@@ -455,6 +476,7 @@ pub(crate) fn view() -> Option<View> {
             .unwrap_or_default(),
         found: game.found.clone(),
         update: super::mod_feed::update(),
+        invited: super::links::waits_for_the_overlay(),
     })
 }
 

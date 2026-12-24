@@ -14,6 +14,7 @@
 //! running launcher (tauri-plugin-single-instance) and ends. The link is kept until the window
 //! takes it ([`take_link`]), so one that started the launcher is not lost before the page loads.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -39,6 +40,8 @@ pub struct Link {
 
 /// What the last link named, until the window takes it.
 static PENDING: Mutex<Option<Link>> = Mutex::new(None);
+/// It waits for the overlay ([`invited`]).
+static FOR_THE_OVERLAY: AtomicBool = AtomicBool::new(false);
 
 /// What Discord hands a friend who joins the player on the server `id`: its public id, and
 /// nothing that is not public. It differs from the party's id, as Discord wants.
@@ -89,6 +92,23 @@ pub fn join(app: &AppHandle, secret: &str) {
     }
 }
 
+/// Keeps the join secret of a Join the player pressed in Discord for the overlay in the game, where no
+/// window is. Whether it names a server.
+pub fn invited(secret: &str) -> bool {
+    let id = server_of_secret(secret);
+    let named = id.is_some();
+    if let Some(id) = id {
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Link { id, join: true });
+        FOR_THE_OVERLAY.store(true, Ordering::Release);
+    }
+    named
+}
+
+/// A Join waits for the overlay to take it.
+pub fn waits_for_the_overlay() -> bool {
+    FOR_THE_OVERLAY.load(Ordering::Acquire)
+}
+
 /// Keeps `link` for the window, which is brought forward and told.
 fn hand_over(app: &AppHandle, link: Link) {
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(link);
@@ -104,6 +124,7 @@ fn hand_over(app: &AppHandle, link: Link) {
 /// it when the player pressed Join in Discord.
 #[tauri::command]
 pub fn take_link() -> Option<Link> {
+    FOR_THE_OVERLAY.store(false, Ordering::Release);
     PENDING.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 

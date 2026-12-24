@@ -28,6 +28,7 @@ import { useStore } from "@/state/store"
 import { Bar } from "./bar"
 import { GameTab } from "./game-tab"
 import { useGiveWay } from "./give-way"
+import { InvitedJoin } from "./invited"
 import { Notices } from "./notices"
 import { OverlaySettingsView } from "./settings-tab"
 import { useWayBack } from "./way-back"
@@ -77,6 +78,7 @@ export function Overlay() {
             <ProfilePromptDialog />
             <TelemetryNotice />
             <OtherMods />
+            <InvitedJoin />
           </>
         )}
         {/* Also while it is closed: a switch may be refused after the player went back to the game. */}

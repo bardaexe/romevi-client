@@ -294,11 +294,6 @@ impl App {
         Value::Null
     }
 
-    fn configure_discord(&self) {
-        let saved = &self.settings.saved;
-        crate::integrations::discord::configure(!saved.discord_off, !saved.discord_server_off);
-    }
-
     /// The window's language: the player's choice, the packs and the system's languages.
     fn act_language(&mut self, action: SettingsAction) -> Result<Value, String> {
         Ok(match action {

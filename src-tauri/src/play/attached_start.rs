@@ -59,6 +59,10 @@ pub(crate) fn into_server(
     let data = saves_of(home, server);
     fresh(&data, game).map_err(failed)?;
     variables.push((data_variable.to_owned(), data.into()));
+    // On a server ROME VI shows where the player is; two presences would stand side by side.
+    if let Some(off) = &game.switches.presence_off {
+        variables.push((off.name.clone(), off.value.clone().into()));
+    }
     if let (Some(folder), Some(only)) = (&game.switches.mods_folder, &game.switches.only_folder) {
         let ours = ours_alone(home, &game.version, &game.mods_folders).map_err(failed)?;
         variables.push((folder.clone(), ours.into()));
@@ -208,7 +212,7 @@ fn ours_alone(home: &Path, version: &Path, mods_folders: &[PathBuf]) -> std::io:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::online::attach::{Kept, Start, Switches};
+    use crate::online::attach::{Kept, Start, Switches, Variable};
     use std::ffi::OsStr;
 
     fn folder(name: &str) -> PathBuf {
@@ -241,6 +245,10 @@ mod tests {
                 mods_folder: Some("X_MODS".into()),
                 only_folder: Some("X_ONLY".into()),
                 data_folder: Some("X_SAVES".into()),
+                presence_off: Some(Variable {
+                    name: "X_PRESENCE".into(),
+                    value: "0".into(),
+                }),
             },
             mods_folders: vec![mods],
             kept: vec![Kept {
@@ -297,6 +305,7 @@ mod tests {
         assert_eq!(says("ROMEVI_SERVER_WORLD"), Some(world));
         assert_eq!(says("ROMEVI_MOD_HOME").as_deref(), Some("D:\\home"));
         assert_eq!(says("X_ONLY").as_deref(), Some("1"));
+        assert_eq!(says("X_PRESENCE").as_deref(), Some("0"));
         assert_eq!(says("X_SAVES"), Some(saves.display().to_string()));
         let files = |folder: &Path| {
             let names = std::fs::read_dir(folder).unwrap().flatten();
@@ -340,7 +349,13 @@ mod tests {
         let link = GameLink::idle().unwrap();
         let command = as_before(&game, &link);
         assert_eq!(variable(&command, "X_SAVES").as_deref(), Some("theirs"));
-        for ours in ["X_MODS", "X_ONLY", "ROMEVI_SERVER", "ROMEVI_SERVER_WORLD"] {
+        for ours in [
+            "X_PRESENCE",
+            "X_MODS",
+            "X_ONLY",
+            "ROMEVI_SERVER",
+            "ROMEVI_SERVER_WORLD",
+        ] {
             assert_eq!(variable(&command, ours), None, "{ours}");
         }
         assert!(variable(&command, "ROMEVI_LAUNCHER_PIPE").is_some());

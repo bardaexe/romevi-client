@@ -73,6 +73,12 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             told(commands::public_servers(query, offset).await)
         }
         "snapshot" => told(commands::snapshot(handle).await),
+        // Only a Join pressed in Discord that waits for the overlay: links come to the window.
+        "take_link" => {
+            let waits = crate::online::links::waits_for_the_overlay();
+            let link = waits.then(crate::online::links::take_link).flatten();
+            told::<_, String>(Ok(link))
+        }
         "social" => told(commands::social(argument(&args, "call")?).await),
         _ => Err(format!("{name}: no such call").into()),
     }

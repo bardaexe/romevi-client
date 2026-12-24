@@ -156,7 +156,7 @@ impl Drop for LocalListener {
 pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dyn DiscordStream>> {
     #[cfg(windows)]
     {
-        super::windows::discord_pipe(index, wait)
+        super::windows::discord_pipe(&discord_pipe_name(index)?, wait)
             .map(|pipe| Box::new(pipe) as Box<dyn DiscordStream>)
     }
     #[cfg(unix)]
@@ -176,6 +176,19 @@ pub(crate) fn discord_ipc(index: u8, wait: std::time::Duration) -> Option<Box<dy
     {
         let _ = (index, wait);
         None
+    }
+}
+
+/// The Discord app's pipe `index`. A build for tests speaks only to the Discord a test names in
+/// `ROMEVI_TEST_DISCORD`, never to the player's beside it.
+#[cfg(windows)]
+fn discord_pipe_name(index: u8) -> Option<String> {
+    let named = cfg!(debug_assertions)
+        .then(|| std::env::var("ROMEVI_TEST_DISCORD").ok())
+        .flatten();
+    match named {
+        Some(name) => (index == 0).then_some(name),
+        None => Some(format!(r"\\.\pipe\discord-ipc-{index}")),
     }
 }
 

@@ -102,7 +102,7 @@ impl Speaker {
             // Off, or nothing to show: cleared at once (closing alone would clear it too, a
             // little later).
             self.clear();
-            if on {
+            if on && *doing != Doing::Quiet {
                 self.report(NO_APPLICATION.to_owned());
             }
             return RETRY;

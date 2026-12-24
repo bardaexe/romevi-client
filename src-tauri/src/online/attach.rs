@@ -48,6 +48,16 @@ pub(crate) struct Switches {
     /// The variable naming the folder it keeps saves in.
     #[serde(default)]
     pub data_folder: Option<String>,
+    /// What turns the runtime's own Discord presence off, where it has one and can.
+    #[serde(default)]
+    pub presence_off: Option<Variable>,
+}
+
+/// A variable and what it is set to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct Variable {
+    pub name: String,
+    pub value: String,
 }
 
 impl Switches {

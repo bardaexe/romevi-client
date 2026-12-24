@@ -17,6 +17,7 @@ use tauri::{Emitter, Manager};
 
 use crate::api::commands::Shared;
 use crate::app::App;
+use crate::integrations::discord;
 use crate::online::attached::{self, State};
 
 /// How this program is started: the word, and the flag before the game's process id. The id only
@@ -108,9 +109,23 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
         let _ = handle.emit("launcher://changed", ());
         super::social::changed();
     };
-    attached::on_change(changed.clone());
+    let told = changed.clone();
+    attached::on_change(move || {
+        crate::app::attached::tell_discord(false);
+        told();
+    });
+    let called = changed.clone();
+    // A Join the player pressed in Discord goes on in the game, in the overlay.
+    discord::on_join(Box::new(move |secret| {
+        if crate::online::links::invited(secret) {
+            crate::online::overlay::call_up();
+            called();
+        }
+    }));
+    discord::keep_the_floor();
     let ctx = crate::core::notify::Ctx::new(changed);
     let app = App::beside_a_game(ctx, crate::settings::store::load());
+    app.configure_discord();
     // What is on the disk already is not written again.
     let written = serde_json::to_string_pretty(&app.settings.saved).unwrap_or_default();
     tauri_app.manage(Shared {

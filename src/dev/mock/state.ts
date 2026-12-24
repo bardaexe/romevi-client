@@ -49,7 +49,7 @@ const graphics: Graphics = {
 
 /** ?attached=1: another launcher started the game, with ROME VI in it; =mods: other mods too. */
 const attached = params.get("attached")
-  ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : [], vise: [] }, update: params.get("update") ? { state: "ready" as const, version: "0.3.0" } : null }
+  ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : [], vise: [] }, update: params.get("update") ? { state: "ready" as const, version: "0.3.0" } : null, invited: false }
   : null
 
 export const state = {

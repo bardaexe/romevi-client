@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// The commands ([`super::commands`] and the window's `act`) the overlay may call, by name.
 /// `clipboard` is the overlay's own: its engine has no clipboard to write to.
-pub(crate) const COMMANDS: [&str; 15] = [
+pub(crate) const COMMANDS: [&str; 16] = [
     "account_sign_in",
     "account_sign_out",
     "account_status",
@@ -29,6 +29,7 @@ pub(crate) const COMMANDS: [&str; 15] = [
     "public_servers",
     "snapshot",
     "social",
+    "take_link",
 ];
 
 /// The actions `act` takes from the overlay, by area.
@@ -95,7 +96,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The window's commands the overlay does not have, each for a reason.
-    const LEFT_OUT: [&str; 7] = [
+    const LEFT_OUT: [&str; 6] = [
         // Developer mode.
         "agent_events",
         // Sharing a benchmark: after a session, in the window.
@@ -105,8 +106,6 @@ mod tests {
         "ingame_bar_info",
         // Adding a build.
         "probe_link",
-        // romevi:// links come to the window.
-        "take_link",
         // The window's own glass.
         "window_look",
     ];

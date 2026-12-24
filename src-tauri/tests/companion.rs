@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The launcher beside a game another launcher started, end to end (docs/ROMEVI-MOD.md): the real
-//! `romevi social --game`, the server of the launcher's own tests, a portal that knows one ticket,
+//! `romevi social --game`, the server of the launcher's own tests, a portal that knows one ticket, a Discord
+//! of its own,
 //! and two stand-ins that are this very program under another name: the game runtime with ROME VI in
 //! it (`runtime.exe`), and the overlay's program (`romevi-nui.exe`), which presses the player's
 //! buttons.
@@ -18,6 +19,9 @@
 //! ROMEVI_MOD_KEY=<the key it names> ROMEVI_TEST_SERVER=<deps\romevi-....exe> cargo test --test companion
 //! ```
 
+#[cfg(windows)]
+#[path = "companion/discord.rs"]
+mod discord;
 #[cfg(windows)]
 #[path = "companion/stand_ins.rs"]
 mod stand_ins;

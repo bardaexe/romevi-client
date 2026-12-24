@@ -89,6 +89,20 @@ The player presses Join in the overlay. What the launcher then does, in this ord
 player's launcher started it, with its mods and saves, and with a link to this launcher
 (`ROMEVI_LAUNCHER_PIPE`, `ROMEVI_LAUNCHER_SECRET`, no `ROMEVI_SERVER`).
 
+## Discord
+
+Only one of ROME VI's launchers on a PC speaks to Discord (`integrations/discord/floor.rs`); beside a
+game it is the one that answers the game. In single player it shows nothing, as the runtime may show a
+presence of its own. On a server it shows what it shows for ROME VI's own builds, by the player's same
+settings: the game has no part in it. A runtime that can switch its own presence off says how in
+`switches`: `"presence_off": {"name": "NAME", "value": "0"}`, which is set for a start into a server
+alone.
+
+A Join the player presses in Discord while the game is in single player goes on in the game. The answer
+to `social` has `open`, a number: when it is greater than the last one the game saw on this link, the
+game opens the overlay once, as if the player had pressed its key. The first answer on a link only sets
+it. It grows on the player's own Join and nothing else, never for a server.
+
 A launcher that runs as administrator answers only games that do: what is asked on this pipe makes it
 start a program.
 

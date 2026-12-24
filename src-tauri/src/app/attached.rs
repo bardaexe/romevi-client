@@ -181,6 +181,27 @@ impl Beside {
     }
 }
 
+/// Discord hears of the game another launcher started: nothing shows in single player; a server shows
+/// itself when the game starts into it. Only a change of that is told: what the launcher's own game
+/// shows is left alone. `window`: this launcher has one, and shows itself after the game.
+pub(crate) fn tell_discord(window: bool) {
+    use crate::integrations::discord;
+    static TOLD: std::sync::Mutex<attached::Plays> =
+        std::sync::Mutex::new(attached::Plays::Nothing);
+    let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
+    let plays = attached::plays();
+    if plays == *told {
+        return;
+    }
+    *told = plays;
+    match plays {
+        attached::Plays::SinglePlayer => discord::beside_single_player(),
+        attached::Plays::Nothing if window => discord::stopped_playing(),
+        attached::Plays::Nothing => discord::beside_single_player(),
+        attached::Plays::Online => {}
+    }
+}
+
 impl App {
     /// The launcher beside a game another launcher started: the player's settings, language and
     /// account, and none of what the window does for its builds.
@@ -198,7 +219,14 @@ impl App {
         if self.beside_a_game {
             self.settings.saved = crate::settings::store::load();
             tell_games(&self.settings.saved);
+            self.configure_discord();
         }
+    }
+
+    /// What the player lets Discord show.
+    pub(crate) fn configure_discord(&self) {
+        let saved = &self.settings.saved;
+        crate::integrations::discord::configure(!saved.discord_off, !saved.discord_server_off);
     }
 
     /// Stops the job, or closes the game another launcher started as its window's button does.
