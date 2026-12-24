@@ -361,4 +361,8 @@ fn a_package_made_on_this_pc_is_whole() {
     let protocol = crate::online::build_protocol::of_package(&folder);
     println!("protocol {protocol:?}");
     assert!(protocol.is_some());
+    // The file for the player's mods folder, known as ours by the version after it.
+    let (_, first, known) = mod_home::first_dlls(&folder, &mod_home::keys()).expect("romevi.dll");
+    println!("romevi.dll {first}, one of {} known", known.len());
+    assert!(known.contains(&first));
 }
