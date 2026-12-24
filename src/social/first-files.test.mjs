@@ -37,7 +37,9 @@ beforeAll(async () => {
   first = [...walk(files.find((file) => file.isEntry).fileName)].map(chunk)
 }, BUILD_MS)
 
-const bytes = (list) => list.reduce((total, file) => total + Buffer.byteLength(file.code ?? file.source), 0)
+/** In bytes, with the line ends of a release's checkout: a Windows one has another byte in each. */
+const size = (content) => Buffer.byteLength(typeof content === "string" ? content.replaceAll("\r\n", "\n") : content)
+const bytes = (list) => list.reduce((total, file) => total + size(file.code ?? file.source), 0)
 
 it("keeps the first files small", () => {
   expect(bytes(first)).toBeLessThan(MOST_SCRIPT)

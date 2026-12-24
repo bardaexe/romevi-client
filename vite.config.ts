@@ -38,6 +38,8 @@ const HEAD_FILES = /^ *<(?:link rel="(?:stylesheet|modulepreload)"|script type="
  */
 const overlayShapeFirst = {
   name: "overlay-shape-first",
+  // Not in `pnpm dev`, where one page's plugins are every page's, and React's own script stands in the head.
+  apply: "build" as const,
   applyToEnvironment: (environment: { name: string }) => environment.name === "overlay",
   transformIndexHtml: {
     order: "post" as const,
