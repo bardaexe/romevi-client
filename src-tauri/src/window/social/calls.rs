@@ -12,6 +12,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::api::commands::{self, Shared};
 use crate::api::social::allowed;
+use crate::online::remembered::Start;
 
 /// The argument `name` of a call, as the window would send it; one left out counts as null.
 fn argument<Kind: DeserializeOwned>(args: &Value, name: &str) -> Result<Kind, Value> {
@@ -72,7 +73,7 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             let (query, offset) = (argument(&args, "query")?, argument(&args, "offset")?);
             told(commands::public_servers(query, offset).await)
         }
-        "remembered" => told(commands::remembered().await),
+        "remembered" => told(commands::remembered().await.map(Start::for_the_overlay)),
         "snapshot" => told(commands::snapshot(handle).await),
         // Only a Join pressed in Discord that waits for the overlay: links come to the window.
         "take_link" => {

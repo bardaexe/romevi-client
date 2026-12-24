@@ -5,7 +5,6 @@ import { useChat } from "@romevi/social"
 import { useEffect, useRef } from "react"
 import { closeOverlay } from "@/api/social-link"
 import { useOpenProfile } from "@/features/social/open-profile"
-import { useOpenTicket } from "@/features/social/open-ticket"
 import { useOpenServer } from "@/features/servers/open-server"
 import { useStore } from "@/state/store"
 
@@ -14,7 +13,7 @@ const OVER_THE_PAGE = "[role='dialog'], [role='alertdialog'], [role='menu'], [ro
 
 /**
  * Escape goes back one step: what is open over the page closes itself, then a profile, a
- * conversation, a ticket or a server's page; with none of them open, the overlay.
+ * conversation or a server's page; with none of them open, the overlay.
  */
 export function useWayBack(shown: boolean) {
   const { shown: conversation, show } = useChat()
@@ -45,7 +44,6 @@ export function stepBack({ conversation, show }: { conversation: string | null; 
   const view = useStore.getState().view
   if (useOpenProfile.getState().user) useOpenProfile.getState().show(null)
   else if (conversation) show(null)
-  else if (view === "support" && useOpenTicket.getState().id) useOpenTicket.getState().show(null)
   else if (view === "servers" && useOpenServer.getState().id) useOpenServer.getState().close()
   else return false
   return true

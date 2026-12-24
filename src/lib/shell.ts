@@ -11,5 +11,8 @@ const here = typeof location === "undefined" ? { hostname: "", pathname: "" } : 
 /** The overlay in the game: its program answers this page's calls. */
 export const inGame = here.hostname === OVERLAY_HOST
 
+/** In a browser, the overlay itself within its preview (src/social/preview.tsx). */
+export const framed = !inGame && typeof location !== "undefined" && new URLSearchParams(location.search).has("framed")
+
 /** The overlay, in the game or previewed in a browser (/social.html): no builds, no folders, no browser. */
 export const isOverlay = inGame || here.pathname === "/social.html"

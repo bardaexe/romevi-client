@@ -70,7 +70,8 @@
   "overlay": {
     "key": 36,
     "key_name": "Home",
-    "pad": true
+    "pad": true,
+    "compact": false
   },
   "controller_keys_on": false,
   "controller_key_bindings": {},

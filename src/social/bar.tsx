@@ -1,26 +1,27 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { useIncomingCount, useUnreadMessages } from "@romevi/social"
 import { Avatar } from "@romevi/social/ui/avatar"
-import { X } from "lucide-react"
+import { Maximize2, Minimize2, X } from "lucide-react"
+import type { ReactNode } from "react"
 import { closeOverlay } from "@/api/social-link"
+import { Tooltip } from "@/components/ui/tooltip"
 import { useOpenProfile } from "@/features/social/open-profile"
-import { useSettingsTab } from "./settings-tab"
+import { switchShape, useCompact } from "./compact"
+import logo from "./logo.png"
+import { useSettingsTab } from "./settings-section"
 import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { useAccount } from "@/state/account"
 import { useStore, type View } from "@/state/store"
 
 const TABS = [
-  { view: "friends", key: "club.tabs.friends" },
   { view: "servers", key: "club.tabs.servers" },
   { view: "library", key: "club.tabs.game" },
   { view: "settings", key: "club.tabs.settings" },
-  { view: "support", key: "club.tabs.support" },
 ] as const satisfies readonly { view: View; key: string }[]
 
-/** The overlay's top bar: the mark, the tabs, who is signed in, and the way back to the game. */
+/** The overlay's top bar: the mark, the tabs, who is signed in, its shape, and the way back to the game. */
 export function Bar() {
   const t = useT()
   const view = useStore((s) => s.view)
@@ -28,6 +29,7 @@ export function Bar() {
   const account = useAccount((s) => s.account)
   const showProfile = useOpenProfile((s) => s.show)
   const showSettings = useSettingsTab((s) => s.show)
+  const { compact, able } = useCompact()
   const go = (to: View) => {
     showProfile(null)
     setView(to)
@@ -35,7 +37,7 @@ export function Bar() {
   return (
     <header className="relative z-30 flex h-16 shrink-0 items-center gap-8 border-b border-line bg-page ps-5 pe-3">
       <span className="flex items-center gap-3">
-        <img src="/logo.png" alt="" className="h-9 w-auto" draggable={false} />
+        <img src={logo} alt="" className="h-9 w-auto" draggable={false} />
         <span className="font-display text-[20px] font-bold tracking-[-0.01em] whitespace-nowrap text-fg">ROME VI</span>
       </span>
       <nav aria-label={t("club.tabs.label")} className="flex items-center gap-8">
@@ -51,7 +53,6 @@ export function Bar() {
             )}
           >
             {t(tab.key)}
-            {tab.view === "friends" && account && <Waiting />}
           </button>
         ))}
       </nav>
@@ -71,17 +72,26 @@ export function Bar() {
           <Avatar name={account.nickname} url={account.avatar_url ?? null} />
         </button>
       )}
-      <button type="button" aria-label={t("club.close")} title={t("club.close")} onClick={() => void closeOverlay()} className="grid size-10 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg">
-        <X className="size-5" />
-      </button>
+      <span className="flex items-center">
+        {able && (
+          <BarButton label={t(compact ? "club.fullScreen" : "club.compact")} onClick={switchShape}>
+            {compact ? <Maximize2 className="size-[18px]" /> : <Minimize2 className="size-[18px]" />}
+          </BarButton>
+        )}
+        <BarButton label={t("club.close")} onClick={() => void closeOverlay()}>
+          <X className="size-5" />
+        </BarButton>
+      </span>
     </header>
   )
 }
 
-/** The Friends tab's dot: requests and unread messages wait. */
-function Waiting() {
-  const t = useT()
-  const count = useIncomingCount() + useUnreadMessages()
-  if (!count) return null
-  return <span role="img" aria-label={t("club.friendsWaiting", { count })} className="absolute -end-3 top-1 size-2 rounded-full bg-accent" />
+function BarButton({ label, onClick, children }: { label: string; onClick(): void; children: ReactNode }) {
+  return (
+    <Tooltip label={label}>
+      <button type="button" aria-label={label} onClick={onClick} className="grid size-10 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg">
+        {children}
+      </button>
+    </Tooltip>
+  )
 }

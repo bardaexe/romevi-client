@@ -47,8 +47,8 @@ export function GameTab() {
   return (
     <div className="h-full overflow-y-auto">
       <div className={cn(PAGE_COLUMN, "pt-8 pb-12")}>
-        <header className="flex items-end justify-between gap-6">
-          <h2 className="min-w-0 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{project.name}</h2>
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <h2 className="max-w-full min-w-[min(100%,240px)] flex-1 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{project.name}</h2>
           <WaysOut />
         </header>
         <nav aria-label={t("library.tabs.label")} className="mt-6 flex gap-8 border-b border-line">
@@ -91,8 +91,8 @@ function Attached({ game }: { game: AttachedGame }) {
   return (
     <div className="h-full overflow-y-auto">
       <div className={cn(PAGE_COLUMN, "pt-8 pb-12")}>
-        <header className="flex items-end justify-between gap-6">
-          <h2 className="min-w-0 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{server ?? t("club.game.single")}</h2>
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <h2 className="max-w-full min-w-[min(100%,240px)] flex-1 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{server ?? t("club.game.single")}</h2>
           <WaysOut />
         </header>
         <div className="mt-8 max-w-[760px]">

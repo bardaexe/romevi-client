@@ -2155,6 +2155,10 @@
         "refuse": "不分享",
         "failed": "你的回答未能送達 ROME VI 入口網站：{error}"
       }
+    },
+    "club": {
+      "compact": "精簡",
+      "fullScreen": "全螢幕"
     }
   },
   "launcher": {

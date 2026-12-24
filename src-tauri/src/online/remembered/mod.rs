@@ -302,6 +302,14 @@ pub(crate) struct Start {
     servers: Option<Kept>,
 }
 
+impl Start {
+    /// The overlay has no Support.
+    pub(crate) fn for_the_overlay(mut self) -> Self {
+        self.tickets = None;
+        self
+    }
+}
+
 /// The last known of everything but the conversations' messages. It asks nobody.
 pub(crate) fn start() -> Start {
     let account = super::account::current();

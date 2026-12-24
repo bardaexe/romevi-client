@@ -27,7 +27,7 @@ const GAME: &str = "--game";
 /// How often it looks whether the game still runs.
 const LOOK: Duration = Duration::from_secs(1);
 /// How long the game may take to ask.
-const ASKS_WITHIN: Duration = Duration::from_secs(60);
+const ASKS_WITHIN: Duration = Duration::from_secs(300);
 /// How long it stays after the game ended: a game that starts itself again asks anew.
 const STAYS: Duration = Duration::from_secs(20);
 
@@ -80,6 +80,8 @@ fn over(state: State, waited: Duration, game_runs: bool) -> bool {
 
 /// Runs beside the game of process `game` until it ends.
 fn run(game: u32) {
+    // It does nothing but answer the game, which may be busy with its shaders.
+    crate::platform::hurry_program();
     let mut context = super::context();
     // Its pages are drawn over the game alone.
     context.config_mut().app.windows.clear();

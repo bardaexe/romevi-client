@@ -23,6 +23,8 @@ use crate::online::overlay::{Ask, Host, Program};
 /// is the window's own.
 const PAGE: &str = "social.html";
 const INDEX: &str = "index.html";
+/// Tells the program that its first picture is of the panel, not of the whole screen.
+const COMPACT: &str = "ROMEVI_OVERLAY_COMPACT";
 /// How long after a start that failed the next may be tried: the game asks every second.
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
@@ -80,7 +82,10 @@ impl Program for Arc<Club> {
             now.0 = State::Starting;
             now.1 += 1;
             let (club, start) = (Arc::clone(self), now.1);
-            std::thread::spawn(move || club.run(ask, start));
+            std::thread::spawn(move || {
+                crate::platform::hurry_thread();
+                club.run(ask, start);
+            });
         }
         told(&now.0)
     }
@@ -133,7 +138,8 @@ impl Club {
         }
     }
 
-    /// The program, started and having said the names of its links.
+    /// The program, started and having said the names of its links. However long that takes: on a PC
+    /// that prepares shaders it may be long, and the game says how it goes meanwhile.
     fn started(&self, ask: Ask) -> Result<Running, String> {
         if !cfg!(windows) {
             return Err(msg_str!("the overlay runs on Windows only for now").into());
@@ -170,7 +176,10 @@ impl Club {
         let (say, waiting) = channel();
         if let Some(input) = child.stdin.take() {
             // On a thread of its own: a program that is slow to read holds nobody up.
-            std::thread::spawn(move || write_all(input, &waiting));
+            std::thread::spawn(move || {
+                crate::platform::hurry_thread();
+                write_all(input, &waiting);
+            });
         }
         {
             let mut now = self.lock();
@@ -225,8 +234,11 @@ impl Club {
 
 fn spawn(program: &Path, ask: Ask, strict_handles: bool) -> std::io::Result<Child> {
     let mut command = Command::new(program);
-    crate::platform::hide_window(&mut command);
+    crate::platform::hide_window_and_hurry(&mut command);
     command.arg("--social-start");
+    if crate::online::overlay::is_compact() {
+        command.env(COMPACT, "1");
+    }
     for (name, value) in [
         ("--width", ask.width),
         ("--height", ask.height),

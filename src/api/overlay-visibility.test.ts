@@ -18,6 +18,8 @@ it("a closed overlay is a hidden page, and says when that changes", () => {
   expect([page.visibilityState, page.hidden]).toEqual(["hidden", true])
   open = true
   changed()
+  // Another shape.
+  changed()
   open = false
   changed()
   expect(seen).toEqual(["visible", "hidden"])

@@ -2185,6 +2185,10 @@
         "refuse": "Não compartilhar",
         "failed": "Sua resposta não chegou ao portal do ROME VI: {error}"
       }
+    },
+    "club": {
+      "compact": "Compacto",
+      "fullScreen": "Tela cheia"
     }
   },
   "launcher": {

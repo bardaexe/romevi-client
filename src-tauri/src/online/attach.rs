@@ -162,6 +162,7 @@ fn serve(stream: Box<dyn crate::platform::IpcStream>, pid: Option<u32>) {
 pub(crate) fn listen() {
     let spawned = std::thread::Builder::new().name("romevi-attach".into());
     let _ = spawned.spawn(|| {
+        crate::platform::hurry_thread();
         let listener = loop {
             match crate::platform::LocalListener::bind_for_user() {
                 Ok(listener) => break listener,
@@ -172,7 +173,10 @@ pub(crate) fn listen() {
         loop {
             match listener.accept_from() {
                 Ok((stream, pid)) => {
-                    std::thread::spawn(move || serve(stream, pid));
+                    std::thread::spawn(move || {
+                        crate::platform::hurry_thread();
+                        serve(stream, pid);
+                    });
                 }
                 Err(_) => std::thread::sleep(ACCEPT_RETRY),
             }

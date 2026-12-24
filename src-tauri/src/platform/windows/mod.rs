@@ -8,6 +8,7 @@
 //! - [`gpu`]: the per-program GPU choice in the registry.
 //! - [`network`]: this PC's own connection.
 //! - [`pipes`]: Discord's pipe and the game's private pipe.
+//! - [`priority`]: who gets the processor first.
 //! - [`process`]: consoles, elevation, `taskkill`/`tasklist`, process trees.
 //! - [`shell`]: links, the screen, the console, the registry.
 
@@ -16,6 +17,7 @@ pub(crate) mod files;
 pub(crate) mod gpu;
 pub(crate) mod network;
 pub(crate) mod pipes;
+pub(crate) mod priority;
 pub(crate) mod process;
 pub(crate) mod shell;
 
@@ -24,5 +26,6 @@ pub(crate) use files::*;
 pub(crate) use gpu::*;
 pub(crate) use network::*;
 pub(crate) use pipes::*;
+pub(crate) use priority::*;
 pub(crate) use process::*;
 pub(crate) use shell::*;

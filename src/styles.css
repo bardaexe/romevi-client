@@ -2,10 +2,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/schibsted-grotesk";
-@import "@fontsource-variable/vazirmatn";
-@import "@fontsource/yellowtail/400.css";
 
 /* The portal's friends, messages and support, drawn with the tokens and utilities below. */
 @source "../node_modules/@romevi/social/src";
@@ -394,4 +390,16 @@
   width: var(--art-w);
   top: calc((100cqh - var(--art-h)) * var(--art-ty));
   left: clamp(calc(100cqw - var(--art-w)), calc(var(--art-target) * 100cqw - var(--art-anchor) * var(--art-w)), 0px);
+}
+
+/*
+ * The friends list's rows (@romevi/social): what stands at their end is on one line down the list. A
+ * friend's menu shows only while the row is pointed at, so its place is before the other buttons, not
+ * a gap after them; a count has its middle under theirs.
+ */
+.group\/row [aria-haspopup="menu"] {
+  order: -1;
+}
+.group\/row .min-w-\[18px\] {
+  margin-inline-end: 5px;
 }

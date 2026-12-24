@@ -12,5 +12,11 @@ import { onOverlayShown, overlayShown } from "./social-link"
 export function hideWhileClosed(page: Document, shown = overlayShown, onShown = onOverlayShown): () => void {
   Object.defineProperty(page, "visibilityState", { configurable: true, get: () => (shown() ? "visible" : "hidden") })
   Object.defineProperty(page, "hidden", { configurable: true, get: () => !shown() })
-  return onShown(() => page.dispatchEvent(new Event("visibilitychange", { bubbles: true })))
+  let was = shown()
+  return onShown(() => {
+    // It is told of a new shape too.
+    if (shown() === was) return
+    was = shown()
+    page.dispatchEvent(new Event("visibilitychange", { bubbles: true }))
+  })
 }

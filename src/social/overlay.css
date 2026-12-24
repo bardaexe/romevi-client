@@ -13,6 +13,23 @@
   background: transparent;
 }
 
+/* The engine draws the whole page again for every step of an animation: what waits stands still. */
+:root[data-overlay] .animate-pulse {
+  animation: none;
+}
+
+/* The panel (compact.ts): round where it hangs over the game, whatever lies over the page too. */
+:root[data-overlay][data-panel] body {
+  clip-path: inset(0 round 0 0 16px 16px);
+}
+/* It has less room beside the friends list: the pages' sides are narrower. */
+:root[data-overlay][data-panel] main {
+  --overlay-side: 24px;
+}
+:root[data-overlay][data-panel] main .px-12 {
+  padding-inline: var(--overlay-side);
+}
+
 /* A click's focus has no ring (input-kind.ts). */
 :root[data-overlay][data-input="pointer"] :focus-visible {
   outline: none;

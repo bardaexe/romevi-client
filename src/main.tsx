@@ -9,6 +9,7 @@ import { IngameBar } from "./features/overlay/ingame-bar"
 import { UpdateScreen } from "./features/updater/update-screen"
 import { inTauri } from "./api/backend"
 import { platformName } from "./api/window"
+import "./fonts.css"
 import "./styles.css"
 
 // Inside the window the system's glass (Mica on Windows, the sidebar material

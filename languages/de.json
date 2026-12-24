@@ -2202,6 +2202,10 @@
         "offline": "Dieser Server läuft gerade nicht.",
         "loading": "Server wird gesucht…"
       }
+    },
+    "club": {
+      "compact": "Kompakt",
+      "fullScreen": "Vollbild"
     }
   },
   "launcher": {

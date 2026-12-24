@@ -67,9 +67,26 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
 /// The settings `set_settings` changes from the overlay: the others are about builds and this PC.
 const SETTINGS: [&str; 2] = ["overlay", "voice"];
 
+/// The calls of the portal's shared UI (`social`) that are Support's: the window and the portal have
+/// it, the overlay does not.
+const SUPPORT: [&str; 5] = [
+    "tickets",
+    "ticket",
+    "openTicket",
+    "replyToTicket",
+    "closeTicket",
+];
+
 /// Whether the overlay may call `name` with `args`.
 pub(crate) fn allowed(name: &str, args: &Value) -> bool {
-    COMMANDS.contains(&name) && (name != "act" || action_allowed(&args["action"]))
+    COMMANDS.contains(&name)
+        && match name {
+            "act" => action_allowed(&args["action"]),
+            "social" => {
+                !(args["call"]["name"].as_str()).is_some_and(|call| SUPPORT.contains(&call))
+            }
+            _ => true,
+        }
 }
 
 fn action_allowed(action: &Value) -> bool {
@@ -258,5 +275,19 @@ mod tests {
         assert!(!allowed("act", &Value::Null));
         assert!(!allowed("probe_link", &Value::Null));
         assert!(allowed("snapshot", &Value::Null));
+    }
+
+    #[test]
+    fn support_is_not_in_the_overlay() {
+        for call in SUPPORT {
+            let call = json!({ "call": { "name": call, "id": "", "subject": "", "category": "", "body": "" } });
+            // The name is one there is: a call renamed in the shared UI is noticed here.
+            assert!(
+                serde_json::from_value::<crate::online::social::Call>(call["call"].clone()).is_ok(),
+                "{call}"
+            );
+            assert!(!allowed("social", &call), "{call}");
+        }
+        assert!(allowed("social", &json!({ "call": { "name": "friends" } })));
     }
 }

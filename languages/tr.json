@@ -2177,6 +2177,10 @@
         "refuse": "Paylaşma",
         "failed": "Yanıtın ROME VI portalına ulaşmadı: {error}"
       }
+    },
+    "club": {
+      "compact": "Kompakt",
+      "fullScreen": "Tam ekran"
     }
   },
   "launcher": {
