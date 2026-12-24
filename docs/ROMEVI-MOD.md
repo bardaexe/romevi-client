@@ -97,6 +97,10 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
 - **The ZIP** holds one version's folder as it lies in the home (`framework\` and what else belongs to
   it) and `SHA256SUMS` at its root, from which the portal lists the files in the signed manifest. The
   manifest is `manifest.jws` in the version's folder.
+- **`romevi.exe` is in it**, at the root of the version's folder: the launcher that runs beside the game
+  is signed, updated and repaired with the rest. ROME VI in a game starts the one of the version it
+  loaded, and only when it is as the manifest says; with no version it may load, that of the newest
+  version whose manifest is signed and whose `romevi.exe` is as it says.
 - **What is taken.** Only a package whose manifest is signed with a key this launcher carries, is of
   exactly this download, channel and version, names `framework/romevi-client.dll` and
   `framework/romevi-lua.dll`, and names every file in the ZIP with its SHA-256. Anything else is refused
