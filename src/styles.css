@@ -395,3 +395,15 @@
   top: calc((100cqh - var(--art-h)) * var(--art-ty));
   left: clamp(calc(100cqw - var(--art-w)), calc(var(--art-target) * 100cqw - var(--art-anchor) * var(--art-w)), 0px);
 }
+
+/*
+ * The friends list's rows (@romevi/social): what stands at their end is on one line down the list. A
+ * friend's menu shows only while the row is pointed at, so its place is before the other buttons, not
+ * a gap after them; a count has its middle under theirs.
+ */
+.group\/row [aria-haspopup="menu"] {
+  order: -1;
+}
+.group\/row .min-w-\[18px\] {
+  margin-inline-end: 5px;
+}
