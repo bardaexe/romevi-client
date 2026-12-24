@@ -135,6 +135,52 @@ pub(crate) fn repair() -> Result<Option<String>, String> {
     bring(&home, channel, &keys, &Portal, &|| {})
 }
 
+/// Once a game has ended: ROME VI's own first DLL in its mods folders is brought to the newest
+/// version's, on a thread of its own.
+pub(super) fn renew_first_dll(mods_folders: Vec<PathBuf>) {
+    let spawned = std::thread::Builder::new().name("romevi-first-dll".into());
+    let _ = spawned.spawn(move || {
+        let keys = mod_home::keys();
+        if let Some(folder) = mod_home::newest(&mod_home::home(), &keys) {
+            renew_in(&mods_folders, &folder, &keys);
+        }
+    });
+}
+
+/// Replaces `romevi.dll` in each of `mods_folders` with the one of the version in `folder`. Only a file
+/// whose SHA-256 is one ROME VI gave out is touched: the name says nothing. It is swapped whole, and
+/// whatever fails leaves the old one, which goes on working. How many were replaced.
+fn renew_in(mods_folders: &[PathBuf], folder: &Path, keys: &[&str]) -> usize {
+    let Some((new, sha256, known)) = mod_home::first_dlls(folder, keys) else {
+        return 0;
+    };
+    let ours = |file: &Path| {
+        // One a mod manager linked here is the manager's to change.
+        let plain = std::fs::symlink_metadata(file).is_ok_and(|known| known.is_file());
+        let found = plain.then(|| super::client_runtimes::file_sha256(file).ok());
+        found.flatten().filter(|found| known.contains(found))
+    };
+    let mut renewed = 0;
+    for mods in mods_folders {
+        let file = mods.join(super::attached::OWN_MOD);
+        if ours(&file).is_none_or(|found| found == sha256) {
+            continue;
+        }
+        // No runtime loads a file of this ending.
+        let beside = mods.join(format!("{}.new", super::attached::OWN_MOD));
+        let swapped = std::fs::copy(&new, &beside)
+            .and_then(|_| super::client_runtimes::file_sha256(&beside))
+            .is_ok_and(|written| written == sha256)
+            && std::fs::rename(&beside, &file).is_ok();
+        if swapped {
+            renewed += 1;
+        } else {
+            let _ = std::fs::remove_file(&beside);
+        }
+    }
+    renewed
+}
+
 fn no_key() -> String {
     msg_str!("This launcher has no key to check ROME VI's files with.").into()
 }

@@ -173,6 +173,31 @@ pub(super) fn newest(home: &Path, keys: &[&str]) -> Option<PathBuf> {
         .find(loads)
 }
 
+/// The first DLL of a version, which lies in the mods folder of the player's runtime, and the list of
+/// the SHA-256 of every one ROME VI ever gave out.
+const FIRST_DLL: &str = "mods/romevi.dll";
+const FIRST_DLLS_KNOWN: &str = "mods/known.sha256";
+
+/// The first DLL of the version in `folder`, when it is as signed.
+pub(crate) fn first_dll(folder: &Path) -> Option<PathBuf> {
+    checked(folder, FIRST_DLL).ok()
+}
+
+/// The first DLL of the version in `folder` and its SHA-256, and those of all earlier ones: how one
+/// in a mods folder is known to be ROME VI's. None for a version without them.
+pub(super) fn first_dlls(folder: &Path, keys: &[&str]) -> Option<(PathBuf, String, Vec<String>)> {
+    let first = checked_with(folder, FIRST_DLL, keys).ok()?;
+    let sha256 = super::client_runtimes::file_sha256(&first).ok()?;
+    let known = checked_with(folder, FIRST_DLLS_KNOWN, keys).ok()?;
+    let known = std::fs::read_to_string(known).ok()?;
+    let lines = known.lines().map(|line| line.trim().to_ascii_lowercase());
+    Some((
+        first,
+        sha256,
+        lines.filter(|line| !line.is_empty()).collect(),
+    ))
+}
+
 /// The file `path` (with `/`) of the version in `folder`, when it is as its signed manifest says.
 pub(crate) fn checked(folder: &Path, path: &str) -> Result<PathBuf, String> {
     checked_with(folder, path, &keys())

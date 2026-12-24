@@ -265,7 +265,9 @@ pub(crate) fn look() -> State {
     now.ended = Some(Instant::now());
     drop(now);
     // Its link and its overlay close without holding anyone up.
+    let folders = gone.as_ref().map(|game| game.game.mods_folders.clone());
     drop(gone);
+    super::mod_feed::renew_first_dll(folders.unwrap_or_default());
     changed();
     State::Without(Some(std::time::Duration::ZERO))
 }

@@ -60,7 +60,7 @@ pub(crate) fn into_server(
     fresh(&data, game).map_err(failed)?;
     variables.push((data_variable.to_owned(), data.into()));
     if let (Some(folder), Some(only)) = (&game.switches.mods_folder, &game.switches.only_folder) {
-        let ours = ours_alone(home, &game.mods_folders).map_err(failed)?;
+        let ours = ours_alone(home, &game.version, &game.mods_folders).map_err(failed)?;
         variables.push((folder.clone(), ours.into()));
         variables.push((only.clone(), ON.into()));
     }
@@ -182,11 +182,12 @@ fn list(
     Ok(())
 }
 
-/// A mods folder in ROME VI's `home` with a copy of the player's `romevi.dll` and nothing else.
-fn ours_alone(home: &Path, mods_folders: &[PathBuf]) -> std::io::Result<PathBuf> {
-    let theirs = mods_folders
-        .iter()
-        .map(|folder| folder.join(OWN_MOD))
+/// A mods folder in ROME VI's `home` with `romevi.dll` and nothing else: the one of the version in
+/// `version`, else a copy of the player's.
+fn ours_alone(home: &Path, version: &Path, mods_folders: &[PathBuf]) -> std::io::Result<PathBuf> {
+    let theirs = crate::online::mod_home::first_dll(version)
+        .into_iter()
+        .chain(mods_folders.iter().map(|folder| folder.join(OWN_MOD)))
         .find(|file| file.is_file())
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, OWN_MOD))?;
     let folder = home.join(ONLY_OURS);

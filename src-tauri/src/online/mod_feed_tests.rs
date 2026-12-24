@@ -272,6 +272,67 @@ fn a_changed_version_gets_its_files_back_in_place() {
 }
 
 #[test]
+fn only_our_own_first_dll_is_renewed_and_never_by_its_name() {
+    let home = Home::new("first-dll");
+    let key = TestKey::new();
+    let public = key.public();
+    let keys = [public.as_str()];
+    let mods = |name: &str, content: &str| {
+        let folder = home.0.join("runtimes").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("romevi.dll"), content).unwrap();
+        folder
+    };
+    let folder = home.0.join("versions").join("0.2.0");
+    let known = format!(
+        "{}\n{}\n",
+        sha256(b"first of 0.1.0"),
+        sha256(b"first of 0.2.0")
+    );
+    let files = [
+        ("mods/romevi.dll", "first of 0.2.0"),
+        ("mods/known.sha256", known.as_str()),
+    ];
+    let mut listed = Vec::new();
+    for (path, content) in files {
+        let file = mod_home::at(&folder, path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, content).unwrap();
+        listed.push(json!({ "path": path, "sha256": sha256(content.as_bytes()) }));
+    }
+    let payload = json!({ "format": 1, "product": "mod", "channel": "release",
+        "platform": "windows", "version": "0.2.0", "files": listed });
+    std::fs::write(folder.join(mod_home::MANIFEST), key.sign(&payload)).unwrap();
+    let folders = [
+        mods("old", "first of 0.1.0"),
+        mods("new", "first of 0.2.0"),
+        mods("another's", "a mod that took the name"),
+        home.0.join("runtimes").join("never-there"),
+    ];
+    let content = |folder: &Path| std::fs::read_to_string(folder.join("romevi.dll")).unwrap();
+    // Not with a key the version is not signed with.
+    let stranger = TestKey::new().public();
+    assert_eq!(renew_in(&folders, &folder, &[&stranger]), 0);
+    assert_eq!(content(&folders[0]), "first of 0.1.0");
+    assert_eq!(renew_in(&folders, &folder, &keys), 1);
+    assert_eq!(content(&folders[0]), "first of 0.2.0");
+    assert_eq!(content(&folders[2]), "a mod that took the name");
+    assert_eq!(
+        std::fs::read_dir(&folders[0]).unwrap().count(),
+        1,
+        "no .new is left"
+    );
+    // One that cannot be swapped stays as it is: something of the .new's name is in the way.
+    std::fs::write(folders[0].join("romevi.dll"), "first of 0.1.0").unwrap();
+    std::fs::create_dir(folders[0].join("romevi.dll.new")).unwrap();
+    assert_eq!(renew_in(&folders, &folder, &keys), 0);
+    assert_eq!(content(&folders[0]), "first of 0.1.0");
+    // A version from before has neither file: nothing happens.
+    std::fs::remove_file(mod_home::at(&folder, "mods/known.sha256")).unwrap();
+    assert_eq!(renew_in(&folders, &folder, &keys), 0);
+}
+
+#[test]
 fn only_the_channel_followed_counts() {
     let home = Home::new("channel");
     let key = TestKey::new();

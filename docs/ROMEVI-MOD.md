@@ -110,6 +110,13 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
   `framework/romevi-lua.dll`, and names every file in the ZIP with its SHA-256. Anything else is refused
   before a file of it is laid; without a good manifest it is not even downloaded. A launcher without a
   key takes nothing. An older version than the installed one is never laid.
+- **`mods\romevi.dll` and `mods\known.sha256`** are the first DLL of that version, the one file that
+  lies in the mods folder of the player's runtime, and the SHA-256 of every first DLL ROME VI ever gave
+  out, a line each. Once the game has ended the launcher looks at `romevi.dll` in each of `mods_folders`:
+  a plain file whose SHA-256 is in that list and is not the new one's is swapped for the new one, whole
+  (`romevi.dll.new` beside it, read back, renamed over it). The name alone says nothing: any other file
+  is left alone, and so is a link. When anything fails the old one stays, which must go on working with
+  newer versions.
 - **When.** Each time a game asks for a launcher, for the channel its version is of. A version made on
   this PC (channel `local`) follows none. The new version is made aside, put among the others whole, and
   used at the game's next start, one this launcher makes for a server included. Which version that is
