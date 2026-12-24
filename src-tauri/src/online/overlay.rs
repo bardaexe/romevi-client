@@ -113,11 +113,17 @@ pub(super) fn has_game() -> bool {
 /// as signed: that folder is not one this launcher installs its builds in.
 pub(crate) fn program() -> Result<PathBuf, String> {
     let package = lock(&PACKAGE).clone();
-    match package.ok_or(msg_str!("the game has ended"))? {
-        Package::Own(folder) => Ok(OVERLAY_PROGRAM
-            .split('/')
-            .fold(folder, |path, part| path.join(part))),
-        Package::Mod(folder) => super::mod_home::checked(&folder, OVERLAY_PROGRAM),
+    package.ok_or(msg_str!("the game has ended"))?.program()
+}
+
+impl Package {
+    fn program(self) -> Result<PathBuf, String> {
+        match self {
+            Package::Own(folder) => Ok(OVERLAY_PROGRAM
+                .split('/')
+                .fold(folder, |path, part| path.join(part))),
+            Package::Mod(folder) => super::mod_home::checked(&folder, OVERLAY_PROGRAM),
+        }
     }
 }
 
@@ -193,6 +199,15 @@ fn waiting() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_of_this_launcher_needs_no_key_for_its_overlay() {
+        // A package made on this PC has no manifest, and a test build of the launcher no key.
+        let folder = std::env::temp_dir().join("romevi-no-manifest-here");
+        let program = folder.join("framework").join("nui").join("romevi-nui.exe");
+        assert_eq!(Package::Own(folder.clone()).program(), Ok(program));
+        assert!(Package::Mod(folder).program().is_err());
+    }
 
     #[test]
     fn the_messages_are_counted_when_something_happened() {
