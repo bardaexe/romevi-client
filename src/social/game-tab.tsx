@@ -8,6 +8,7 @@ import { FpsSummary } from "@/features/bench/session-details"
 import { ActivityTab } from "@/features/project/activity-tab"
 import { ChangesTab } from "@/features/project/changes-tab"
 import { ActivityFeedSection, ActivityGroup } from "@/features/project/activity-feed"
+import { LeaveButton } from "@/features/servers/leave-button"
 import { QuitGame } from "@/features/shared/quit-game"
 import { useT } from "@/i18n"
 import { shortCommit } from "@/lib/format"
@@ -48,7 +49,7 @@ export function GameTab() {
       <div className={cn(PAGE_COLUMN, "pt-8 pb-12")}>
         <header className="flex items-end justify-between gap-6">
           <h2 className="min-w-0 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{project.name}</h2>
-          <QuitGame />
+          <WaysOut />
         </header>
         <nav aria-label={t("library.tabs.label")} className="mt-6 flex gap-8 border-b border-line">
           {TABS.map((id) => (
@@ -71,6 +72,17 @@ export function GameTab() {
   )
 }
 
+/** Back to single player from any server, also one without a page of its own (on this PC or the home network), and out of the game. */
+function WaysOut() {
+  const online = useStore((s) => !!onServer(s.snap?.play))
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      {online && <LeaveButton />}
+      <QuitGame />
+    </div>
+  )
+}
+
 /** The game another launcher started: that launcher's business, but for what ROME VI needs to say. */
 function Attached({ game }: { game: AttachedGame }) {
   const t = useT()
@@ -81,7 +93,7 @@ function Attached({ game }: { game: AttachedGame }) {
       <div className={cn(PAGE_COLUMN, "pt-8 pb-12")}>
         <header className="flex items-end justify-between gap-6">
           <h2 className="min-w-0 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{server ?? t("club.game.single")}</h2>
-          <QuitGame />
+          <WaysOut />
         </header>
         <div className="mt-8 max-w-[760px]">
           <Group>
