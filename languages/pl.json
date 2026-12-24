@@ -2225,6 +2225,10 @@
         "refuse": "Nie udostępniaj",
         "failed": "Twoja odpowiedź nie dotarła do portalu ROME VI: {error}"
       }
+    },
+    "club": {
+      "compact": "Kompaktowo",
+      "fullScreen": "Pełny ekran"
     }
   },
   "launcher": {

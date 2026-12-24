@@ -6,14 +6,13 @@
 export default {
   tabs: {
     label: "ROME VI",
-    friends: "Friends",
     servers: "Servers",
     game: "Game",
     settings: "Settings",
-    support: "Support",
   },
-  /** The Friends tab's name while requests or messages wait. */
-  friendsWaiting: { one: "Friends, {count} waiting", other: "Friends, {count} waiting" },
+  /** The button beside the close button: the overlay as a panel with the game around it, or over the whole screen. */
+  compact: "Compact",
+  fullScreen: "Full screen",
   close: "Close and go back to the game",
   account: "Your account",
   /** Under the sign-in: a page of a server could imitate the overlay, this one never asks. */
@@ -22,7 +21,6 @@ export default {
   /** A web link in the game: nothing opens a browser over it. */
   linkCopied: "Link copied. Open it in your browser when you leave the game.",
   message: "New message from {name}",
-  ticket: "Support answered your ticket",
   game: {
     none: "No game is running",
     noneHint: "Start one from the launcher.",

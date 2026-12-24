@@ -23,6 +23,8 @@ use crate::online::overlay::{Ask, Host, Program};
 /// is the window's own.
 const PAGE: &str = "social.html";
 const INDEX: &str = "index.html";
+/// Tells the program that its first picture is of the panel, not of the whole screen.
+const COMPACT: &str = "ROMEVI_OVERLAY_COMPACT";
 /// How long after a start that failed the next may be tried: the game asks every second.
 const TRY_AGAIN: Duration = Duration::from_secs(5);
 
@@ -234,6 +236,9 @@ fn spawn(program: &Path, ask: Ask, strict_handles: bool) -> std::io::Result<Chil
     let mut command = Command::new(program);
     crate::platform::hide_window_and_hurry(&mut command);
     command.arg("--social-start");
+    if crate::online::overlay::is_compact() {
+        command.env(COMPACT, "1");
+    }
     for (name, value) in [
         ("--width", ask.width),
         ("--height", ask.height),

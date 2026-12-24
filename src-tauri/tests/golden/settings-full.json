@@ -247,7 +247,8 @@
   "overlay": {
     "key": 113,
     "key_name": "F2",
-    "pad": false
+    "pad": false,
+    "compact": true
   },
   "pages_strict_handles_off": true,
   "never_ask_share": true,

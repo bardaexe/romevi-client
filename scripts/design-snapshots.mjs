@@ -273,17 +273,21 @@ const SHOTS = [
   },
   // The overlay in the game (src/social/), over a picture of one.
   ...[
-    ["friends", "Friends", "document.querySelector(\"button[aria-label='Message Ana']\")?.click()"],
     ["servers", "Servers", ""],
+    ["compact", "Servers", ""],
+    ["compact-chat", "Servers", "page().querySelector(\"button[aria-label='Message Ana']\")?.click()"],
     ["game", "Game", ""],
     ["settings", "Settings", ""],
   ].map(([name, tab, then]) => ({
     name: `social-${name}`,
     platforms: ["windows"],
     page: "social.html",
-    query: "playing=1&profile=larp&larp=vodka&select=romevi://release",
+    query: `playing=1&profile=larp&larp=vodka&select=romevi://release${name.startsWith("compact") ? "&compact=1" : ""}`,
     size: [1600, 900],
-    run: `await new Promise((r) => setTimeout(r, 1500)); [...document.querySelectorAll("header nav button")].find((b) => b.textContent.includes(${JSON.stringify(tab)}))?.click()
+    // The overlay is in a frame of its own, as large as the game draws it.
+    run: `const page = () => document.querySelector("iframe").contentDocument
+      for (let i = 0; i < 100 && !page()?.querySelector("header nav button"); i++) await new Promise((r) => setTimeout(r, 100))
+      await new Promise((r) => setTimeout(r, 1500)); [...page().querySelectorAll("header nav button")].find((b) => b.textContent.includes(${JSON.stringify(tab)}))?.click()
       await new Promise((r) => setTimeout(r, 600)); ${then}`,
     wait: 1200,
   })),
@@ -430,7 +434,7 @@ async function shoot(cdp, shot, platform) {
   await sleep(300)
   await waitFor(cdp, "document.readyState === 'complete' && document.getElementById('root')?.childElementCount > 0")
   // The first snapshot is in when the top nav or the update screen's status line shows.
-  await waitFor(cdp, "!!document.querySelector('nav, [role=status]')")
+  await waitFor(cdp, "!!document.querySelector('nav, [role=status], iframe')")
   await evaluate(cdp, "document.fonts.ready.then(() => true)")
   if (shot.run) await evaluate(cdp, `(async () => { ${PRELUDE}; ${shot.run}; return true })()`)
   await sleep(900 + (shot.wait ?? 0))

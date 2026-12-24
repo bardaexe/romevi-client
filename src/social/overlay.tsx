@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { FriendsRail, useChat } from "@romevi/social"
+import { FriendsRail } from "@romevi/social"
 import { ProfileView } from "@romevi/social/profile"
 import { ArrowLeft } from "lucide-react"
 import { Direction } from "radix-ui"
@@ -18,7 +18,6 @@ import { OtherMods } from "@/features/servers/other-mods"
 import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { useOpenProfile } from "@/features/social/open-profile"
 import { SignedOut } from "@/features/social/signed-out"
-import { SupportView } from "@/features/social/support-view"
 import { isRtl, useLocale, useT } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { cn } from "@/lib/utils"
@@ -26,6 +25,7 @@ import { useAccount } from "@/state/account"
 import { scheduleRefresh } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { Bar } from "./bar"
+import { useCompact, useSavedShape } from "./compact"
 import { GameTab } from "./game-tab"
 import { useGiveWay } from "./give-way"
 import { InvitedJoin } from "./invited"
@@ -33,19 +33,34 @@ import { Notices } from "./notices"
 import { OverlaySettingsView } from "./settings-tab"
 import { useWayBack } from "./way-back"
 
-/** Every width: the friends list is always made here, and this shell decides where it shows. */
+/** Every width: the friends list always shows, beside every page. */
 const ALWAYS = "all"
 
-/** Whether the overlay is wanted open; the program is told once the page draws for it. */
+/** Where notices show over the open overlay: the bar's buttons stay free. */
+const UNDER_THE_BAR = { top: 76, right: 16 }
+
+/**
+ * Whether the overlay is wanted open. At every word of the program about it, a change of its shape
+ * included, it waits for a picture of the new state: it is told once the page draws for it.
+ */
 function useShown(): boolean {
   const shown = useSyncExternalStore(onOverlayShown, overlayShown)
   useEffect(() => {
-    // Two frames on: the first may still be of the page before this change.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => void overlayDrawn(shown))
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [shown])
+    let frame = 0
+    const draws = () => {
+      cancelAnimationFrame(frame)
+      // Two frames on: the first may still be of the page before this change.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => void overlayDrawn(overlayShown()))
+      })
+    }
+    draws()
+    const stop = onOverlayShown(draws)
+    return () => {
+      stop()
+      cancelAnimationFrame(frame)
+    }
+  }, [])
   return shown
 }
 
@@ -59,6 +74,7 @@ export function Overlay() {
   const shown = useShown()
   const rtl = isRtl(useLocale())
   const ready = useStore((s) => s.snap !== null)
+  useSavedShape(shown)
   useWayBack(shown)
   useGiveWay()
   useEffect(() => {
@@ -84,31 +100,24 @@ export function Overlay() {
         {/* Also while it is closed: a switch may be refused after the player went back to the game. */}
         <SwitchNotice />
         <Notices shown={shown} />
-        <Toaster position="top-right" theme="dark" containerAriaLabel={t("shell.notifications")} toastOptions={{ className: "!glass !rounded-lg !text-fg !border-line !text-[13px]" }} />
+        <Toaster position="top-right" offset={shown ? UNDER_THE_BAR : undefined} theme="dark" containerAriaLabel={t("shell.notifications")} toastOptions={{ className: "!glass !rounded-lg !text-fg !border-line !text-[13px]" }} />
       </TooltipProvider>
     </Direction.Provider>
   )
 }
 
-/** The frame. The friends list stays made while it is closed, so what was being written is kept. */
+/** The frame: the page, and the friends list beside it in either shape. The list stays made while it is closed, so what was being written is kept. */
 function Shell({ shown, children }: { shown: boolean; children: ReactNode }) {
-  const view = useStore((s) => s.view)
   const signedIn = useAccount((s) => s.account !== null)
   const loaded = useAccount((s) => s.loaded)
-  const setView = useStore((s) => s.setView)
-  const { shown: conversation } = useChat()
-  // Narrow frames have the list on its own tab only: a conversation opened elsewhere goes there.
-  useEffect(() => {
-    if (conversation && !matchMedia("(min-width: 1280px)").matches) setView("friends")
-  }, [conversation, setView])
-  const friends = view === "friends"
+  const { compact } = useCompact()
   return (
     <div hidden={!shown} className="fixed inset-0">
-      <div className="flex h-full flex-col">
+      <div className={cn("flex h-full flex-col", compact && "overflow-hidden rounded-b-[16px] border border-t-0 border-line")}>
         <Bar />
         <div className="flex min-h-0 flex-1">
-          <main className={cn("relative min-w-0 flex-1 overflow-hidden", friends ? "bg-black/35" : "bg-page")}>{children}</main>
-          <div className={cn("w-[clamp(248px,20vw,320px)] shrink-0 bg-page", !friends && "max-[1279px]:hidden")}>
+          <main className="relative min-w-0 flex-1 overflow-hidden bg-page">{children}</main>
+          <div className="w-[clamp(280px,20vw,320px)] shrink-0 bg-page">
             {signedIn ? <FriendsRail media={ALWAYS} className="flex h-full" /> : <div className="h-full border-s border-line">{loaded && <SignIn />}</div>}
           </div>
         </div>
@@ -133,11 +142,9 @@ function Page() {
   const view = useStore((s) => s.view)
   const profile = useOpenProfile((s) => s.user)
   if (profile) return <Profile user={profile} />
-  if (view === "servers") return <ServersView />
   if (view === "library") return <GameTab />
   if (view === "settings") return <OverlaySettingsView />
-  if (view === "support") return <SupportView />
-  return null
+  return <ServersView />
 }
 
 /** Someone's profile, as the portal shows it. */

@@ -52,6 +52,8 @@ pub(crate) trait Program: Send + Sync {
 static PROGRAM: Mutex<Option<Box<dyn Program>>> = Mutex::new(None);
 /// The key, its name and the pad's buttons ([`set_keys`]).
 static KEYS: Mutex<Option<(u32, String, u32)>> = Mutex::new(None);
+/// The player has it as a panel ([`set_compact`]).
+static COMPACT: AtomicBool = AtomicBool::new(false);
 /// The running game's package, whose `romevi-nui.exe` draws the overlay.
 static PACKAGE: Mutex<Option<Package>> = Mutex::new(None);
 
@@ -79,6 +81,16 @@ pub(crate) fn set_program(program: impl Program + 'static) {
 /// What opens the overlay, from the saved settings at start and at each change.
 pub(crate) fn set_keys(key: u32, name: &str, pad_buttons: u32) {
     *lock(&KEYS) = Some((key, name.to_owned(), pad_buttons));
+}
+
+/// Whether the player has the overlay as a panel instead of over the whole screen, from the saved
+/// settings at start and at each change.
+pub(crate) fn set_compact(compact: bool) {
+    COMPACT.store(compact, Ordering::Release);
+}
+
+pub(crate) fn is_compact() -> bool {
+    COMPACT.load(Ordering::Acquire)
 }
 
 /// A game that runs, for as long as this is held: its overlay's program is of its package, and
@@ -180,9 +192,37 @@ pub(super) fn answer(ask: Ask) -> Result<Value, String> {
         "picture": picture,
         "input": input,
         "problem": host.problem,
+        // The shape the game draws its opening in, before there is a page.
+        "compact": is_compact(),
+        // Its words in the player's language; the game has the English of any left out.
+        "text": opening(),
+        "rtl": crate::core::i18n::current().is_some_and(|pack| pack.rtl),
         // The game opens it when this grew since its last look.
         "open": CALLED_UP.load(Ordering::Acquire),
     }))
+}
+
+/// The words of the overlay's opening, which the game draws itself. `{key}` stays for the game to
+/// put its key sign there.
+fn opening() -> Value {
+    use crate::core::i18n::localize;
+    json!({
+        "opening.title": localize(msg_str!("Opening ROME VI")),
+        "opening.slow": localize(msg_str!(
+            "This is taking longer than usual. The game may still be preparing its shaders."
+        )),
+        "opening.waiting": localize(msg_str!("Waiting for the ROME VI launcher to start.")),
+        "opening.cancel": localize(&msg!("{key} to cancel", key = "{key}")),
+        "opening.failed": localize(msg_str!("ROME VI did not open")),
+        "opening.late": localize(msg_str!(
+            "It took too long. The game may still be busy preparing its shaders. Try again in a moment."
+        )),
+        "opening.ended": localize(msg_str!(
+            "The part of ROME VI that draws this page closed unexpectedly."
+        )),
+        "opening.again": localize(msg_str!("Try again")),
+        "opening.close": localize(msg_str!("Close")),
+    })
 }
 
 /// When the messages were counted last, and what had happened by then.
@@ -275,16 +315,20 @@ mod tests {
             fn end(&self) {}
         }
         set_program(Started);
-        let answer = answer(Ask {
+        let mut answer = answer(Ask {
             start: true,
             width: 1920,
             height: 1080,
         })
         .unwrap();
+        // The opening's words, with the key's place left for the game.
+        let text = answer.as_object_mut().unwrap().remove("text").unwrap();
+        assert_eq!(text["opening.title"], "Opening ROME VI");
+        assert!(text["opening.cancel"].as_str().unwrap().contains("{key}"));
         assert_eq!(
             answer,
             json!({ "key": 36, "keyName": "Home", "padButtons": 0x3000, "unread": 0,
-                    "picture": "picture", "input": "input", "problem": null, "open": 0 })
+                    "picture": "picture", "input": "input", "problem": null, "compact": false, "rtl": false, "open": 0 })
         );
         call_up();
         let ask = Ask {

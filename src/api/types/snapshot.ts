@@ -278,6 +278,8 @@ export interface OverlaySettings {
   key_name: string
   /** Both of a controller's sticks held pressed open it too. */
   pad: boolean
+  /** A panel from the top, with the game clear around it, instead of the whole screen. */
+  compact: boolean
 }
 
 /** The player's voice settings, as the launcher saves them and the game reads them. */

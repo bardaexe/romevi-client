@@ -7,7 +7,7 @@
 
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { inGame } from "@/lib/shell"
+import { framed, inGame } from "@/lib/shell"
 import { LauncherSocial } from "@/features/social/host"
 import { useStore } from "@/state/store"
 import { followInputKind } from "./input-kind"
@@ -17,16 +17,19 @@ import { Preview } from "./preview"
 import "./overlay.css"
 
 document.documentElement.dataset.overlay = ""
-useStore.setState({ view: "friends" })
+useStore.setState({ view: "servers" })
 followInputKind()
 // Only its engine draws icons as pictures of their own.
 if (inGame) paintIcons()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <LauncherSocial>
-      {!inGame && <Preview />}
-      <Overlay />
-    </LauncherSocial>
+    {inGame || framed ? (
+      <LauncherSocial>
+        <Overlay />
+      </LauncherSocial>
+    ) : (
+      <Preview />
+    )}
   </StrictMode>,
 )

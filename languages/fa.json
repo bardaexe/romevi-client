@@ -2177,6 +2177,10 @@
         "refuse": "اشتراک نگذار",
         "failed": "پاسخت به پورتال ROME VI نرسید: {error}"
       }
+    },
+    "club": {
+      "compact": "فشرده",
+      "fullScreen": "تمام‌صفحه"
     }
   },
   "launcher": {

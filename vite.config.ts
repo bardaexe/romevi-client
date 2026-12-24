@@ -10,16 +10,21 @@ import { defineConfig } from "vite"
 /** The style sheet of the overlay in the game, which its own engine draws. */
 const OVERLAY_SHEET = /^assets\/social-.*\.css$/
 
+/** What of the overlay's width is not its page's: the friends list and the page's two sides, in rem. */
+const BESIDE_THE_PAGE = 26
+/** A container query's width, as Tailwind writes them. */
+const CONTAINER = /@container\s*\(([^)]*?)([\d.]+)rem\)/g
+
 /**
  * The overlay's engine reads no container queries: in its style sheet each `@container` with a width
- * becomes the media query of the same width. The window's sheet keeps them.
+ * becomes a media query, of that width and what lies beside the page. The window's sheet keeps them.
  */
 const overlayMediaQueries = {
   name: "overlay-media-queries",
   generateBundle(_options: unknown, bundle: Record<string, { type: string; fileName: string; source?: string | Uint8Array }>) {
     const sheets = Object.values(bundle).filter((file) => OVERLAY_SHEET.test(file.fileName))
     if (!sheets.length) throw new Error("the overlay's style sheet was not built")
-    for (const sheet of sheets) sheet.source = String(sheet.source).replaceAll(/@container\s*\(/g, "@media (")
+    for (const sheet of sheets) sheet.source = String(sheet.source).replaceAll(CONTAINER, (_, before: string, width: string) => `@media (${before}${Number(width) + BESIDE_THE_PAGE}rem)`)
   },
 }
 

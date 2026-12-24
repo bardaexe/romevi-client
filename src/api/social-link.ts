@@ -54,19 +54,40 @@ export function onOverlayChange(listener: () => void): () => void {
 /** Whether the overlay is wanted open, as the program says it (`window.romeviSocial`). */
 interface Shown {
   open: boolean
+  /** It is the panel now; unset by a program from before there was one. */
+  compact?: boolean
 }
 const SHOWN_EVENT = "romevi-social"
 type OverlayWindow = Window & { romeviSocial?: Shown }
 
 /** In a browser: open from the start, toggled as the game's key does. */
-const preview: Shown = { open: true }
+const preview: Shown = { open: true, compact: false }
 
 /** Whether the overlay is wanted open now. */
 export function overlayShown(): boolean {
   return inGame ? !!(window as OverlayWindow).romeviSocial?.open : preview.open
 }
 
-/** Calls `listener` when the overlay is wanted open or closed; returns the way to stop. */
+/** Whether the page is drawn in the panel now, not over the whole screen. */
+export function overlayCompact(): boolean {
+  return !!(inGame ? (window as OverlayWindow).romeviSocial : preview)?.compact
+}
+
+/** Whether the program that draws the page knows the panel: one from before it is always the whole screen. */
+export function overlayHasCompact(): boolean {
+  return (inGame ? (window as OverlayWindow).romeviSocial : preview)?.compact !== undefined
+}
+
+/** Makes the picture the panel or the whole screen: the program says it back (`onOverlayShown`). */
+export async function setOverlayCompact(compact: boolean) {
+  if (inGame) await post("/host/compact", compact).catch(() => undefined)
+  else {
+    preview.compact = compact
+    window.dispatchEvent(new Event(SHOWN_EVENT))
+  }
+}
+
+/** Calls `listener` when the overlay is wanted open or closed, or changes its shape; returns the way to stop. */
 export function onOverlayShown(listener: () => void): () => void {
   window.addEventListener(SHOWN_EVENT, listener)
   return () => window.removeEventListener(SHOWN_EVENT, listener)

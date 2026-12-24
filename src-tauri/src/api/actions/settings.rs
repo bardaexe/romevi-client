@@ -456,6 +456,7 @@ impl PlayPatch {
             saved.overlay = value.checked()?;
             let overlay = &saved.overlay;
             crate::online::overlay::set_keys(overlay.key, &overlay.key_name, overlay.pad_buttons());
+            crate::online::overlay::set_compact(overlay.compact);
         }
         Ok(())
     }

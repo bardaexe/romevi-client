@@ -583,4 +583,5 @@ pub(super) fn tell_games(saved: &Saved) {
         &saved.overlay.key_name,
         saved.overlay.pad_buttons(),
     );
+    crate::online::overlay::set_compact(saved.overlay.compact);
 }

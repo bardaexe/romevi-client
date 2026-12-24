@@ -24,6 +24,9 @@ pub(crate) struct OverlaySettings {
     pub(crate) key_name: String,
     /// Holding both of a pad's sticks pressed for a moment opens it too.
     pub(crate) pad: bool,
+    /// It hangs from the top as a panel, with the game clear around it, instead of over the whole
+    /// screen.
+    pub(crate) compact: bool,
 }
 
 impl Default for OverlaySettings {
@@ -32,6 +35,7 @@ impl Default for OverlaySettings {
             key: DEFAULT_KEY,
             key_name: DEFAULT_KEY_NAME.to_owned(),
             pad: true,
+            compact: false,
         }
     }
 }

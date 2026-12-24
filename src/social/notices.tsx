@@ -14,8 +14,8 @@ interface Heard {
 }
 
 /**
- * While the overlay is closed: a new message, or an answer from support, shows for a moment over
- * the game. Open, the friends list and Support show it.
+ * While the overlay is closed: a new message shows for a moment over the game. Open, the friends
+ * list shows it.
  */
 export function Notices({ shown }: { shown: boolean }) {
   const t = useT()
@@ -23,7 +23,6 @@ export function Notices({ shown }: { shown: boolean }) {
   useEffect(() => {
     if (shown) return void toast.dismiss()
     return subscribe((event: Heard) => {
-      if (event.type === "ticket_updated") return void toast(t("club.ticket"))
       const { message } = event
       const arrived = event.type === "message.new" || event.type === "notification.message_new"
       if (!arrived || !message?.user || message.type === "system" || message.user.id === me) return

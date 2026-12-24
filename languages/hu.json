@@ -2202,6 +2202,10 @@
         "offline": "Ez a szerver most nem fut.",
         "loading": "Szerver keresése…"
       }
+    },
+    "club": {
+      "compact": "Kompakt",
+      "fullScreen": "Teljes képernyő"
     }
   },
   "launcher": {

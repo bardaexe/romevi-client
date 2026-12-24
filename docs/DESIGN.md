@@ -530,18 +530,25 @@ with its answers, the reply box and *Close ticket*.
 
 `src/social/`, a second page of the launcher (`social.html`), drawn over the running game by the
 game's own program and answered by the launcher (`src-tauri/src/window/social/`). It is the same
-app: the friends list, Servers, Support, the settings and the build's pages are the window's own
+app: the friends list, Servers, the settings and the build's pages are the window's own
 components, in another frame. What it may ask of the launcher is the table in
 `src-tauri/src/api/social.rs`: nothing about installing, changing or removing builds, no folders. To
 players it is ROME VI: no text, commit note or picture calls it by our old working title, another company's mark.
 
 - Home opens it (Settings › Shaders and launch › Key for ROME VI in the game; both of a controller's sticks held
   pressed too). The game slides it down and up; the page itself does not move.
-- A bar like the window's (`h-16 bg-page`): the mark, the tabs FRIENDS · SERVERS · GAME · SETTINGS ·
-  SUPPORT in the top nav's type with an accent dot on Friends while something waits, the account's
-  picture (its settings), and a close button.
-- The portal's friends list down the edge (`w-[clamp(248px,20vw,320px)]`), on every tab from 1280 px
-  of frame, else on Friends alone. On Friends the game shows beside it, darkened (`bg-black/35`).
+- Two shapes, the last one used kept by the launcher (`overlay.compact`): full screen, and *Compact*, a
+  panel that hangs from the middle of the top edge, at most 880 × 640 and 78 % of the screen each way,
+  with the game clear around it and neither dimmed nor blurred. Its bottom corners are 16 px round, with
+  a line in `border-line` along its sides and bottom. Both slide from the top, and one grows or shrinks
+  into the other; the game's program gives the size (`src/social/compact.ts`).
+- A bar like the window's (`h-16 bg-page`): the mark, the tabs SERVERS · GAME · SETTINGS in the top nav's
+  type, the account's picture (its settings), the button to the other shape (its tooltip names it) and
+  the close button. It opens on Servers, then on the tab last used. Support is the window's and the
+  portal's, not the overlay's.
+- The portal's friends list down the edge (`w-[clamp(280px,20vw,320px)]`), beside every page in either
+  shape: requests, groups, adding, search, blocked people, and a conversation in its place.
+- Compact: the pages' sides are 24 px instead of 48, and Settings has its sections in a row on top.
 - Servers: Join is Switch while the game is on a server. During a switch every Join is off, a friend's
   too; the overlay closes itself when the game's cover goes up, and stays if it is opened again under
   it. A refused switch says why, open or closed. The page of the server played on has *Leave the
@@ -553,17 +560,19 @@ players it is ROME VI: no text, commit note or picture calls it by our old worki
   its launcher's, and are not in it.
 - Someone's profile opens over the tab's page, as the portal shows it. Nothing opens a browser over
   the game but signing in; a web link is copied, and a notice says so.
-- Escape goes back one step (a dialog, a profile, a conversation, a ticket, a server's page), then
-  closes it. Closed, only notices show: a new message, an answer from support (top right).
+- Escape goes back one step (a dialog, a profile, a conversation, a server's page), then
+  closes it. Closed, only notices show: a new message (top right).
 - Signed out, the friends list asks for the sign-in and says that ROME VI never asks for a password,
   a code or a payment in the game.
 - Its engine is not a browser: no `:has()`, container units, subgrid, `mask-image` or
   `Element.animate` in what is only its own; `overlay.css` and `icon-colour.ts` hold what it needs
   otherwise. Check a change to it in the engine too, not in a browser alone.
-- In a browser: `/social.html` over a picture of the game, with the mock; Home opens and closes it.
+- In a browser: `/social.html` over a picture of the game, with the mock, in a frame of the size it has in
+  the game; Home opens and closes it, `?compact=1` starts with the panel.
 
-![The overlay on Friends](design/screens/social-friends-windows.png)
 ![The overlay on Servers](design/screens/social-servers-windows.png)
+![The overlay as a panel](design/screens/social-compact-windows.png)
+![The panel with a conversation](design/screens/social-compact-chat-windows.png)
 ![The overlay on Game](design/screens/social-game-windows.png)
 ![The overlay on Settings](design/screens/social-settings-windows.png)
 
