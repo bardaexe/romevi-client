@@ -197,7 +197,9 @@
       "exampleProject": "示例项目 {n}",
       "errors": {
         "copyFailed": "无法复制文本。"
-      }
+      },
+      "updating": "正在更新",
+      "asOf": "{time} 的数据"
     },
     "dialogs": {
       "found": {
@@ -2679,6 +2681,14 @@
     "Don't share": "不分享",
     "You can change this at any time on the ROME VI portal.": "你可以随时在 ROME VI 门户中更改。",
     "{seconds} s left": "剩余 {seconds} 秒",
-    "Close": "关闭"
+    "Close": "关闭",
+    "Opening ROME VI": "正在打开 ROME VI",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "花费的时间比平时长。游戏可能仍在准备着色器。",
+    "Waiting for the ROME VI launcher to start.": "正在等待 ROME VI 启动器启动。",
+    "{key} to cancel": "按 {key} 取消",
+    "ROME VI did not open": "ROME VI 未能打开",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "耗时过长。游戏可能仍在忙于准备着色器。请稍后再试。",
+    "The part of ROME VI that draws this page closed unexpectedly.": "ROME VI 中负责绘制此页面的部分意外关闭。",
+    "Try again": "重试"
   }
 }

@@ -197,7 +197,9 @@
       "exampleProject": "範例專案 {n}",
       "errors": {
         "copyFailed": "無法複製文字。"
-      }
+      },
+      "updating": "正在更新",
+      "asOf": "{time} 的資料"
     },
     "dialogs": {
       "found": {
@@ -2679,6 +2681,14 @@
     "Don't share": "不分享",
     "You can change this at any time on the ROME VI portal.": "你可以隨時在 ROME VI 入口網站中變更。",
     "{seconds} s left": "剩餘 {seconds} 秒",
-    "Close": "關閉"
+    "Close": "關閉",
+    "Opening ROME VI": "正在開啟 ROME VI",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "花費的時間比平常久。遊戲可能仍在準備著色器。",
+    "Waiting for the ROME VI launcher to start.": "正在等待 ROME VI 啟動器啟動。",
+    "{key} to cancel": "按 {key} 取消",
+    "ROME VI did not open": "ROME VI 未能開啟",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "耗時過久。遊戲可能仍在忙著準備著色器。請稍後再試。",
+    "The part of ROME VI that draws this page closed unexpectedly.": "ROME VI 中負責繪製此頁面的部分意外關閉。",
+    "Try again": "重試"
   }
 }

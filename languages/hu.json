@@ -201,7 +201,9 @@
       "exampleProject": "Mintaprojekt {n}",
       "errors": {
         "copyFailed": "Nem sikerült másolni a szöveget."
-      }
+      },
+      "updating": "Frissítés",
+      "asOf": "Ekkori adat: {time}"
     },
     "dialogs": {
       "found": {
@@ -2729,6 +2731,14 @@
     "Close": "Bezárás",
     "This server is not running right now.": "Ez a szerver most nem fut.",
     "This server is not on the server list: it may be private or gone.": "Ez a szerver nincs a szerverlistán: lehet, hogy privát, vagy már nem létezik.",
-    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "A ROME VI még ellenőrzi, milyen más modok vannak a játékban. Próbáld újra egy kicsit később."
+    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "A ROME VI még ellenőrzi, milyen más modok vannak a játékban. Próbáld újra egy kicsit később.",
+    "Opening ROME VI": "A ROME VI megnyitása",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "Ez a szokásosnál tovább tart. Lehet, hogy a játék még a shadereit készíti elő.",
+    "Waiting for the ROME VI launcher to start.": "Várakozás a ROME VI launcher indulására.",
+    "{key} to cancel": "{key}: megszakítás",
+    "ROME VI did not open": "A ROME VI nem nyílt meg",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Túl sokáig tartott. Lehet, hogy a játék még a shadereit készíti elő. Próbáld újra egy kicsit később.",
+    "The part of ROME VI that draws this page closed unexpectedly.": "A ROME VI azon része, amely ezt az oldalt rajzolja, váratlanul bezárult.",
+    "Try again": "Próbáld újra"
   }
 }

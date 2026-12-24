@@ -32,6 +32,11 @@ pub const RUNS: &str = "runs";
 pub const ORDERS: &str = "orders";
 /// How often the launcher called the overlay up.
 pub const OPEN: &str = "open.json";
+/// What the game on a server says of its connection, with its `switch`.
+pub const SAYS: &str = "says.json";
+/// A request the game makes once, and the answer to it.
+pub const ASKS: &str = "asks.json";
+pub const ASKED: &str = "asked.json";
 
 const POLL: Duration = Duration::from_millis(200);
 const ATTACH_TRIES: usize = 300;
@@ -45,6 +50,11 @@ pub fn put(file: &Path, value: &Value) {
     let part = file.with_extension("part");
     std::fs::write(&part, value.to_string()).unwrap();
     std::fs::rename(part, file).unwrap();
+}
+
+/// What the test put into `file` for the game.
+fn kept(file: &str) -> Option<Value> {
+    serde_json::from_slice(&std::fs::read(root().join(file)).ok()?).ok()
 }
 
 /// The runtime: loads its mods, then plays until it is closed.
@@ -104,8 +114,17 @@ pub fn game() {
         if overlay["value"]["open"].is_u64() {
             put(&root().join(OPEN), &overlay["value"]["open"]);
         }
-        let says = json!({ "op": "switch", "protocol": "41", "in_place": false, "why": "a stand-in",
-                           "in_world": run["server"].is_string() });
+        let mut says = json!({ "op": "switch", "protocol": "41", "in_place": false, "why": "a stand-in",
+                               "in_world": run["server"].is_string() });
+        if run["server"].is_string() {
+            if let Some(Value::Object(connection)) = kept(SAYS) {
+                says.as_object_mut().unwrap().extend(connection);
+            }
+            if let Some(asks) = kept(ASKS) {
+                std::fs::remove_file(root().join(ASKS)).unwrap();
+                put(&root().join(ASKED), &link.ask(&asks));
+            }
+        }
         let answer = link.ask(&says);
         for order in [&answer["value"]["switch"], &answer["value"]["leave"]] {
             if let Some(id) = order["id"].as_u64() {

@@ -201,7 +201,9 @@
       "exampleProject": "Beispielprojekt {n}",
       "errors": {
         "copyFailed": "Der Text konnte nicht kopiert werden."
-      }
+      },
+      "updating": "Wird aktualisiert",
+      "asOf": "Von {time}"
     },
     "dialogs": {
       "found": {
@@ -2729,6 +2731,14 @@
     "Close": "Schließen",
     "This server is not running right now.": "Dieser Server läuft gerade nicht.",
     "This server is not on the server list: it may be private or gone.": "Dieser Server steht nicht auf der Serverliste: Vielleicht ist er privat oder es gibt ihn nicht mehr.",
-    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "ROME VI prüft noch, welche anderen Mods im Spiel sind. Versuche es gleich noch einmal."
+    "ROME VI is still looking which other mods are in the game. Try again in a moment.": "ROME VI prüft noch, welche anderen Mods im Spiel sind. Versuche es gleich noch einmal.",
+    "Opening ROME VI": "ROME VI wird geöffnet",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "Das dauert länger als sonst. Das Spiel bereitet vielleicht noch seine Shader vor.",
+    "Waiting for the ROME VI launcher to start.": "Warten auf den Start des ROME-VI-Launchers.",
+    "{key} to cancel": "{key} zum Abbrechen",
+    "ROME VI did not open": "ROME VI wurde nicht geöffnet",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Es hat zu lange gedauert. Das Spiel bereitet vielleicht noch seine Shader vor. Versuche es gleich noch einmal.",
+    "The part of ROME VI that draws this page closed unexpectedly.": "Der Teil von ROME VI, der diese Seite zeichnet, wurde unerwartet beendet.",
+    "Try again": "Erneut versuchen"
   }
 }

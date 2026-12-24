@@ -88,6 +88,7 @@ match = [
     "src-tauri/src/online/tickets.rs",
     "src-tauri/src/api/social.rs",
     "src-tauri/src/online/kept.rs",
+    "src-tauri/src/online/connection.rs",
     "src-tauri/src/online/remembered/**",
     "src-tauri/src/online/overlay.rs",
     "src-tauri/src/settings/overlay.rs",

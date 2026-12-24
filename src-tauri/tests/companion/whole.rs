@@ -31,6 +31,8 @@ const LISTED_NAME: &str = "Vice Nights";
 /// ROME VI's first DLL, of the version the player has in the mods folder and of the newer one.
 const OLD_FIRST: &str = "ours";
 const NEW_FIRST: &str = "ours, newer";
+/// Why the game lost its server, in its words.
+const LOST: &str = "The connection to the server was lost.";
 const SERVER: &str = "127.0.0.1:46060";
 /// The protocol of the server, and how the launcher's own tests are asked to be it.
 const PROTOCOL: &str = "17";
@@ -52,6 +54,23 @@ impl Drop for Ours {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+/// The server, once it answers. Its end is a server that was killed.
+fn start_server(program: &Path) -> Ours {
+    let server = Ours(
+        Command::new(program)
+            .args([SERVER_TEST, "--exact", "--ignored"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait("the server", || {
+        UdpSocket::bind(SERVER).is_err().then_some(())
+    });
+    server
 }
 
 fn wait<Found>(what: &str, look: impl Fn() -> Option<Found>) -> Found {
@@ -340,18 +359,7 @@ pub fn run(this: &Path) {
     sign_in(&at("roaming"));
     let portal = portal(newer(this));
     let discord = Discord::start();
-    let _server = Ours(
-        Command::new(server)
-            .args([SERVER_TEST, "--exact", "--ignored"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    wait("the server", || {
-        UdpSocket::bind(SERVER).is_err().then_some(())
-    });
+    let running = start_server(&server);
 
     let first = Command::new(&program)
         .args(ARGUMENTS)
@@ -481,9 +489,63 @@ pub fn run(this: &Path) {
     });
     assert_eq!(last()["party"]["id"], LISTED);
     assert_eq!(last()["secrets"]["join"], format!("romevi-join:{LISTED}"));
-    whole.act("play", "leave_server");
+
+    // The server is killed: its lease says so before the game does, and Discord shows nothing of it.
+    let connection = || whole.call("snapshot", json!({}))["play"]["connection"].clone();
+    let is = |state: &str| {
+        wait(&format!("the connection: {state}"), || {
+            (connection()["state"] == state).then_some(())
+        });
+    };
+    let says = |now: Value| put(&root.join(SAYS), &now);
+    let asks = |request: Value| {
+        let _ = std::fs::remove_file(root.join(ASKED));
+        put(&root.join(ASKS), &request);
+        wait("the launcher's answer", || read(&root.join(ASKED)))
+    };
+    says(json!({ "connection": "connected" }));
+    is("connected");
+    drop(running);
+    is("lost");
+    wait("nothing in Discord of a lost server", || {
+        last().is_null().then_some(())
+    });
+    says(json!({ "connection": "lost", "seconds_left": 42 }));
+    wait("the seconds the game still tries", || {
+        (connection()["seconds_left"].as_u64()? <= 42).then_some(())
+    });
+
+    // It is back in time: the same run of the game is on it again.
+    let running = start_server(&server);
+    let rejoins = json!({ "op": "join", "address": SERVER, "role": "guest", "protocol": PROTOCOL });
+    assert_eq!(asks(rejoins)["ok"], true);
+    says(json!({ "connection": "connected" }));
+    is("connected");
+    wait("the server in Discord again", || {
+        (last()["details"] == LISTED_NAME).then_some(())
+    });
+    assert_eq!(std::fs::read_dir(root.join(RUNS)).unwrap().count(), 4);
+
+    // It is not back in time: the game goes back to single player, and the player reads why there.
+    drop(running);
+    says(json!({ "connection": "lost", "seconds_left": 1 }));
+    let lost = asks(json!({ "op": "server-lost", "reason": LOST }));
+    assert_eq!(lost["ok"], true, "{lost}");
     let again = whole.game(5);
     assert_eq!(again["mods"], single["mods"]);
+    assert_eq!(again["server"], Value::Null);
+    let play = wait("why the game is in single player", || {
+        let play = whole.call("snapshot", json!({}))["play"].clone();
+        play["switch_error"].is_object().then_some(play)
+    });
+    assert_eq!(play["switch_error"]["text"], LOST);
+    assert_eq!(
+        (&play["address"], &play["connection"]),
+        (&json!(""), &Value::Null)
+    );
+    wait("nothing in Discord in single player", || {
+        last().is_null().then_some(())
+    });
 
     // The game closes, and the launcher beside it ends.
     let pid = again["pid"].to_string();
@@ -503,7 +565,6 @@ pub fn run(this: &Path) {
     assert_eq!(discord.connections(), 0);
     assert_eq!(holds("player/title/story"), "the player's");
     assert_eq!(std::fs::read_dir(at("runtime/mods")).unwrap().count(), 2);
-    drop(_server);
     let _ = std::fs::remove_dir_all(&root);
     println!("the launcher beside another's game: ok");
 }

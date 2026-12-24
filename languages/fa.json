@@ -201,7 +201,9 @@
       "exampleProject": "پروژهٔ نمونه {n}",
       "errors": {
         "copyFailed": "متن کپی نشد."
-      }
+      },
+      "updating": "در حال به‌روزرسانی",
+      "asOf": "مربوط به {time}"
     },
     "dialogs": {
       "found": {
@@ -2701,6 +2703,14 @@
     "Don't share": "اشتراک نگذار",
     "You can change this at any time on the ROME VI portal.": "هر وقت بخواهی می‌توانی این را در پورتال ROME VI تغییر دهی.",
     "{seconds} s left": "{seconds} ثانیه مانده",
-    "Close": "بستن"
+    "Close": "بستن",
+    "Opening ROME VI": "در حال باز کردن ROME VI",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "این کار بیشتر از معمول طول می‌کشد. شاید بازی هنوز در حال آماده‌سازی شیدرهایش باشد.",
+    "Waiting for the ROME VI launcher to start.": "در انتظار شروع لانچر ROME VI.",
+    "{key} to cancel": "{key} برای لغو",
+    "ROME VI did not open": "ROME VI باز نشد",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "بیش از حد طول کشید. شاید بازی هنوز مشغول آماده‌سازی شیدرهایش باشد. کمی بعد دوباره امتحان کنید.",
+    "The part of ROME VI that draws this page closed unexpectedly.": "بخشی از ROME VI که این صفحه را نمایش می‌دهد به‌طور غیرمنتظره بسته شد.",
+    "Try again": "تلاش دوباره"
   }
 }

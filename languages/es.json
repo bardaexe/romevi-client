@@ -201,7 +201,9 @@
       "exampleProject": "Proyecto de ejemplo {n}",
       "errors": {
         "copyFailed": "No se pudo copiar el texto."
-      }
+      },
+      "updating": "Actualizando",
+      "asOf": "De las {time}"
     },
     "dialogs": {
       "found": {
@@ -2701,6 +2703,14 @@
     "Don't share": "No compartir",
     "You can change this at any time on the ROME VI portal.": "Puedes cambiarlo cuando quieras en el portal de ROME VI.",
     "{seconds} s left": "Quedan {seconds} s",
-    "Close": "Cerrar"
+    "Close": "Cerrar",
+    "Opening ROME VI": "Abriendo ROME VI",
+    "This is taking longer than usual. The game may still be preparing its shaders.": "Está tardando más de lo normal. Puede que el juego aún esté preparando sus sombreadores.",
+    "Waiting for the ROME VI launcher to start.": "Esperando a que se inicie el launcher de ROME VI.",
+    "{key} to cancel": "{key} para cancelar",
+    "ROME VI did not open": "ROME VI no se abrió",
+    "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Tardó demasiado. Puede que el juego aún esté preparando sus sombreadores. Inténtalo de nuevo en un momento.",
+    "The part of ROME VI that draws this page closed unexpectedly.": "La parte de ROME VI que dibuja esta página se cerró inesperadamente.",
+    "Try again": "Reintentar"
   }
 }
