@@ -57,10 +57,22 @@ pub(crate) async fn public_servers(
     offset: Option<usize>,
 ) -> Result<crate::online::servers::Page, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        crate::online::servers::fetch(query.as_deref().unwrap_or(""), offset.unwrap_or(0))
+        match (query.as_deref().unwrap_or(""), offset.unwrap_or(0)) {
+            ("", 0) => crate::online::servers::list(),
+            (query, offset) => crate::online::servers::fetch(query, offset),
+        }
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// The last known account, friends, conversations, tickets and servers (online/remembered/), each
+/// with when it was so: what a page shows before it asks for them. No request is made.
+#[tauri::command]
+pub(crate) async fn remembered() -> Result<crate::online::remembered::Start, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::remembered::start)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// The ROME VI server running on this PC (romevi/local.rs), or null. A quick look (half a

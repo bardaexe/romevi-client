@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::remembered::{self, Flights, Kind};
+
 /// HTTP status: no such thing on the portal.
 const NOT_FOUND: u16 = 404;
 /// HTTP status: the portal asks this network to slow down.
@@ -236,6 +238,29 @@ pub fn by_id(id: &str) -> Result<Joinable, String> {
 
 fn agent() -> ureq::Agent {
     SERVERS_HTTP.agent()
+}
+
+/// The whole list: from here while it was asked for just now, else from the portal, which one
+/// request asks at a time. Joining never reads it ([`by_id`]).
+pub fn list() -> Result<Page, String> {
+    static ON_ITS_WAY: Flights<Result<Page, String>> = Flights::new();
+    let here = remembered::here();
+    let known = || {
+        let known = here.current("", &Kind::Servers, None)?;
+        serde_json::from_value(known).ok()
+    };
+    let read = || {
+        if let Some(known) = known() {
+            return Ok(known);
+        }
+        let changes = here.changes();
+        let page = fetch("", 0)?;
+        if let Ok(value) = serde_json::to_value(&page) {
+            here.keep("", &Kind::Servers, value, Some(0), changes);
+        }
+        Ok(page)
+    };
+    ON_ITS_WAY.ask(&Kind::Servers.key(), || 0, read)
 }
 
 /// Reads one page of the list. Errors are sentences for the window.

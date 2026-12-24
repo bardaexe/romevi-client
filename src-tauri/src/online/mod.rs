@@ -34,6 +34,8 @@
 //! - [`link_progress`]: how far a game got on its pipe, for the launcher's start record.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows.
+//! - [`remembered`]: the last known server list, friends and messages, shown before the portal
+//!   answers.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
 //! - [`preflight`]: every join made by the launcher first, before the game starts into it.
@@ -66,6 +68,7 @@ pub(crate) mod preflight;
 pub(crate) mod profiles;
 pub(crate) mod punch;
 pub(crate) mod quic;
+pub(crate) mod remembered;
 mod sealed;
 pub(crate) mod server_info;
 pub(crate) mod servers;

@@ -65,6 +65,7 @@ pub(crate) fn run() {
             crate::api::commands::snapshot,
             commands::act,
             crate::api::commands::public_servers,
+            crate::api::commands::remembered,
             crate::api::commands::local_server,
             crate::api::commands::lan_servers,
             crate::api::commands::social,

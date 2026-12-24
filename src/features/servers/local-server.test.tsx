@@ -80,7 +80,7 @@ afterEach(() => {
 const list = (servers: ServerListing[] = []) =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <ServerList servers={servers} error={null} busy={false} load={async () => undefined} local={useLocalServer.getState().server} />
+      <ServerList servers={servers} at={Date.now()} error={null} busy={false} load={async () => undefined} local={useLocalServer.getState().server} />
     </TooltipProvider>,
   )
 

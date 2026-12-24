@@ -1,10 +1,9 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { publicServers } from "@/api/servers"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { Search, Users } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Country, ServerIcon } from "@/components/ui/picture"
@@ -15,10 +14,12 @@ import type { LocalServer, ServerListing } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AntiCheatNotice } from "@/features/shared/anti-cheat"
 import { PcCheckNotice } from "@/features/shared/pc-check"
+import { Updating, useOld } from "@/features/shared/updating"
 import { CopyButton, Empty, JoinButton } from "./parts"
 import { useLocalServer, useLocalServerPolling } from "./local-server"
 import { NetworkEntries } from "./network"
 import { useOpenServer } from "./open-server"
+import { useServerList } from "./server-list"
 import { ServerPage } from "./server-page"
 
 /** How many of the most used tags the filter offers. */
@@ -38,48 +39,35 @@ const REFRESH_MS = 15_000
  */
 export function ServersView() {
   const open = useOpenServer((s) => s.id)
-  const list = useServerList()
+  const list = useListPolling()
   useLocalServerPolling()
   const local = useLocalServer((s) => s.server)
   return open ? <ServerPage id={open} local={local?.page && local.id === open ? local.page : null} /> : <ServerList {...list} local={local} />
 }
 
-type List = ReturnType<typeof useServerList>
+type List = Pick<ReturnType<typeof useServerList.getState>, "servers" | "at" | "error" | "busy" | "load">
 
-/** The whole list, read when Servers opens and every 15 seconds while it shows. */
-function useServerList() {
-  const [servers, setServers] = useState<ServerListing[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const latest = useRef(0)
-  const load = useCallback(async () => {
-    const id = ++latest.current
-    setBusy(true)
-    try {
-      const page = await publicServers("", 0)
-      if (id !== latest.current) return
-      setServers(page.servers)
-      setError(null)
-    } catch (reason) {
-      if (id !== latest.current) return
-      setError(typeof reason === "string" ? reason : String(reason))
-    } finally {
-      if (id === latest.current) setBusy(false)
-    }
-  }, [])
+/** The list (server-list.ts): the last known when Servers opens, read again then and every 15 seconds while it shows. */
+function useListPolling(): List {
+  const list = useServerList()
+  const { open, load } = list
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load()
-    }, REFRESH_MS)
-    return () => window.clearInterval(timer)
-  }, [load])
-  return { servers, error, busy, load }
+    void open()
+    const seen = () => document.visibilityState === "visible" && void load()
+    const timer = window.setInterval(seen, REFRESH_MS)
+    // Seen again after a while: at once, not at the next turn.
+    document.addEventListener("visibilitychange", seen)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", seen)
+    }
+  }, [open, load])
+  return list
 }
 
 /** The page: the server on this PC (`local`) when one answers, those on the home network, then
  * the portal's list. */
-export function ServerList({ servers: all, error, busy, load, local }: List & { local: LocalServer | null }) {
+export function ServerList({ servers: all, at, error, busy, load, local }: List & { local: LocalServer | null }) {
   const t = useT()
   const [query, setQuery] = useState("")
   const [tag, setTag] = useState<string | null>(null)
@@ -107,6 +95,8 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
           (countryName(server.region) ?? "").toLowerCase().includes(needle)),
     )
   }, [servers, query, tag])
+  // Numbers from before are drawn as such.
+  const old = useOld(at)
   const players = (all ?? []).reduce((n, s) => n + s.players, 0)
 
   return (
@@ -114,12 +104,15 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
       <div data-tauri-drag-region="deep" className="drag h-6 shrink-0" />
       <header className={cn(COLUMN, "flex items-end justify-between gap-6")}>
         <div className="min-w-0">
-          <h2 className="font-display text-section font-semibold text-fg">{t("servers.title")}</h2>
+          <div className="flex items-baseline gap-3">
+            <h2 className="font-display text-section font-semibold text-fg">{t("servers.title")}</h2>
+            <Updating at={at} busy={busy} />
+          </div>
           <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{t("servers.description")}</p>
         </div>
         <div className="flex shrink-0 gap-6 text-right">
-          <Stat label={t("servers.stats.servers")} value={all?.length ?? 0} />
-          <Stat label={t("servers.stats.players")} value={players} />
+          <Stat label={t("servers.stats.servers")} value={all?.length ?? 0} old={old} />
+          <Stat label={t("servers.stats.players")} value={players} old={old} />
         </div>
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
@@ -161,7 +154,7 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
           ) : !servers ? (
             <Loading />
           ) : shown.length ? (
-            shown.map((s) => <Row key={s.id} server={s} />)
+            shown.map((s) => <Row key={s.id} server={s} old={old} />)
           ) : servers.length ? (
             <Empty title={t("servers.noMatch.title")} body={t("servers.noMatch.body")} />
           ) : (
@@ -173,20 +166,21 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, old }: { label: string; value: number; old: boolean }) {
   return (
     <div>
       <div className="text-caption text-fg-3">{label}</div>
-      <div className="text-[20px] leading-[28px] font-semibold text-fg tabular-nums">{formatNumber(value)}</div>
+      <div className={cn("text-[20px] leading-[28px] font-semibold tabular-nums", old ? "text-fg-4" : "text-fg")}>{formatNumber(value)}</div>
     </div>
   )
 }
 
-/** One server, as a row of the portal's list; the whole row opens its page, Join starts the game. */
-function Row({ server }: { server: ServerListing }) {
+/** One server, as a row of the portal's list; the whole row opens its page, Join starts the game. `old`: its
+ * players are from before, so it may have room again. */
+function Row({ server, old }: { server: ServerListing; old: boolean }) {
   const t = useT()
   const show = useOpenServer((x) => x.show)
-  const crowded = server.max_players > 0 && server.players >= server.max_players
+  const crowded = !old && server.max_players > 0 && server.players >= server.max_players
   return (
     // [content-visibility:auto]: rows far off screen cost nothing, as the portal's virtual list.
     <div className="group relative flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-150 [contain-intrinsic-size:auto_68px] [content-visibility:auto] last:border-b-0 hover:bg-fill-1">
@@ -208,7 +202,7 @@ function Row({ server }: { server: ServerListing }) {
           ))}
         </div>
       </div>
-      <Players players={server.players} max={server.max_players} />
+      <Players players={server.players} max={server.max_players} old={old} />
       <Address value={`${server.address}:${server.port}`} />
       <JoinButton id={server.id} name={server.name} full={crowded} />
     </div>
@@ -260,11 +254,11 @@ function LocalEntry({ server }: { server: LocalServer }) {
   )
 }
 
-/** Players over capacity with a 4 px bar, `warn` from 90 %; drops out on a narrow list. */
-function Players({ players, max }: { players: number; max: number }) {
+/** Players over capacity with a 4 px bar, `warn` from 90 %; drops out on a narrow list. Faint when `old`. */
+function Players({ players, max, old = false }: { players: number; max: number; old?: boolean }) {
   const full = max > 0 ? players / max : 0
   return (
-    <div className="hidden w-28 shrink-0 @lg:block">
+    <div className={cn("hidden w-28 shrink-0 @lg:block", old && "opacity-45")}>
       <div className="mb-1 flex items-center justify-end gap-1.5 text-body tabular-nums">
         <Users className="size-3.5 text-fg-3" />
         {players}

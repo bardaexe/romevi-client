@@ -134,6 +134,20 @@ pub(super) fn base64url(bytes: &[u8]) -> String {
     out
 }
 
+/// The PKCE challenge for `verifier`: base64url(SHA-256(verifier)).
+pub(super) fn challenge(verifier: &str) -> String {
+    base64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref())
+}
+
+/// The system, as the portal lists where the player is signed in.
+pub(super) fn device_name() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        _ => "Linux",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

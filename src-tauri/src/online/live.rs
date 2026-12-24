@@ -57,6 +57,9 @@ pub(super) struct News {
     pub events: Vec<Value>,
     /// Something may have happened that is not here: read the conversations again.
     pub missed: bool,
+    /// The account they are of, for a page that still shows another's. The portal does not say it.
+    #[serde(default)]
+    pub who: String,
 }
 
 #[derive(Default)]
@@ -72,6 +75,10 @@ struct Heard {
     asked: Option<Instant>,
     /// The thread that reads the answer runs.
     running: bool,
+    /// The answer is open: what happens is heard.
+    open: bool,
+    /// Counts the times something may have been missed ([`steady`]).
+    stretch: u64,
 }
 
 impl Heard {
@@ -90,6 +97,7 @@ impl Heard {
         self.last += 1;
         self.whole_since = self.last;
         self.events.clear();
+        self.stretch += 1;
     }
 
     /// What came after the place `after`; none without one, which starts here.
@@ -106,6 +114,7 @@ impl Heard {
             after: self.last.to_string(),
             events,
             missed: place.is_some() && known.is_none(),
+            who: self.who.clone(),
         }
     }
 
@@ -179,6 +188,23 @@ pub(super) fn news(after: Option<&str>) -> Option<News> {
 pub(super) fn mark() -> Option<u64> {
     listen(&account::current()?.id);
     Some(heard(|heard| heard.last))
+}
+
+/// The stretch of news heard without a gap until now, and its last number; none while nothing is
+/// heard. What the portal answered in a stretch is current for as long as that lasts
+/// ([`super::remembered`]).
+pub(super) fn steady() -> Option<(u64, u64)> {
+    heard(|heard| heard.open.then_some((heard.stretch, heard.last)))
+}
+
+/// Somebody else is signed in, or nobody: who waits for news hears that at once.
+pub(super) fn account_changed() {
+    heard(|heard| {
+        heard.who.clear();
+        heard.start_over();
+        heard.open = false;
+    });
+    HAPPENED.notify_all();
 }
 
 /// The player read something here: who counts looks again, and the pages lose nothing.
@@ -256,10 +282,12 @@ fn read_on() {
         let ended = open(&who, &mut place);
         let until = Instant::now() + waits.after(ended, part());
         while let Some(left) = until.checked_duration_since(Instant::now()) {
-            if wanted().is_none() {
-                return;
+            match wanted() {
+                None => return,
+                // The next account does not wait for the last one's trouble.
+                Some(now) if now != who => break,
+                Some(_) => std::thread::sleep(left.min(LOOK)),
             }
-            std::thread::sleep(left.min(LOOK));
         }
     }
 }
@@ -289,6 +317,7 @@ fn open(who: &str, place: &mut Option<(String, String)>) -> Ended {
         Err(_) => return Ended::Never,
     };
     let opened = Instant::now();
+    let portal = crate::core::brand::portal_url();
     let reader = std::io::BufReader::new(answer.into_reader());
     read(reader, |news| {
         // Without a place there is no telling what came before the answer was open.
@@ -301,13 +330,19 @@ fn open(who: &str, place: &mut Option<(String, String)>) -> Ended {
                 if missed {
                     heard.start_over();
                 }
-                news.events.into_iter().for_each(|event| heard.keep(event));
+                heard.open = true;
+                for mut event in news.events {
+                    super::social::whole_pictures(&mut event, &portal);
+                    super::remembered::here().happened(who, &event);
+                    heard.keep(event);
+                }
                 HAPPENED.notify_all();
                 *place = Some((who.to_owned(), news.after));
             }
             true
         })
     });
+    heard(|heard| heard.open = false);
     Ended::After(opened.elapsed())
 }
 
@@ -352,6 +387,20 @@ mod tests {
             assert!(news.missed && news.events.is_empty(), "{place}");
             assert!(!heard.since(Some(&news.after)).missed);
         }
+    }
+
+    #[test]
+    fn a_stretch_ends_where_something_may_be_missed() {
+        let mut heard = Heard::default();
+        heard.keep(event(1));
+        assert_eq!(heard.stretch, 0);
+        heard.start_over();
+        assert_eq!(heard.stretch, 1);
+        // The portal's own words name no account.
+        let news = r#"{"after":"r.1","events":[],"missed":false}"#;
+        assert_eq!(serde_json::from_str::<News>(news).unwrap().who, "");
+        heard.who = "me".into();
+        assert_eq!(heard.since(None).who, "me");
     }
 
     #[test]

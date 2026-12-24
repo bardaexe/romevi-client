@@ -5,7 +5,7 @@
 // overlay's program in the game (social-link.ts), the browser mock (src/dev/mock.ts) outside both.
 // Which one is chosen once; every function in src/api goes through `backend()` or `act`.
 
-import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
+import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, Remembered, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
 import { inGame } from "@/lib/shell"
 import { invokeFromOverlay, onOverlayChange } from "./social-link"
 import type { BarInfo } from "./types/ingame-bar"
@@ -29,6 +29,8 @@ export interface Backend {
   probeLink(link: string): Promise<LinkProbe>
   agentEvents(from: number): Promise<AgentEventsView>
   publicServers(query: string, offset: number): Promise<ServerPage>
+  /** The last known of what the pages show; the portal is not asked. */
+  remembered(): Promise<Remembered>
   localServer(): Promise<LocalServer | null>
   lanServers(): Promise<LocalServer[]>
   /** A call of the friends, messages and support views; a refusal is thrown as a `SocialRefusal`. */
@@ -81,6 +83,7 @@ const commands = ({ invoke, listen }: Way): Backend => ({
   probeLink: (link) => invoke("probe_link", { link }),
   agentEvents: (from) => invoke("agent_events", { from }),
   publicServers: (query, offset) => invoke("public_servers", { query, offset }),
+  remembered: () => invoke("remembered"),
   localServer: () => invoke("local_server"),
   lanServers: () => invoke("lan_servers"),
   social: (call) => invoke("social", { call }),

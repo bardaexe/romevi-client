@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { FriendsButton as SharedButton, FriendsRail as SharedRail } from "@romevi/social"
+import { FriendsButton as SharedButton, FriendsRail as SharedRail, useChat } from "@romevi/social"
 import { Users } from "lucide-react"
 import { Dialog } from "radix-ui"
 import { useState } from "react"
@@ -10,6 +10,7 @@ import { useT } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { useAccount } from "@/state/account"
 import { useStore } from "@/state/store"
+import { FriendsUpdating } from "./friends-age"
 import { useOpenTicket } from "./open-ticket"
 import { SignedOut } from "./signed-out"
 
@@ -27,7 +28,15 @@ export function FriendsRail() {
   const t = useT()
   const loaded = useAccount((s) => s.loaded)
   const signedIn = useAccount((s) => s.account !== null)
-  if (signedIn) return <SharedRail media={RAIL} className={RAIL_CLASS} />
+  const { shown: conversation } = useChat()
+  if (signedIn)
+    return (
+      <>
+        <SharedRail media={RAIL} className={RAIL_CLASS} />
+        {/* In the free space of the list's heading, so that nothing moves. */}
+        {!conversation && <FriendsUpdating className="absolute top-[26px] right-[92px] z-10 hidden xl:block" />}
+      </>
+    )
   return (
     <aside aria-label={t("social.friends.title")} className={cn("flex-col border-s border-line", RAIL_CLASS)}>
       {loaded && <SignedOut what="friends" className="px-[22px] pt-10" />}

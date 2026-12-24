@@ -57,7 +57,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        social.rs, tickets.rs, choices.rs, and the others)
      src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs
      src/api/social.ts, src/api/social.test.ts, src/api/types/social.ts,
-       src/api/live-chat.ts, src/api/live-chat.test.ts,
+       src/api/live-chat.ts, src/api/live-chat.test.ts, src/api/remembered.ts,
+       src/api/overlay-visibility.ts, src/api/overlay-visibility.test.ts,
        src/dev/mock/social.ts
      social.html, src/social/ and src-tauri/src/window/social/ (every file)
       src-tauri/tests/companion.rs and src-tauri/tests/companion/ (every file)
@@ -67,7 +68,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        src/features/shared/quit-game.tsx, src-tauri/src/app/leave.rs,
        src/api/social-link.ts, src/api/social-link.test.ts,
        src/features/settings/overlay-key.tsx, src/i18n/messages/en/club.ts, src/i18n/marks.test.ts
-     src/features/social/ (friends.tsx, host.tsx, open-profile.ts, open-ticket.ts, signed-out.tsx, social.test.tsx,
+     src/features/social/ (friends.tsx, friends-age.tsx, friends-age.test.ts, host.tsx, open-profile.ts, open-ticket.ts, signed-out.tsx, social.test.tsx,
        styles.test.mjs, support-view.tsx)
      src/app/shell/backdrop.tsx, src/components/ui/picture.tsx
      src/features/game-settings/ (controls-settings.tsx, game-settings-rules.ts,
@@ -75,17 +76,18 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        launch-options.tsx, shaders-settings.tsx)
      src/features/library/custom-build.ts
      src/features/servers/ (connect-link.tsx, discord-join.ts, discord-join.test.ts,
-       leave-button.tsx, local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, profile-prompt.tsx,
+       leave-button.tsx, server-list.ts, server-list.test.ts, local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, profile-prompt.tsx,
        profile-prompt.test.tsx, server-page.tsx, servers-view.tsx,
        switch-dialog.tsx)
      src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx,
-       src/features/shared/pc-check.tsx, src/features/shared/pc-check.test.tsx
+       src/features/shared/pc-check.tsx, src/features/shared/pc-check.test.tsx,
+       src/features/shared/updating.tsx, src/features/shared/updating.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
        src/features/settings/site-consent.tsx, site-consent.test.tsx
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
      src/i18n/messages/en/social.ts, signedOut.ts, servers.ts, system.ts; src/i18n/test-packs.ts
-     src/lib/layout.ts, regions.ts; src/state/account.ts
+     src/lib/layout.ts, regions.ts; src/state/account.ts, remembered.ts, remembered.test.ts
 
    Later, the folders src-tauri/crates/romevi-online/ and src/romevi/, which will gather
    them. scripts/license-map.toml is this list in the form the check in CI reads.

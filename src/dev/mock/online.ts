@@ -3,7 +3,8 @@
 
 // The portal in the mock: the server list, the server on this PC and the account.
 
-import type { Account, LocalServer, ProfileAnswer, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, LocalServer, ProfileAnswer, Remembered, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
+import { socialThen } from "./social"
 import { changed, state } from "./state"
 
 /** How long the mock portal takes to sign in, and to take a profile answer, in milliseconds. */
@@ -16,6 +17,9 @@ let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
     ? null
     : { id: "me", username: "player", nickname: "Player", roles: [], trusted: true }
+
+/** How long the mock portal takes for the account and the server list, in milliseconds (`?wait`, mock/social.ts). */
+const waited = () => new Promise((done) => setTimeout(done, Number(new URLSearchParams(location.search).get("wait") ?? 0)))
 
 /** The portal's server list in the mock: `?servers=none` for an empty list, `?servers=down` for an error. */
 let mockLinkTaken = false
@@ -84,7 +88,16 @@ export function mockLan(): LocalServer[] {
 
 /** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, account_*, profile_answer). */
 export const online = {
-  publicServers: async (query: string, offset: number): Promise<ServerPage> => mockServers(query, offset),
+  publicServers: async (query: string, offset: number): Promise<ServerPage> => {
+    await waited()
+    return mockServers(query, offset)
+  },
+  // ?remembered=<minutes> (mock/social.ts); the saved account is always known.
+  remembered: async (): Promise<Remembered> => ({
+    ...socialThen,
+    account: mockAccount,
+    servers: socialThen.friends && { at: socialThen.friends.at, value: mockServers("", 0) },
+  }),
   localServer: async (): Promise<LocalServer | null> => mockLocal(),
   lanServers: async (): Promise<LocalServer[]> => mockLan(),
   // ?link=<id> previews a romevi://connect link that started the launcher; ?join=<id> a Join in Discord.
@@ -101,7 +114,10 @@ export const online = {
     return { id, join: joined !== null }
   },
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
-  accountStatus: async (): Promise<Account | null> => mockAccount,
+  accountStatus: async (): Promise<Account | null> => {
+    await waited()
+    return mockAccount
+  },
   accountSignIn: async (): Promise<Account> => {
     await new Promise((r) => setTimeout(r, SIGN_IN_DELAY_MS))
     mockAccount = { id: "me", username: "player", nickname: "Player", roles: [], trusted: true }

@@ -7,7 +7,7 @@
 
 import type { RequestFailure, SocialApi } from "@romevi/social"
 import { backend } from "./backend"
-import type { SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "./types/social"
+import type { Kept, SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "./types/social"
 
 /** A refused call as the package reads one: the portal's status, code and message. */
 export class SocialError extends Error implements RequestFailure {
@@ -66,6 +66,8 @@ export interface ChatCalls {
   conversations(): Promise<{ conversations: SocialSummary[]; unread: number }>
   /** A conversation's latest messages, or those before the message `before`. */
   thread(id: string, before: string | null): Promise<{ messages: SocialLine[] }>
+  /** The latest messages as last known, at once; null when they are not. */
+  lastThread(id: string): Promise<Kept<{ messages: SocialLine[] }> | null>
   /** What happened since the place `after`: answered when something did, or after a while. */
   news(after: string | null): Promise<SocialNews>
 }
@@ -73,5 +75,6 @@ export interface ChatCalls {
 export const chatCalls: ChatCalls = {
   conversations: () => ask({ name: "conversations" }),
   thread: (id, before) => ask({ name: "thread", id, before }),
+  lastThread: (id) => ask({ name: "lastThread", id }),
   news: (after) => ask({ name: "news", after }),
 }

@@ -26,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::kept::{base64url, renewing, sealed, unsealed, Shared};
+use super::kept::{base64url, challenge, device_name, renewing, sealed, unsealed, Shared};
 
 /// The portal's account API.
 pub(crate) const ACCOUNT_HTTP: crate::net::http::Http = crate::net::http::Http::total(20)
@@ -126,15 +126,26 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The launcher's own folder of this user, where the sign-in is.
+pub(super) fn folder() -> PathBuf {
+    crate::settings::store::folder()
+}
+
 fn file() -> PathBuf {
-    crate::settings::store::folder().join("account.json")
+    folder().join("account.json")
 }
 
 /// The sign-in, as this program or another of ROME VI's last wrote it.
 static KEPT: Shared<Saved> = Shared::new();
 
-fn developer_role(saved: Option<&Saved>) {
+/// Who is signed in was read or changed, here or by another program: the channels follow, and what
+/// another account left here goes.
+fn heard(saved: Option<&Saved>) {
     crate::online::channels::set_developer_role(saved.is_some_and(|s| s.account.developer()));
+    let who = saved.map_or("", |saved| saved.account.id.as_str());
+    if super::remembered::here().account_is(who) {
+        super::live::account_changed();
+    }
 }
 
 fn load() -> Option<Saved> {
@@ -142,14 +153,14 @@ fn load() -> Option<Saved> {
         let saved = serde_json::from_slice::<Saved>(bytes).ok();
         saved.and_then(Saved::unsealed)
     };
-    KEPT.get(&file(), parse, developer_role)
+    KEPT.get(&file(), parse, heard)
 }
 
 fn store(saved: Option<Saved>) {
-    developer_role(saved.as_ref());
+    heard(saved.as_ref());
     KEPT.set(&file(), saved, |saved| match saved {
         Some(stored) => {
-            let _ = std::fs::create_dir_all(crate::settings::store::folder());
+            let _ = std::fs::create_dir_all(folder());
             if let Ok(bytes) = serde_json::to_vec_pretty(&stored.sealed()) {
                 let _ = crate::platform::write_private(&file(), &bytes);
             }
@@ -176,7 +187,7 @@ pub(crate) fn token() -> Option<String> {
     if let Some(saved) = load().filter(fresh) {
         return Some(saved.access_token);
     }
-    let _alone = renewing(&crate::settings::store::folder());
+    let _alone = renewing(&folder());
     // Another program of ROME VI may have renewed it meanwhile.
     let saved = load()?;
     if fresh(&saved) {
@@ -221,11 +232,6 @@ fn random(len: usize) -> Result<Vec<u8>, String> {
         .fill(&mut bytes)
         .map_err(|_| msg_str!("Could not start the sign-in.").to_string())?;
     Ok(bytes)
-}
-
-/// The PKCE challenge for `verifier`: base64url(SHA-256(verifier)).
-fn challenge(verifier: &str) -> String {
-    base64url(ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes()).as_ref())
 }
 
 /// What the browser is shown when it comes back.
@@ -455,14 +461,6 @@ pub(crate) fn sign_in() -> Result<Account, String> {
         account: account.clone(),
     }));
     Ok(account)
-}
-
-fn device_name() -> &'static str {
-    match std::env::consts::OS {
-        "windows" => "Windows",
-        "macos" => "macOS",
-        _ => "Linux",
-    }
 }
 
 /// The portal's error message (the API's `error.message`, or OAuth's `error_description`), or

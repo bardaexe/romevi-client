@@ -5,9 +5,11 @@
 // (src-tauri/src/online/social.rs is the real way to the portal). Writing to Ana, she answers.
 // ?friends=none: no friends, groups or tickets · down: the portal does not answer.
 // ?chat=off: a portal with messages turned off.
+// ?wait=<ms>: how long the portal takes for each answer. ?remembered=<minutes>: the launcher remembers
+// everything from that long ago, but for Ana's last message.
 
 import type { ConversationView, Friend, Friends, Person, Profile, TicketDetail } from "@romevi/social"
-import type { SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "@/api/types/social"
+import type { Kept, SocialCall, SocialLine, SocialNews, SocialRefusal, SocialSummary } from "@/api/types/social"
 
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
@@ -16,7 +18,7 @@ const MINUTES_PER_DAY = 1440
 const ANSWER_MS = 1500
 /** Messages in the long conversation: more than one page (the package loads 50 at a time). */
 const LONG_TALK = 70
-/** How long an answer of the mock portal takes, in milliseconds. */
+/** How long an answer of the mock portal takes without `?wait`, in milliseconds. */
 const DELAY_MS = 60
 /** How long the mock holds a question for news, in milliseconds. */
 const HELD_MS = 20_000
@@ -26,6 +28,7 @@ const NOT_FOUND = 404
 const UNAVAILABLE = 503
 
 const query = new URLSearchParams(typeof location === "undefined" ? "" : location.search)
+const delay = Number(query.get("wait") ?? DELAY_MS)
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE_MS).toISOString()
 const person = (id: string, nickname: string): Person => ({ id, username: nickname.toLowerCase(), nickname, avatar_url: null })
 const refuse = (status: number, code: string, message: string): SocialRefusal => ({ status, code, message })
@@ -142,6 +145,17 @@ function thread(id: string, before: string | null): { messages: SocialLine[] } {
   return { messages: all.slice(Math.max(0, until - PAGE), until).map(line) }
 }
 
+/** What the launcher remembers of it: from before Ana's last message. */
+const rememberedAt = query.has("remembered") ? Date.now() - Number(query.get("remembered")) * MINUTE_MS : null
+const kept = <Value>(value: Value): Kept<Value> | null => (rememberedAt === null ? null : { at: rememberedAt, value: structuredClone(value) })
+const threadsThen = new Map([...said].map(([id, messages]) => [id, messages.slice(-PAGE, id === "with-ana" ? -1 : undefined).map(line)]))
+export const socialThen = {
+  friends: kept(lists),
+  conversations: kept({ conversations: [...talks.values()].map(summary), unread: 3 }),
+  tickets: kept(tickets),
+  profile: null,
+}
+
 /** Someone says something: it is kept, and heard at once by who listens. */
 export function say(talk: string, from: Person, text: string): { id: string } {
   const message = { id: newId(), text, from, at: ago(0) }
@@ -230,6 +244,8 @@ function talkCall(call: SocialCall): unknown {
     case "conversations":
       if (query.get("chat") === "off") throw refuse(UNAVAILABLE, "unavailable", "messages are turned off")
       return { conversations: [...talks.values()].map(summary), unread: [...unread.values()].reduce((sum, count) => sum + count, 0) }
+    case "lastThread":
+      return kept({ messages: threadsThen.get(call.id) ?? [] })
     case "thread":
       return thread(call.id, call.before)
     case "news":
@@ -286,7 +302,8 @@ function supportCall(call: SocialCall): unknown {
 
 /** One call of the shared UI, answered as the portal does. */
 export async function social(call: SocialCall): Promise<unknown> {
-  await new Promise((done) => setTimeout(done, DELAY_MS))
+  // The launcher answers these two itself.
+  if (call.name !== "news" && call.name !== "lastThread") await new Promise((done) => setTimeout(done, delay))
   if (query.get("friends") === "down") throw refuse(0, "offline", "Could not reach the ROME VI portal.")
   // Each area knows its own calls; copies, as answers over a network are.
   return structuredClone((await (friendCall(call) ?? talkCall(call) ?? supportCall(call))) ?? null)

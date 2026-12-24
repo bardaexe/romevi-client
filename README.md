@@ -80,6 +80,7 @@ The tree also builds for macOS and Linux.
 | `%LOCALAPPDATA%\romevi` | Installed channels, shader caches, saves and profiles (`data`), logs. The install folder can be changed in Settings. |
 | `%APPDATA%\romevi\settings.json` | Settings |
 | `%APPDATA%\romevi\account.json` | Your sign-in (the launcher's own tokens, not your password) |
+| `%APPDATA%\romevi\remembered\` | The last known server list, and your friends, conversations and tickets, so they show at once. Yours are encrypted for your Windows user, are deleted when you sign out, and are only a copy: deleting the folder loses nothing |
 | `%APPDATA%\romevi\languages\` | Installed language packs |
 
 Updates never touch saves, settings or caches.

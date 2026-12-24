@@ -72,6 +72,7 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             let (query, offset) = (argument(&args, "query")?, argument(&args, "offset")?);
             told(commands::public_servers(query, offset).await)
         }
+        "remembered" => told(commands::remembered().await),
         "snapshot" => told(commands::snapshot(handle).await),
         // Only a Join pressed in Discord that waits for the overlay: links come to the window.
         "take_link" => {

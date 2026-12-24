@@ -25,6 +25,10 @@ export default {
   later: "Later",
   loading: "Loading…",
   checking: "Checking…",
+  /** Beside data from before, while it is asked for again. */
+  updating: "Updating",
+  /** Beside data from before that could not be asked for again; `time` is a time of day. */
+  asOf: "From {time}",
   on: "On",
   off: "Off",
   none: "None",

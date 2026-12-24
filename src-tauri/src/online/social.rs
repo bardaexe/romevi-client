@@ -14,11 +14,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::account;
+use super::remembered::{self, Flights, Kind};
 
 /// HTTP status: the sign-in is not (or no longer) valid.
 const UNAUTHORIZED: u16 = 401;
 /// HTTP status: no such thing on the portal.
 const NOT_FOUND: u16 = 404;
+/// HTTP status: the portal has messages turned off.
+const UNAVAILABLE: u16 = 503;
 /// In place of an HTTP status: the portal did not answer (as the portal's own pages say it).
 const NO_ANSWER: u16 = 0;
 /// The longest id or username put in an address, in characters.
@@ -68,6 +71,10 @@ pub enum Call {
     Thread {
         id: String,
         before: Option<String>,
+    },
+    /// A conversation as it was last known, `{at, value}` or null: answered here, at once.
+    LastThread {
+        id: String,
     },
     /// What happened since the place `after` ([`super::live::news`]): answered here.
     News {
@@ -250,7 +257,7 @@ fn request(call: &Call) -> Result<Request, Failure> {
                 None => latest,
             })
         }
-        Call::News { .. } => return Err(Failure::not_found()),
+        Call::LastThread { .. } | Call::News { .. } => return Err(Failure::not_found()),
         Call::Conversation { id: talk } => get(format!("/chat/conversations/{}", id(talk)?)),
         Call::SendMessage { conversation, text } => post(
             format!("/chat/conversations/{}/messages", id(conversation)?),
@@ -299,7 +306,7 @@ fn request(call: &Call) -> Result<Request, Failure> {
 }
 
 /// Pictures as whole addresses: the window is not on the portal, where a path would do.
-fn whole_pictures(answer: &mut Value, base: &str) {
+pub(super) fn whole_pictures(answer: &mut Value, base: &str) {
     match answer {
         Value::Array(items) => items.iter_mut().for_each(|item| whole_pictures(item, base)),
         Value::Object(fields) => {
@@ -317,38 +324,131 @@ fn whole_pictures(answer: &mut Value, base: &str) {
 }
 
 /// How many messages wait for the player, across their conversations; none while signed out or
-/// when the portal does not say. Blocks on the network.
+/// when the portal does not say. Blocks on the network, unless it is known.
 pub(super) fn unread() -> Option<u32> {
-    let token = account::token()?;
-    let answer: Value = account::agent()
-        .get(&url(CONVERSATIONS))
-        .set("Authorization", &format!("Bearer {token}"))
-        .call()
-        .ok()?
-        .into_json()
-        .ok()?;
-    super::live::learn_address(&answer);
+    let answer = call(&Call::Conversations).ok()?;
     u32::try_from(answer["unread"].as_u64()?).ok()
 }
 
-/// Asks the portal, as the player. Blocks on the network, or until something happens
-/// ([`Call::News`]).
+/// Asks the portal, as the player, unless what it would say is known here ([`super::remembered`]).
+/// Blocks on the network, or until something happens ([`Call::News`]).
 pub fn call(call: &Call) -> Result<Value, Failure> {
-    let base = crate::core::brand::portal_url();
     if let Call::News { after } = call {
         let news = super::live::news(after.as_deref()).ok_or_else(Failure::signed_out)?;
-        let mut answer = json!(news);
-        whole_pictures(&mut answer, &base);
-        return Ok(answer);
+        return Ok(json!(news));
     }
-    let mut answer = ask(call)?;
+    let me = account::current().ok_or_else(Failure::signed_out)?;
+    if let Call::LastThread { id: talk } = call {
+        let last = remembered::here().last(&me.id, &Kind::Thread(id(talk)?));
+        return Ok(json!(last));
+    }
+    if let Some(kind) = kind(call, &me) {
+        return read(call, &kind, &me.id);
+    }
+    let mut answer = ask(call);
+    changed(call, answer.is_ok(), &me.id);
+    if let Ok(answer) = &mut answer {
+        whole_pictures(answer, &crate::core::brand::portal_url());
+    }
+    answer
+}
+
+/// What a call reads that is remembered. A conversation and its latest messages are one answer of
+/// the portal's.
+fn kind(call: &Call, me: &account::Account) -> Option<Kind> {
+    let own = |user: &str| user == me.id || user.eq_ignore_ascii_case(&me.username);
+    Some(match call {
+        Call::Friends => Kind::Friends,
+        Call::Conversations => Kind::Conversations,
+        Call::Tickets => Kind::Tickets,
+        Call::Profile { user } if own(user) => Kind::Profile,
+        Call::Conversation { id: talk }
+        | Call::Thread {
+            id: talk,
+            before: None,
+        } => Kind::Thread(id(talk).ok()?),
+        _ => return None,
+    })
+}
+
+/// Reads what is remembered: from here while it is current, else from the portal, one request
+/// of a kind at a time.
+fn read(call: &Call, kind: &Kind, who: &str) -> Result<Value, Failure> {
+    static ON_THEIR_WAY: Flights<Result<Value, Failure>> = Flights::new();
+    let here = remembered::here();
+    let asked = format!("{who} {}", kind.key());
+    let work = || {
+        let steady = super::live::steady();
+        if let Some(known) = here.current(who, kind, steady.map(|(stretch, _)| stretch)) {
+            return Ok(known);
+        }
+        let changes = here.changes();
+        let mut answer = ask(call).inspect_err(|failure| {
+            if [NOT_FOUND, UNAVAILABLE].contains(&failure.status) {
+                here.forget(who, kind);
+            }
+        })?;
+        if *kind == Kind::Conversations {
+            super::live::learn_address(&answer);
+            // The token is sent there: only what the portal just said counts.
+            if let Some(fields) = answer.as_object_mut() {
+                fields.remove("events_url");
+            }
+        }
+        whole_pictures(&mut answer, &crate::core::brand::portal_url());
+        let whole_in = if kind.told() {
+            // Something that happened while the portal answered may not be in it.
+            let unchanged = super::live::steady() == steady;
+            steady.filter(|_| unchanged).map(|(stretch, _)| stretch)
+        } else {
+            Some(0)
+        };
+        here.keep(who, kind, answer.clone(), whole_in, changes);
+        Ok(answer)
+    };
+    ON_THEIR_WAY.ask(&asked, || here.changes(), work)
+}
+
+/// What a call changed at the portal is asked for again.
+fn changed(call: &Call, done: bool, who: &str) {
+    let here = remembered::here();
+    let talk = |id: &str| [Kind::Conversations, Kind::Thread(id.to_owned())];
     match call {
-        Call::Conversations => super::live::learn_address(&answer),
-        Call::MarkRead { .. } => super::live::read_here(),
+        // A refused one too: the player may not write there any more.
+        Call::SendMessage { conversation, .. } => here.outdate(who, &talk(conversation), false),
+        _ if !done => {}
+        Call::MarkRead { conversation } => {
+            here.read(who, conversation);
+            super::live::read_here();
+        }
+        Call::RequestFriend { .. }
+        | Call::AcceptFriend { .. }
+        | Call::RemoveFriend { .. }
+        | Call::BlockPerson { .. }
+        | Call::UnblockPerson { .. } => {
+            here.outdate(who, &[Kind::Friends, Kind::Profile], true);
+        }
+        Call::StartDirect { .. } | Call::CreateGroup { .. } => {
+            here.outdate(who, &[Kind::Conversations], false);
+        }
+        Call::RenameGroup { id, .. } | Call::AddMembers { id, .. } => {
+            here.outdate(who, &talk(id), false);
+        }
+        Call::RemoveMember { id, user } => {
+            here.outdate(who, &talk(id), false);
+            if user == who {
+                here.forget(who, &Kind::Thread(id.clone()));
+            }
+        }
+        Call::DeleteGroup { id } => {
+            here.outdate(who, &talk(id), false);
+            here.forget(who, &Kind::Thread(id.clone()));
+        }
+        Call::OpenTicket { .. } | Call::ReplyToTicket { .. } | Call::CloseTicket { .. } => {
+            here.outdate(who, &[Kind::Tickets], false);
+        }
         _ => {}
     }
-    whole_pictures(&mut answer, &base);
-    Ok(answer)
 }
 
 /// One call at the portal, with the player's token; null when it has nothing to say.

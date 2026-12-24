@@ -4,11 +4,13 @@
 import { create } from "zustand"
 import { accountSignIn, accountSignOut, accountStatus } from "@/api/account"
 import type { Account } from "@/lib/types"
+import { keepUnchanged } from "./keep-unchanged"
+import { rememberedStart } from "./remembered"
 import { useStore } from "./store"
 
 /**
- * The ROME VI account the launcher is signed in with (romevi/account.rs). Read once, then kept
- * here; signing in or out also refreshes the snapshot, since the account's roles decide what
+ * The ROME VI account the launcher is signed in with (romevi/account.rs). The saved one shows at
+ * once and is read again behind it, then kept here; signing in or out also refreshes the snapshot, since the account's roles decide what
  * Developer mode may show.
  */
 interface AccountState {
@@ -22,17 +24,29 @@ interface AccountState {
   signOut(): Promise<void>
 }
 
+let loading: Promise<void> | null = null
+
 export const useAccount = create<AccountState>((set, get) => ({
   account: null,
   loaded: false,
   signingIn: false,
   error: null,
-  load: async () => {
-    try {
-      set({ account: await accountStatus(), loaded: true })
-    } catch {
-      set({ loaded: true })
-    }
+  load: () => {
+    loading ??= (async () => {
+      try {
+        const current = accountStatus()
+        // Its failure is heard below, however long the start takes.
+        current.catch(() => undefined)
+        const start = get().loaded ? null : await rememberedStart()
+        if (start?.account && !get().loaded) set({ account: start.account, loaded: true })
+        set({ account: keepUnchanged(get().account, await current), loaded: true })
+      } catch {
+        set({ loaded: true })
+      } finally {
+        loading = null
+      }
+    })()
+    return loading
   },
   signIn: async () => {
     if (get().signingIn) return null

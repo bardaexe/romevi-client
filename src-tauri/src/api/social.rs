@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// The commands ([`super::commands`] and the window's `act`) the overlay may call, by name.
 /// `clipboard` is the overlay's own: its engine has no clipboard to write to.
-pub(crate) const COMMANDS: [&str; 16] = [
+pub(crate) const COMMANDS: [&str; 17] = [
     "account_sign_in",
     "account_sign_out",
     "account_status",
@@ -27,6 +27,7 @@ pub(crate) const COMMANDS: [&str; 16] = [
     "project_update_notes",
     "project_versions",
     "public_servers",
+    "remembered",
     "snapshot",
     "social",
     "take_link",
