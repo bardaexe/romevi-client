@@ -128,6 +128,7 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
     let ctx = crate::core::notify::Ctx::new(changed);
     let app = App::beside_a_game(ctx, crate::settings::store::load());
     app.configure_discord();
+    app.take_lost_games_home();
     // What is on the disk already is not written again.
     let written = serde_json::to_string_pretty(&app.settings.saved).unwrap_or_default();
     tauri_app.manage(Shared {
@@ -146,6 +147,7 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
                 handle.exit(0);
                 return;
             }
+            attached::tell_connection();
             std::thread::sleep(LOOK);
         }
     });

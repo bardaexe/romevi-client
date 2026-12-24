@@ -12,7 +12,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use super::attach::{Attach, Kept, Link, Runtime, Start, Switches};
-use super::join::{GameLink, LinkControl};
+use super::join::{GameLink, LinkControl, LinkShared};
 use super::overlay::Playing;
 
 /// What else is in the game, by the files' names (romevi-server `platform/self_check.rs`). It
@@ -116,7 +116,7 @@ fn now() -> std::sync::MutexGuard<'static, Now> {
     NOW.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn changed() {
+pub(super) fn changed() {
     let hears = CHANGED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(hears) = hears.as_ref() {
         hears();
@@ -126,6 +126,36 @@ fn changed() {
 /// `hears` is called whenever what [`view`] says may have changed.
 pub(crate) fn on_change(hears: impl Fn() + Send + 'static) {
     *CHANGED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(hears));
+}
+
+/// Takes a game home that lost its server, with why, for the player.
+type TakesHome = Box<dyn Fn(String) + Send>;
+static LOST_SERVER: Mutex<Option<TakesHome>> = Mutex::new(None);
+
+/// `takes_home` is called for a game that is not on its server any more ([`lost_server`]).
+pub(crate) fn on_lost_server(takes_home: impl Fn(String) + Send + 'static) {
+    *LOST_SERVER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(takes_home));
+}
+
+/// The game of `link` is not on its server any more, for good, for `reason`: it goes back to single
+/// player as when the player leaves. Refused for any other game than the one another launcher
+/// started; that one closes.
+pub(super) fn lost_server(link: &LinkShared, reason: String) -> Result<(), String> {
+    let refused = || msg_str!("The game is not on a server.").to_owned();
+    if run().is_none_or(|(_, control)| !control.is_of(link)) {
+        return Err(refused());
+    }
+    let takes_home = LOST_SERVER.lock().unwrap_or_else(|e| e.into_inner());
+    takes_home.as_ref().ok_or_else(refused)?(reason);
+    Ok(())
+}
+
+/// Tells how the game is connected ([`super::connection`]) when it says nothing itself any more:
+/// looked at beside [`look`].
+pub(crate) fn tell_connection() {
+    if let Some((_, control)) = run() {
+        super::connection::tell(control.connection());
+    }
 }
 
 /// Whether the process `pid` may have the link of the game there is: that game itself, started again

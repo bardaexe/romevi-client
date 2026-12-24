@@ -62,7 +62,7 @@ function leave() {
   }
   const home = () => {
     state.job = playing
-    state.play = { ...from, server_id: "", address: "", name: "", local: false }
+    state.play = { ...from, server_id: "", address: "", name: "", local: false, connection: null }
     changed()
   }
   const going = { ...from, leaving: true, can_switch: false }

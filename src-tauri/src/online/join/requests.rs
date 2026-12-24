@@ -3,7 +3,8 @@
 
 //! The game's one-shot requests on its pipe ([`super::GameLink`]), and what the launcher
 //! answers each: `join`, `leave`, `telemetry`, `telemetry-consent`, `voice-settings`, `offline`,
-//! `profile-prompt`, `profile-answer`, `punch`, `portal`, `social`, `self-check`, and the switch's `switch` and `switch-state`
+//! `profile-prompt`, `profile-answer`, `punch`, `portal`, `social`, `self-check`, `server-lost`, and
+//! the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
 //! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
@@ -115,6 +116,11 @@ pub(super) enum GameRequest {
     Social(crate::online::overlay::Ask),
     /// What else is in a game that runs in another runtime, with ROME VI as a mod.
     SelfCheck(crate::online::attached::Found),
+    /// The game is not on its server any more, for good: why, for the player. It asks to be taken
+    /// back to single player.
+    ServerLost {
+        reason: String,
+    },
     /// How far a switch got.
     SwitchState {
         id: u64,
@@ -179,16 +185,15 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             Ok(Value::Null)
         }
         GameRequest::Offline { reason } => {
-            // The game's own words for the player, kept short and on one line.
-            let reason: String = reason
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(OFFLINE_REASON_MAX_CHARS)
-                .collect();
             if let Ok(mut offline) = shared.offline.lock() {
-                *offline = Some(reason.trim().to_owned());
+                *offline = Some(words_of(&reason));
             }
             Ok(Value::Null)
+        }
+        GameRequest::ServerLost { reason } => {
+            crate::online::attached::lost_server(shared, words_of(&reason))
+                .map(|()| Value::Null)
+                .map_err(Refusal::from)
         }
         GameRequest::Portal => {
             portal(&shared.playing(), crate::online::portal_reach::check).map(|()| Value::Null)
@@ -199,8 +204,12 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
                 shared.reached.in_world.store(true, Ordering::Release);
             }
             let consent = (shared.consent)();
-            let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
-            Ok(switching.polled(says, consent, voice_enabled()))
+            let answer = {
+                let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
+                switching.polled(says, consent, voice_enabled())
+            };
+            crate::online::connection::tell(shared.connection());
+            Ok(answer)
         }
         GameRequest::SwitchState { id, stage, reason } => {
             let reason = reason.map(|reason| {
@@ -215,6 +224,16 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             Ok(answer)
         }
     }
+}
+
+/// The game's own words for the player, kept short and on one line.
+fn words_of(reason: &str) -> String {
+    let words: String = reason
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(OFFLINE_REASON_MAX_CHARS)
+        .collect();
+    words.trim().to_owned()
 }
 
 /// The key the player's answers about sites are kept under for the server the game plays on.

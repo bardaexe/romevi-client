@@ -88,6 +88,16 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    Other variables that start with `ROMEVI_` are left out, but for `ROMEVI_MOD_HOME`. If this start
    fails, the player's own game is started again.
 
+**The connection.** On a server `switch` also says how the game is connected: `connection`
+(`connecting`, `connected` or `lost`) and, while it is lost, `seconds_left` until the game gives up.
+Home, the server list and Discord go by that, by the server's lease (it ends when the server does)
+and by the game's silence (10 s), never by an older word (`online/connection.rs`).
+
+**A lost server.** A game that is not on its server any more, for good (60 s without it, a kick, a
+ban), covers its screen with the reason and asks `server-lost` with that `reason`. The launcher then
+does what Leave does, and the overlay says the reason once more in single player. Only the game
+another launcher started is taken home so: any other is refused, and closes.
+
 **Leave** goes the same way: `leave` with `way: restart`, the game closes, and it starts exactly as the
 player's launcher started it, with its mods and saves, and with a link to this launcher
 (`ROMEVI_LAUNCHER_PIPE`, `ROMEVI_LAUNCHER_SECRET`, no `ROMEVI_SERVER`).

@@ -22,6 +22,7 @@ const play: PlayState = {
   address: "203.0.113.9:46060",
   name: "Other",
   local: false,
+  connection: { state: "connected", seconds_left: null },
   switching_to: null,
   leaving: false,
   covered: false,

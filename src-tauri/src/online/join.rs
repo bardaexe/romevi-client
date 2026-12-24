@@ -44,12 +44,13 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use serde_json::{json, Value};
 
+use super::connection::{self, Connection};
 use super::profiles::Prompts;
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
@@ -153,6 +154,28 @@ impl LinkShared {
         !self.playing().server.is_empty() && (self.consent)()
     }
 
+    /// Whether any lease the game holds was lost (the server stopped answering or banned).
+    fn lease_lost(&self) -> bool {
+        self.leases
+            .lock()
+            .map(|leases| leases.values().any(Lease::lost))
+            .unwrap_or(true)
+    }
+
+    /// How the game is connected to its server now; none while it plays on no server.
+    pub(super) fn connection(&self) -> Option<Connection> {
+        if self.playing().server.is_empty() {
+            return None;
+        }
+        let (joined, lost) = (
+            self.reached.joined.load(Ordering::Acquire),
+            self.lease_lost(),
+        );
+        let switching = self.switching.lock().unwrap_or_else(|e| e.into_inner());
+        let said = switching.game.as_ref().zip(switching.heard);
+        Some(connection::of(said, joined, lost, Instant::now()))
+    }
+
     /// The game is on `target` from now on.
     fn now_on(&self, target: &Target) {
         if let Ok(mut on) = self.on.lock() {
@@ -217,6 +240,16 @@ impl LinkControl {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         (switching.pending.clone(), switching.game.clone())
+    }
+
+    /// How the game is connected to its server now; none while it plays on no server.
+    pub(crate) fn connection(&self) -> Option<Connection> {
+        self.shared.connection()
+    }
+
+    /// Whether this is `link`'s control.
+    pub(super) fn is_of(&self, link: &LinkShared) -> bool {
+        std::ptr::eq(Arc::as_ptr(&self.shared), link)
     }
 
     /// The switch is over (done, or given up for a restart).
@@ -406,11 +439,7 @@ impl GameLink {
 
     /// Whether any lease the game holds was lost (the server stopped answering or banned).
     pub(crate) fn lease_lost(&self) -> bool {
-        self.shared
-            .leases
-            .lock()
-            .map(|l| l.values().any(Lease::lost))
-            .unwrap_or(true)
+        self.shared.lease_lost()
     }
 }
 
@@ -1506,6 +1535,47 @@ mod tests {
             link.offline_reason().as_deref(),
             Some("Could not reach the server at 203.0.113.9:46060(timed out).")
         );
+    }
+
+    #[test]
+    fn the_games_connection_is_what_it_says_and_only_anothers_game_is_taken_home() {
+        use super::super::connection::State;
+        let link = GameLink::start_with(
+            target("127.0.0.1:46060", SERVER_ID, None),
+            Box::new(|_, _, _, _, _| panic!("no join asked for")),
+            Box::new(|_| panic!("no token asked for")),
+            Box::new(|| true),
+            no_prompts(),
+        )
+        .unwrap();
+        let state = || link.control().connection().unwrap().state;
+        assert_eq!(state(), State::Connecting, "it said nothing yet");
+        let mut counter = 0;
+        let mut poll = |connection: &str, left: Option<u64>| {
+            counter += 1;
+            let got = game_request(
+                &link,
+                counter,
+                json!({ "op": "switch", "in_world": true, "connection": connection, "seconds_left": left }),
+            );
+            assert_eq!(got["ok"], true, "{got}");
+        };
+        poll("connected", None);
+        assert_eq!(state(), State::Connected);
+        poll("lost", Some(42));
+        let lost = link.control().connection().unwrap();
+        assert_eq!(lost.state, State::Lost);
+        assert!(lost.seconds_left.is_some_and(|left| left <= 42));
+        // This launcher's own game closes when its server is lost for good.
+        let got = game_request(
+            &link,
+            9,
+            json!({ "op": "server-lost", "reason": "The connection to the server was lost." }),
+        );
+        assert_eq!(got["ok"], false, "{got}");
+        // In single player there is no connection to show.
+        link.control().on_no_server();
+        assert_eq!(link.control().connection(), None);
     }
 
     #[test]

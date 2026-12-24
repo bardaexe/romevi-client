@@ -154,9 +154,21 @@ struct Wish {
     asked: Option<Instant>,
     /// This program keeps the floor for as long as it runs.
     keeps_floor: bool,
+    /// The game lost the server it played on, and tries to get back.
+    server_lost: bool,
 }
 
 impl Wish {
+    /// What is shown: nothing of a server the game lost, and of one the player keeps to themselves
+    /// only that they play online.
+    fn shown(&self) -> Doing {
+        match self.doing.clone() {
+            Doing::Server(_) if self.server_lost => Doing::Quiet,
+            doing if self.show_server => doing,
+            doing => doing.hide_server(),
+        }
+    }
+
     /// Nothing is shown, but a Join pressed in Discord is heard.
     fn only_hears(&self) -> bool {
         self.on && self.show_server && self.doing == Doing::Quiet
@@ -175,6 +187,7 @@ static STATE: Mutex<State> = Mutex::new(State {
         doing: Doing::Launcher,
         asked: None,
         keeps_floor: false,
+        server_lost: false,
     },
     started: false,
 });
@@ -298,6 +311,15 @@ pub(crate) fn server_said(reply: Option<&Value>) {
     }
 }
 
+/// Whether the game lost the server it plays on: nothing of it shows until the game is back.
+pub(crate) fn server_lost(lost: bool) {
+    let mut state = STATE.lock().unwrap();
+    if state.wish.server_lost != lost {
+        state.wish.server_lost = lost;
+        WAKE.notify_all();
+    }
+}
+
 /// The game ended: back to "In the launcher".
 pub(crate) fn stopped_playing() {
     set(Doing::Launcher);
@@ -340,11 +362,7 @@ fn worker() {
             }
         }
         let wish = STATE.lock().unwrap().wish.clone();
-        let doing = if wish.show_server {
-            wish.doing.clone()
-        } else {
-            wish.doing.clone().hide_server()
-        };
+        let doing = wish.shown();
         let now = Instant::now();
         let asked = wish
             .asked
@@ -871,9 +889,38 @@ mod tests {
             doing: Doing::Quiet,
             asked: None,
             keeps_floor: true,
+            server_lost: false,
         };
         assert!(wish(true, true).only_hears());
         assert!(!wish(true, false).only_hears() && !wish(false, true).only_hears());
+    }
+
+    #[test]
+    fn nothing_shows_of_a_server_the_game_lost_until_it_is_back() {
+        let wish = |doing, server_lost| Wish {
+            on: true,
+            show_server: true,
+            doing,
+            asked: None,
+            keeps_floor: false,
+            server_lost,
+        };
+        let server = Doing::Server(Box::new(OnServer {
+            key: SERVER_ID.into(),
+            listed: Some(listed()),
+            players: 3,
+            capacity: 32,
+            since: 5,
+            custom: None,
+        }));
+        assert_eq!(wish(server.clone(), true).shown(), Doing::Quiet);
+        assert_eq!(
+            wanted(&wish(server.clone(), true).shown(), Some(ROME_VI)),
+            None
+        );
+        assert_eq!(wish(server.clone(), false).shown(), server);
+        // A game on no server has none to lose.
+        assert_eq!(wish(Doing::Launcher, true).shown(), Doing::Launcher);
     }
 
     #[test]

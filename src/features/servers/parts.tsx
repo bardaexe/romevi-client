@@ -8,7 +8,7 @@ import { copyText } from "@/api/clipboard"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
-import { onServer } from "@/lib/play"
+import { lostServer, onServer } from "@/lib/play"
 import type { PlayState } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
@@ -49,7 +49,7 @@ export function JoinButton({ id, full, lan, name, size = "sm", className }: { id
     await (lan ? joinLan(lan, starting) : id === null ? joinLocal(starting) : joinServer(id, starting))
     setJoining(false)
   }
-  const label = here ? t("servers.playing") : full ? t("servers.full") : switching ? t("servers.switch") : t("servers.join")
+  const label = here ? t(lostServer(play) ? "servers.lost" : play?.connection?.state === "connecting" ? "servers.connecting" : "servers.playing") : full ? t("servers.full") : switching ? t("servers.switch") : t("servers.join")
   return (
     <>
       <Button

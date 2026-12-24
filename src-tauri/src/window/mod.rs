@@ -118,6 +118,7 @@ fn answer_other_games(handle: tauri::AppHandle) {
     attach::listen();
     std::thread::spawn(|| loop {
         attached::look();
+        attached::tell_connection();
         std::thread::sleep(OTHER_GAME_TICK);
     });
 }
@@ -172,6 +173,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new(ctx, crate::settings::store::load());
     crate::core::startup_trace::mark("launcher state");
     app.configure_discord();
+    app.take_lost_games_home();
     // Play on open (#313), only when nothing else (the updater's restart) started it.
     app.arm_autoplay(crate::app::plain_start(std::env::args()));
     tauri_app.manage(Shared {

@@ -50,6 +50,7 @@ pub(crate) mod channels;
 mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
+pub(crate) mod connection;
 pub(crate) mod guard;
 pub(crate) mod join;
 mod kept;

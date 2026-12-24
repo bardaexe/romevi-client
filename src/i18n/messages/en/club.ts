@@ -27,6 +27,10 @@ export default {
     tabs: { overview: "Overview", log: "Log", changes: "Changes", notes: "Notes" },
     server: "Server",
     servers: "{name}, {address}",
+    /** Under the server's name while the game is not on it. */
+    connecting: "Connecting to the server",
+    lost: "The connection to the server is lost",
+    lostFor: "The connection to the server is lost. The game tries to get back on it for {seconds} s more.",
     version: "Version",
     /** A game another launcher started, with ROME VI in it. */
     single: "Single player",

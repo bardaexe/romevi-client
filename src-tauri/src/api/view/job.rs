@@ -112,6 +112,8 @@ pub(crate) struct PlayView {
     name: String,
     /// The server runs on this PC.
     local: bool,
+    /// How the game is connected to that server now; none in single player.
+    connection: Option<crate::online::connection::Connection>,
     /// The name of the server a switch goes to, while one is under way.
     switching_to: Option<String>,
     /// The game goes back to single player.
@@ -167,6 +169,7 @@ impl PlayView {
             address: online.server.address.clone(),
             name: online.server.name.clone(),
             local,
+            connection: online.control.connection(),
             ..Self::from_single_player(online)
         }
     }
@@ -178,6 +181,7 @@ impl PlayView {
             address: String::new(),
             name: String::new(),
             local: false,
+            connection: None,
             switching_to: match &online.going {
                 Some(Going::To(to)) => Some(to.name.clone()),
                 Some(Going::Home) | None => None,

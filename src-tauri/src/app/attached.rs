@@ -79,6 +79,18 @@ impl Beside {
         self.go(ctx, Going::Home, Self::restart_home);
     }
 
+    /// The game is not on its server any more, for `reason`: it goes back to single player, and the
+    /// player reads why there once more. A game that is on its way already goes there.
+    fn dropped(&self, ctx: &Ctx, reason: String) {
+        let free = self.with(|playing| playing.going.is_none() && !playing.left);
+        if free == Some(true) {
+            self.go(ctx, Going::Home, move |beside, ctx| {
+                beside.restart_home(ctx)?;
+                Err(reason)
+            });
+        }
+    }
+
     fn go(
         &self,
         ctx: &Ctx,
@@ -188,6 +200,8 @@ pub(crate) fn tell_discord(window: bool) {
     use crate::integrations::discord;
     static TOLD: std::sync::Mutex<attached::Plays> =
         std::sync::Mutex::new(attached::Plays::Nothing);
+    // Of a server the game lost nothing shows until it is back on it.
+    discord::server_lost(crate::online::connection::is_lost());
     let mut told = TOLD.lock().unwrap_or_else(|e| e.into_inner());
     let plays = attached::plays();
     if plays == *told {
@@ -221,6 +235,12 @@ impl App {
             tell_games(&self.settings.saved);
             self.configure_discord();
         }
+    }
+
+    /// A game another launcher started that lost its server for good goes back to single player.
+    pub(crate) fn take_lost_games_home(&self) {
+        let (beside, ctx) = (self.beside.clone(), self.ctx.clone());
+        attached::on_lost_server(move |reason| beside.dropped(&ctx, reason));
     }
 
     /// What the player lets Discord show.

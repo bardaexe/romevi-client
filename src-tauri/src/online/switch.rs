@@ -5,7 +5,8 @@
 //!
 //! The game asks `switch` about once a second (online runs only), telling what it can do now:
 //! switch in place (`in_place`, or `why` not), whether the player is in a server's world
-//! (`in_world`), and its build's protocol. The launcher answers `{"switch": null}`, or once the
+//! (`in_world`), how it is connected to its server ([`super::connection`]), and its build's
+//! protocol. The launcher answers `{"switch": null}`, or once the
 //! server the player chose to switch to and how (`way`: `in-place`, the game cleans up and joins
 //! it itself; `restart`, the launcher closes the game and starts it into the new server, the game
 //! only covers the screen until then). The game then tells how far the switch got with
@@ -22,10 +23,14 @@
 //! screen, puts back everything of the server's and loads the player's last save, and says so with
 //! the same stages, `loading` for the save and `done` once the player plays. `restart`: it only
 //! covers the screen, and the launcher starts it into single player anew, with the player's own mods.
+//! A game another launcher started that lost its server for good, or was removed, asks for the same
+//! itself, with the reason for the player (`server-lost`, [`super::attached::lost_server`]).
 //! From `left` on the link is of no server: a `join` is refused until the player chooses one.
 //!
 //! An older launcher refuses both requests and the game stops asking; an older game never asks,
 //! so the launcher has no word of it and switches by restart.
+
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -104,6 +109,12 @@ pub(crate) struct GameSays {
     pub leave_in_place: bool,
     #[serde(default)]
     pub leave_why: Option<String>,
+    /// How it is connected to its server now; none from an older game, and in single player.
+    #[serde(default)]
+    pub connection: Option<super::connection::State>,
+    /// While the connection is lost: the seconds it still tries to get back.
+    #[serde(default)]
+    pub seconds_left: Option<u64>,
 }
 
 /// A switch queued for the game, or its leaving, and how far it got.
@@ -125,6 +136,8 @@ pub(crate) struct Switching {
     pub pending: Option<Pending>,
     /// What the game said last; none from a game that never asked (an older one).
     pub game: Option<GameSays>,
+    /// When it said so.
+    pub heard: Option<Instant>,
     next_id: u64,
 }
 
@@ -157,6 +170,7 @@ impl Switching {
     /// choices now, for the new server.
     pub(crate) fn polled(&mut self, says: GameSays, telemetry: bool, voice: bool) -> Value {
         self.game = Some(says);
+        self.heard = Some(Instant::now());
         let Some(pending) = self.pending.as_mut().filter(|pending| !pending.told) else {
             return json!({ "switch": null });
         };

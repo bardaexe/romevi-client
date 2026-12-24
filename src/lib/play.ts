@@ -7,3 +7,8 @@ import type { PlayState } from "@/lib/types"
 export function onServer(play: PlayState | null | undefined): PlayState | null {
   return play?.address ? play : null
 }
+
+/** Whether the game lost the server it plays on, and tries to get back. */
+export function lostServer(play: PlayState | null | undefined): boolean {
+  return onServer(play)?.connection?.state === "lost"
+}

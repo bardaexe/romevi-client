@@ -10,7 +10,7 @@ import { toast } from "sonner"
 import { getServerInfo } from "@/api/play"
 import { t } from "@/i18n"
 import type { PlayState, ServerJoinable } from "@/lib/types"
-import { onServer } from "@/lib/play"
+import { lostServer, onServer } from "@/lib/play"
 import { useStore } from "@/state/store"
 import { joinServer } from "./connect-link"
 
@@ -47,7 +47,7 @@ export async function joinFromDiscord(id: string): Promise<SwitchQuestion | null
         await joinServer(id, t("servers.joining"))
         break
       case "here":
-        toast(t("servers.alreadyHere", { name }))
+        toast(t(lostServer(play) ? "servers.lostHere" : "servers.alreadyHere", { name }))
         break
       case "full":
         toast.error(t("servers.fullNow", { name }))

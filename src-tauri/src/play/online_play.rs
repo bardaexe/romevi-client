@@ -7,6 +7,7 @@
 use crate::online::join::LinkControl;
 use crate::play::OnlineServer;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The variable that lets the game switch servers in place: a game started without it says it
 /// cannot, and every switch goes by restart.
@@ -39,8 +40,8 @@ pub(crate) struct OnlinePlaying {
     pub(crate) left: bool,
     /// Where it goes, while it is on its way.
     pub(crate) going: Option<Going>,
-    /// Why the last switch was refused (its number, so the window says each once), while the
-    /// game stays where it is.
+    /// Why the last switch was refused, while the game stays where it is, or why the game lost its
+    /// server (its number, so the window says each once).
     pub(crate) switch_error: Option<(u64, String)>,
 }
 
@@ -69,12 +70,11 @@ impl OnlinePlaying {
         !self.left || self.control.switch_now().1.is_some()
     }
 
-    /// A switch, or leaving, was refused: the game stays here, and the window hears why once.
+    /// A switch, or leaving, was refused, or the game had to leave its server: it stays here, and
+    /// the window hears why once. The numbers go on from one run of the game to the next.
     pub(crate) fn refused(&mut self, why: String) {
-        let number = self
-            .switch_error
-            .as_ref()
-            .map_or(1, |(number, _)| number + 1);
+        static NUMBER: AtomicU64 = AtomicU64::new(0);
+        let number = NUMBER.fetch_add(1, Ordering::Relaxed) + 1;
         self.switch_error = Some((number, why));
         self.going = None;
     }

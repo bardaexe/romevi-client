@@ -205,6 +205,8 @@ export type PlayState = {
   name: string
   /** The server runs on this PC. */
   local: boolean
+  /** How the game is connected to that server now; null in single player. */
+  connection: ServerConnection | null
   /** The game goes back to single player; how far it got is the job's stage. */
   leaving: boolean
   /** The server a switch goes to, while one is under way. */
@@ -217,6 +219,13 @@ export type PlayState = {
   switch_error: { id: number; text: string } | null
   /** The game another launcher started, with ROME VI in it as a mod (src-tauri/src/online/attached.rs `View`); null for one this launcher started. */
   attached: AttachedGame | null
+}
+
+/** How the game is connected to its server (src-tauri/src/online/connection.rs `Connection`). */
+export interface ServerConnection {
+  state: "connecting" | "connected" | "lost"
+  /** While it is lost: the seconds the game still tries to get back, when it says. */
+  seconds_left: number | null
 }
 
 /** A game another launcher started, with ROME VI in it. */

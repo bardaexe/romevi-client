@@ -111,6 +111,12 @@ export default {
   switch: "Switch",
   /** Join of the server the game plays on now. */
   playing: "Playing",
+  /** The same place while the game is on its way to that server. */
+  connecting: "Connecting",
+  /** The same place while the game lost that server and tries to get back. */
+  lost: "Connection lost",
+  /** Join pressed in Discord for the server the game just lost. */
+  lostHere: "Your game lost {name} and is trying to get back on it.",
   /** Join pressed in Discord for the server the game plays on now. */
   alreadyHere: "You are already playing on {name}.",
   /** Join pressed in Discord for a server with no free slot. */

@@ -5,7 +5,7 @@
 // the listeners told when it changes.
 
 import { isLocale } from "@/i18n/locales"
-import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, Snapshot } from "@/lib/types"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, ServerConnection, Snapshot } from "@/lib/types"
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
@@ -53,6 +53,9 @@ const attached = params.get("attached")
   ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : [], vise: [] }, update: params.get("update") ? { state: "ready" as const, version: "0.3.0" } : null, invited: params.has("join") }
   : null
 
+/** The connection of a game on a server; ?server=lost: it lost it and tries to get back. */
+const MOCK_CONNECTION: ServerConnection = params.get("server") === "lost" ? { state: "lost", seconds_left: 42 } : { state: "connected", seconds_left: null }
+
 export const state = {
   proxyUrl: "",
   selected: (params.get("select") ?? SAMPLE[MAIN_SAMPLE]?.repo ?? null) as string | null,
@@ -77,10 +80,10 @@ export const state = {
       : null) as null | { repo: string; stage: string; failed?: boolean; progress?: JobProgress | null },
   /** ?playing=1: when the game started, and its readings so far (play.ts). */
   session: (params.get("playing") ? { at: Date.now() / 1000 - 600, fps: null } : null) as Snapshot["job"]["session"],
-  /** ?server=1 with ?playing: the game plays on a server. */
+  /** ?server=1 with ?playing: the game plays on a server; ?server=lost: it lost it. */
   play: (params.get("playing") && params.get("server")
-    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached: null }
-    : attached && { ...(params.get("server") ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay" } : { server_id: "", address: "", name: "" }), local: false, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached }) as Snapshot["play"],
+    ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay", local: false, connection: MOCK_CONNECTION, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached: null }
+    : attached && { ...(params.get("server") ? { server_id: "1", address: "203.0.113.7:46060", name: "Vice Roleplay" } : { server_id: "", address: "", name: "" }), local: false, connection: params.get("server") ? MOCK_CONNECTION : null, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached }) as Snapshot["play"],
   /** The player agreed to the restart a join asked about. */
   modsAgreed: false,
   log: mode === "job" ? Array.from({ length: 40 }, (_, i) => `   Compiling crate-${i} v0.${i}.0`) : [] as string[],

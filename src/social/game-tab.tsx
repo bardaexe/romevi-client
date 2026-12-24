@@ -51,6 +51,7 @@ export function GameTab() {
           <h2 className="max-w-full min-w-[min(100%,240px)] flex-1 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{project.name}</h2>
           <WaysOut />
         </header>
+        <Connection />
         <nav aria-label={t("library.tabs.label")} className="mt-6 flex gap-8 border-b border-line">
           {TABS.map((id) => (
             <button
@@ -83,6 +84,19 @@ function WaysOut() {
   )
 }
 
+/** What there is to say of the connection to the server; nothing while the game is on it. */
+function Connection() {
+  const t = useT()
+  const connection = useStore((s) => onServer(s.snap?.play)?.connection)
+  if (!connection || connection.state === "connected") return null
+  const { state, seconds_left: seconds } = connection
+  return (
+    <p role="status" className="mt-2 px-1 text-body text-fg-2">
+      {state === "connecting" ? t("club.game.connecting") : seconds === null ? t("club.game.lost") : t("club.game.lostFor", { seconds: String(seconds) })}
+    </p>
+  )
+}
+
 /** The game another launcher started: that launcher's business, but for what ROME VI needs to say. */
 function Attached({ game }: { game: AttachedGame }) {
   const t = useT()
@@ -95,6 +109,7 @@ function Attached({ game }: { game: AttachedGame }) {
           <h2 className="max-w-full min-w-[min(100%,240px)] flex-1 truncate font-display text-title font-semibold tracking-[-0.02em] text-fg">{server ?? t("club.game.single")}</h2>
           <WaysOut />
         </header>
+        <Connection />
         <div className="mt-8 max-w-[760px]">
           <Group>
             <Row label={t("club.game.runtime")} hint={game.known ? game.runtime : t("club.game.runtimeNew", { runtime: game.runtime })} />
