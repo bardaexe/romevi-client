@@ -94,6 +94,10 @@ export const online = {
     const id = joined ?? query.get("link")
     if (!id || mockLinkTaken) return null
     mockLinkTaken = true
+    if (state.play?.attached?.invited) {
+      state.play = { ...state.play, attached: { ...state.play.attached, invited: false } }
+      changed()
+    }
     return { id, join: joined !== null }
   },
   // The account (romevi/account.rs): `?account=signed-out` previews signing in.
