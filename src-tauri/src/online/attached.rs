@@ -75,6 +75,8 @@ struct Now {
     runs: u64,
     /// The last game's link and how the player's launcher started it, once it ended.
     last: Option<(String, Start)>,
+    /// What a run started here told of itself before it was known ([`started`]): it tells it once.
+    early: Option<Found>,
 }
 
 static NOW: Mutex<Now> = Mutex::new(Now {
@@ -83,6 +85,7 @@ static NOW: Mutex<Now> = Mutex::new(Now {
     restarting: false,
     runs: 0,
     last: None,
+    early: None,
 });
 /// One game asks at a time.
 static ASKING: Mutex<()> = Mutex::new(());
@@ -217,6 +220,10 @@ fn link_of(link: &GameLink) -> Link {
 /// The game told what else is in it.
 pub(super) fn found(found: Found) {
     let mut now = now();
+    if now.game.is_none() && now.restarting {
+        now.early = Some(found);
+        return;
+    }
     let Some(game) = now.game.as_mut() else {
         return;
     };
@@ -380,7 +387,11 @@ impl Drop for Restarting {
 /// This launcher started the game again, as process `pid` with `link`; `online`: into a server. The
 /// run's number, or none when nothing is known of a game any more.
 pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
-    let before = now().game.take()?;
+    let before = {
+        let mut now = now();
+        now.early = None;
+        now.game.take()?
+    };
     let Attached {
         version,
         runtime,
@@ -394,6 +405,7 @@ pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
     let mut now = now();
     now.runs += 1;
     let run = now.runs;
+    let found = now.early.take();
     now.game = Some(Attached {
         run,
         pid,
@@ -525,5 +537,11 @@ mod tests {
         assert!(matches!(look(), State::Without(_)));
         found(Found::default());
         assert_eq!(view(), None);
+        assert!(now().early.is_none());
+        // Between two runs it is the next one's, which says it once and may be quicker than us.
+        let restarting = Restarting::begin();
+        found(Found::default());
+        assert_eq!(now().early.take(), Some(Found::default()));
+        drop(restarting);
     }
 }
