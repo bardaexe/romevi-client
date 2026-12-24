@@ -4,7 +4,7 @@
 import { publicServers } from "@/api/servers"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { Search, Users } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Country, ServerIcon } from "@/components/ui/picture"
@@ -19,7 +19,9 @@ import { CopyButton, Empty, JoinButton } from "./parts"
 import { useLocalServer, useLocalServerPolling } from "./local-server"
 import { NetworkEntries } from "./network"
 import { useOpenServer } from "./open-server"
-import { ServerPage } from "./server-page"
+
+/** A server's own page, a file of its own: the list shows first. */
+const ServerPage = lazy(() => import("./server-page").then((loaded) => ({ default: loaded.ServerPage })))
 
 /** How many of the most used tags the filter offers. */
 const TAGS_SHOWN = 12
@@ -41,7 +43,12 @@ export function ServersView() {
   const list = useServerList()
   useLocalServerPolling()
   const local = useLocalServer((s) => s.server)
-  return open ? <ServerPage id={open} local={local?.page && local.id === open ? local.page : null} /> : <ServerList {...list} local={local} />
+  if (!open) return <ServerList {...list} local={local} />
+  return (
+    <Suspense>
+      <ServerPage id={open} local={local?.page && local.id === open ? local.page : null} />
+    </Suspense>
+  )
 }
 
 type List = ReturnType<typeof useServerList>
@@ -118,8 +125,8 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
           <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{t("servers.description")}</p>
         </div>
         <div className="flex shrink-0 gap-6 text-right">
-          <Stat label={t("servers.stats.servers")} value={all?.length ?? 0} />
-          <Stat label={t("servers.stats.players")} value={players} />
+          <Stat label={t("servers.stats.servers")} value={all && all.length} />
+          <Stat label={t("servers.stats.players")} value={all && players} />
         </div>
       </header>
       <div className={cn(COLUMN, "pt-8 pb-12")}>
@@ -173,11 +180,11 @@ export function ServerList({ servers: all, error, busy, load, local }: List & { 
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value }: { label: string; /** Null until the list is there. */ value: number | null }) {
   return (
     <div>
       <div className="text-caption text-fg-3">{label}</div>
-      <div className="text-[20px] leading-[28px] font-semibold text-fg tabular-nums">{formatNumber(value)}</div>
+      <div className="text-[20px] leading-[28px] font-semibold text-fg tabular-nums">{value === null ? "\u2013" : formatNumber(value)}</div>
     </div>
   )
 }
@@ -288,12 +295,19 @@ function Address({ value }: { value: string }) {
   )
 }
 
-/** Skeleton rows shaped like the real ones. */
+/** Skeleton rows shaped like the real ones: the overlay's opening (social.html) has the same. */
 function Loading() {
   return (
-    <div className="flex flex-col gap-3 p-5" aria-busy="true">
+    <div aria-busy="true">
       {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="h-14 w-full animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none" />
+        <div key={i} className="flex animate-pulse items-center gap-4 border-b border-line px-5 py-3.5 last:border-b-0 motion-reduce:animate-none">
+          <div className="size-10 rounded-lg bg-fill-2" />
+          <div className="flex-1 space-y-2.5">
+            <div className="h-3 w-40 rounded-xs bg-fill-2" />
+            <div className="h-2.5 w-56 rounded-xs bg-fill-2" />
+          </div>
+          <div className="h-8 w-[72px] rounded-md bg-fill-2" />
+        </div>
       ))}
     </div>
   )

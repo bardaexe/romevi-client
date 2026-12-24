@@ -18,6 +18,7 @@ export function useAntiCheat() {
 /** The line over the server list while protected servers can't be joined. */
 export function AntiCheatNotice() {
   const { state, text } = useAntiCheat()
-  if (!SAID.includes(state)) return null
+  const known = useStore((s) => s.snap !== null)
+  if (!known || !SAID.includes(state)) return null
   return <p className="mb-6 text-secondary text-fg-3">{text}</p>
 }
