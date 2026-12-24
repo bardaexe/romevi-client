@@ -29,6 +29,9 @@ const SAVES: &str = "saves";
 const ONLY_OURS: &str = "only";
 /// The saves' folder of a server that names no world.
 const NO_WORLD: &str = "server";
+/// The most that is taken for settings, in bytes, and how deep their folders go: a story is larger.
+const KEPT_MAX: u64 = 4 * 1024 * 1024;
+const KEPT_DEPTH: usize = 6;
 /// What turns a switch of a runtime on.
 const ON: &str = "1";
 
@@ -120,18 +123,61 @@ fn fresh(data: &Path, game: &Game) -> std::io::Result<()> {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
         _ => std::fs::create_dir_all(data)?,
     }
-    let Some(settings) = &game.settings else {
-        return Ok(());
-    };
-    let place = Path::new(&settings.place);
-    let normal = |part| matches!(part, Component::Normal(_));
-    let inside = !settings.place.is_empty() && place.components().all(normal);
-    if inside && settings.file.is_file() {
-        let copy = data.join(place);
-        if let Some(folder) = copy.parent() {
+    for kept in &game.kept {
+        let place = Path::new(&kept.place);
+        let normal = |part| matches!(part, Component::Normal(_));
+        if kept.place.is_empty() || !place.components().all(normal) {
+            continue;
+        }
+        let mut files = Vec::new();
+        // What the player does not have is left out: the game asks a new player itself.
+        if list(&kept.file, &data.join(place), &mut files, KEPT_DEPTH).is_err() {
+            continue;
+        }
+        let size: u64 = files.iter().map(|(_, _, size)| size).sum();
+        if size > KEPT_MAX {
+            eprintln!("{}: too large to be settings, left out", kept.place);
+            continue;
+        }
+        if let Err(error) = copy(&files) {
+            // Half of it would be read as damaged; without it the game asks the player again.
+            eprintln!("{}: not taken along: {error}", kept.place);
+            let copied = data.join(place);
+            let _ = std::fs::remove_dir_all(&copied).or_else(|_| std::fs::remove_file(&copied));
+        }
+    }
+    Ok(())
+}
+
+fn copy(files: &[(PathBuf, PathBuf, u64)]) -> std::io::Result<()> {
+    for (from, to, _) in files {
+        if let Some(folder) = to.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::copy(&settings.file, copy)?;
+        std::fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
+/// The files of `from`, a file or a folder, with where each goes under `to` and its size. Links are not
+/// followed, and a folder deeper than `depth` is an error.
+fn list(
+    from: &Path,
+    to: &Path,
+    files: &mut Vec<(PathBuf, PathBuf, u64)>,
+    depth: usize,
+) -> std::io::Result<()> {
+    let known = std::fs::symlink_metadata(from)?;
+    if known.is_file() {
+        files.push((from.to_owned(), to.to_owned(), known.len()));
+    } else if known.is_dir() {
+        if depth == 0 {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            list(&entry.path(), &to.join(entry.file_name()), files, depth - 1)?;
+        }
     }
     Ok(())
 }
@@ -161,7 +207,7 @@ fn ours_alone(home: &Path, mods_folders: &[PathBuf]) -> std::io::Result<PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::online::attach::{Settings, Start, Switches};
+    use crate::online::attach::{Kept, Start, Switches};
     use std::ffi::OsStr;
 
     fn folder(name: &str) -> PathBuf {
@@ -196,10 +242,10 @@ mod tests {
                 data_folder: Some("X_SAVES".into()),
             },
             mods_folders: vec![mods],
-            settings: Some(Settings {
+            kept: vec![Kept {
                 file: settings,
                 place: "title/settings.ini".into(),
-            }),
+            }],
             start: Start {
                 command_line: r#""C:\a b\runtime.exe"  run "C:\the game\game.exe" -x"#.into(),
                 folder: root.into(),
@@ -267,7 +313,22 @@ mod tests {
         );
         // The player's own are all there still.
         assert_eq!(files(&game.mods_folders[0]), [OWN_MOD, "theirs.dll"]);
-        assert!(game.settings.as_ref().unwrap().file.is_file());
+        assert!(game.kept[0].file.is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_runtime_that_always_loads_its_mods_folder_is_told_nothing_of_mods() {
+        let root = folder("always");
+        let home = root.join("home");
+        let mut game = game(&root);
+        game.switches.only_folder = None;
+        let link = GameLink::idle().unwrap();
+        let command = into_server(&game, &home, &server("ab"), &link, true).unwrap();
+        // ROME VI is in its own folder already: named again it would be loaded twice.
+        assert_eq!(variable(&command, "X_MODS"), None);
+        assert!(!home.join(ONLY_OURS).exists());
+        assert!(variable(&command, "X_SAVES").is_some_and(|saves| saves != "theirs"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -297,11 +358,38 @@ mod tests {
     }
 
     #[test]
+    fn the_players_own_answers_come_along_and_nothing_is_made_up_for_a_new_player() {
+        let root = folder("answers");
+        let mut game = game(&root);
+        let container = root.join("player").join("container");
+        std::fs::create_dir_all(container.join("inner")).unwrap();
+        std::fs::write(container.join("inner").join("blob"), "answered").unwrap();
+        let large = root.join("player").join("story");
+        std::fs::write(&large, vec![0; KEPT_MAX as usize + 1]).unwrap();
+        let kept = |file: &Path, place: &str| Kept {
+            file: file.into(),
+            place: place.into(),
+        };
+        game.kept = vec![
+            kept(&container, "user/container"),
+            kept(&root.join("player").join("never-made"), "user/never"),
+            kept(&large, "user/story"),
+        ];
+        let data = root.join("data");
+        fresh(&data, &game).unwrap();
+        let blob = data.join("user/container/inner/blob");
+        assert_eq!(std::fs::read_to_string(blob).unwrap(), "answered");
+        assert_eq!(std::fs::read_dir(data.join("user")).unwrap().count(), 1);
+        assert!(container.join("inner").join("blob").is_file() && large.is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn a_settings_place_outside_the_saves_is_passed_over() {
         let root = folder("place");
         let mut game = game(&root);
         for place in ["../up.ini", "/up.ini", ""] {
-            game.settings.as_mut().unwrap().place = place.into();
+            game.kept[0].place = place.into();
             let data = root.join("data");
             fresh(&data, &game).unwrap();
             assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0, "{place}");

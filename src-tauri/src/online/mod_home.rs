@@ -80,12 +80,15 @@ impl Version {
     }
 }
 
-/// The versions in `home`, whole or not, the newest first.
+/// The versions in `home`, whole or not, the newest first. A folder that is a link to elsewhere is
+/// none.
 pub(super) fn installed(home: &Path) -> Vec<(Version, PathBuf)> {
     let entries = std::fs::read_dir(home.join(VERSIONS)).into_iter().flatten();
-    let folders = entries.flatten().map(|entry| entry.path());
+    let folders = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path());
     let mut found: Vec<(Version, PathBuf)> = folders
-        .filter(|folder| folder.is_dir())
         .filter_map(|folder| Some((Version::parse(folder.file_name()?.to_str()?)?, folder)))
         .collect();
     found.sort_by(|one, other| other.0.cmp(&one.0));
@@ -189,8 +192,111 @@ mod tests {
     use super::*;
     use crate::net::release_manifest::testing::TestKey;
     use serde_json::json;
+    use std::collections::BTreeMap;
 
     const PROGRAM: &str = "framework/nui/romevi-nui.exe";
+
+    /// The table romevi-server tests its rule with (`crates/romevi-mod/tests/next-version.json`): a
+    /// change goes into both repositories.
+    #[derive(serde::Deserialize)]
+    struct Table {
+        oldest_first: Vec<String>,
+        no_versions: Vec<String>,
+        next: Vec<Case>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        home: BTreeMap<String, String>,
+        is: Option<String>,
+    }
+
+    fn table() -> Table {
+        serde_json::from_str(include_str!("../../tests/next-version.json")).unwrap()
+    }
+
+    /// Puts `version` into `home`, in one of the table's states.
+    fn put(home: &Path, version: &str, state: &str, key: &TestKey, other: &TestKey) {
+        let folder = home.join(VERSIONS).join(version);
+        let mut files = Vec::new();
+        for path in [IN_GAME[0], IN_GAME[1], PROGRAM] {
+            let file = at(&folder, path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, path).unwrap();
+            let sha256 = super::super::client_runtimes::file_sha256(&file).unwrap();
+            files.push(json!({ "path": path, "sha256": sha256 }));
+        }
+        let named = if state == "other-version" {
+            "9.9.9"
+        } else {
+            version
+        };
+        let payload = json!({ "format": 1, "product": "mod", "channel": "local",
+            "platform": "windows", "version": named, "files": files });
+        let signed = if state == "other-key" { other } else { key }.sign(&payload);
+        std::fs::write(folder.join(MANIFEST), signed).unwrap();
+        let file = |path: &str| at(&folder, path);
+        match state {
+            "whole" | "other-key" | "other-version" => {}
+            "no-manifest" => std::fs::remove_file(file(MANIFEST)).unwrap(),
+            "framework-changed" => std::fs::write(file(IN_GAME[0]), "another").unwrap(),
+            "script-missing" => std::fs::remove_file(file(IN_GAME[1])).unwrap(),
+            "program-changed" => std::fs::write(file(PROGRAM), "another").unwrap(),
+            state => panic!("{state}: the table has a state this test does not know"),
+        }
+    }
+
+    #[test]
+    fn the_next_version_is_the_one_the_mod_takes() {
+        let table = table();
+        let order: Vec<Version> = (table.oldest_first.iter())
+            .map(|text| Version::parse(text).unwrap_or_else(|| panic!("{text}")))
+            .collect();
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+        for text in &table.no_versions {
+            assert_eq!(Version::parse(text), None, "{text}");
+        }
+        let (key, other) = (TestKey::new(), TestKey::new());
+        let public = key.public();
+        let home = std::env::temp_dir().join(format!("romevi-next-{}", std::process::id()));
+        for case in &table.next {
+            let _ = std::fs::remove_dir_all(&home);
+            for (version, state) in &case.home {
+                put(&home, version, state, &key, &other);
+            }
+            let next = newest(&home, &[&public]);
+            let name = next.and_then(|folder| Some(folder.file_name()?.to_str()?.to_owned()));
+            assert_eq!(name, case.is, "{:?}", case.home);
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_folder_that_leads_elsewhere_is_no_version() {
+        // Junctions are Windows' own.
+        if !cfg!(windows) {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("romevi-linked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (key, home) = (TestKey::new(), root.join("home"));
+        put(&root.join("elsewhere"), "0.9.0", "whole", &key, &key);
+        put(&home, "0.1.0", "whole", &key, &key);
+        // A junction needs no rights, unlike a symbolic link.
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(home.join(VERSIONS).join("0.9.0"))
+            .arg(root.join("elsewhere").join(VERSIONS).join("0.9.0"))
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        assert!(home.join(VERSIONS).join("0.9.0").join(MANIFEST).is_file());
+        assert_eq!(installed(&home).len(), 1);
+        let next = newest(&home, &[&key.public()]).unwrap();
+        assert_eq!(next, home.join(VERSIONS).join("0.1.0"));
+        std::fs::remove_dir(home.join(VERSIONS).join("0.9.0")).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_version_is_a_plain_name_with_a_manifest() {

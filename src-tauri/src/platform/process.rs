@@ -383,6 +383,20 @@ pub(crate) fn pid_of_program(exe: &Path) -> Option<u32> {
     }
 }
 
+/// The id of a running process of `exe` that process `parent`, which may have ended, started: a
+/// program that started itself again. Windows only, as the games of other launchers are.
+pub(crate) fn started_by(parent: u32, exe: &Path) -> Option<u32> {
+    #[cfg(windows)]
+    {
+        super::windows::started_by(parent, exe)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (parent, exe);
+        None
+    }
+}
+
 /// Whether process `pid` still runs (Windows; elsewhere false, see [`pid_of_program`]).
 pub(crate) fn process_alive(pid: u32) -> bool {
     #[cfg(windows)]

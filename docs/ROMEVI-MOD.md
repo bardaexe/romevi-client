@@ -26,6 +26,7 @@ to 60 seconds.
  "switches": {"mods_folder": "NAME", "only_folder": "NAME", "data_folder": "NAME"},
  "mods_folders": ["C:\\game\\mods"],
  "settings": {"file": "C:\\saves\\title\\settings.ini", "place": "title/settings.ini"},
+ "carry": [{"file": "C:\\saves\\container", "place": "container"}],
  "start": {"command_line": "...", "folder": "...", "environment": {"NAME": "value"}},
  "link": null}
 ```
@@ -33,10 +34,11 @@ to 60 seconds.
 | Field | What |
 | --- | --- |
 | `version` | The version of ROME VI in the game: its folder in `%LOCALAPPDATA%\ROME VI\mod\versions` (or `ROMEVI_MOD_HOME`) |
-| `runtime` | Its name with its version, for the player; `known`: this very release was read |
+| `runtime` | Its name with its version, for the player; `known`: this very release was read. The launcher has no list of runtimes and refuses none: several share a program's name and switches, so it is only ever what the game says |
 | `switches` | The names of the runtime's own variables, left out where it has none: a folder it loads mods from before its own, that it loads that folder alone, and the folder of its saves |
 | `mods_folders` | The folders it loads mods from in this run, whole |
 | `settings` | The runtime's settings file, whole, and its place in a folder of saves (with `/`). Left out without one |
+| `carry` | What else of the player's settings a server's run starts with, each `{"file", "place"}` like `settings`, a file or a folder: the game's own settings, with the answers the player gave on its setup and legal pages. Never a story. One the player does not have is left out, and the game asks them itself; more than 4 MB is not settings and is left out too |
 | `start` | The whole command line, the working folder and the environment, all as they were before ROME VI set anything: what starts the game the same way again. At most 1 MiB with the rest of the line. The launcher keeps it in memory and writes it nowhere |
 | `link` | The secret of the link the game already has, when it started itself again; else `null` |
 
@@ -65,8 +67,9 @@ The player presses Join in the overlay. What the launcher then does, in this ord
 
 1. **Other mods.** Online ROME VI is the only mod. With others in the game the launcher asks: "Restart
    without them and join", when every one of them is a file of `mods_folders` and the runtime has
-   `mods_folder` and `only_folder`. Otherwise it says by name what stays in the way and what the player
-   can do. No file of another mod is ever changed, moved or removed.
+   `mods_folder` and `only_folder`. A runtime without `only_folder` always loads its own mods folder: the
+   player then reads which files to move, each with its folder. A file that loads with the game itself is
+   named too. No file of another mod is ever changed, moved or removed.
 2. **The server**, as before any start: the ticket, the protocol, the server's key, its streamed assets.
    A refusal leaves the game where it is.
 3. `switch` is answered with the server and `way: restart`. The game covers its screen and tells
@@ -76,8 +79,8 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    | Variable | What |
    | --- | --- |
    | `ROMEVI_SERVER` and the others of a game this launcher starts | The server, and this run's own link: the game asks for no launcher |
-   | `mods_folder`, `only_folder` | `only\` in ROME VI's home, with a copy of the player's `romevi.dll` and nothing else; and `1` |
-   | `data_folder` | `data\saves\<world>\` in ROME VI's home, emptied first, with a copy of the player's `settings` file |
+   | `mods_folder`, `only_folder` (only when the runtime has both) | `only\` in ROME VI's home, with a copy of the player's `romevi.dll` and nothing else; and `1` |
+   | `data_folder` | `data\saves\<world>\` in ROME VI's home, emptied first, with a copy of the player's `settings` and `carry` |
 
    Other variables that start with `ROMEVI_` are left out, but for `ROMEVI_MOD_HOME`. If this start
    fails, the player's own game is started again.
@@ -97,10 +100,11 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
 - **The ZIP** holds one version's folder as it lies in the home (`framework\` and what else belongs to
   it) and `SHA256SUMS` at its root, from which the portal lists the files in the signed manifest. The
   manifest is `manifest.jws` in the version's folder.
-- **`romevi.exe` is in it**, at the root of the version's folder: the launcher that runs beside the game
+- **`launcher\romevi.exe` is in it**: the launcher that runs beside the game
   is signed, updated and repaired with the rest. ROME VI in a game starts the one of the version it
   loaded, and only when it is as the manifest says; with no version it may load, that of the newest
-  version whose manifest is signed and whose `romevi.exe` is as it says.
+  version whose manifest is signed and whose `romevi.exe` is as it says. Nothing unsigned may lie beside
+  it, or it is not started; a repair removes what does.
 - **What is taken.** Only a package whose manifest is signed with a key this launcher carries, is of
   exactly this download, channel and version, names `framework/romevi-client.dll` and
   `framework/romevi-lua.dll`, and names every file in the ZIP with its SHA-256. Anything else is refused
@@ -108,7 +112,9 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
   key takes nothing. An older version than the installed one is never laid.
 - **When.** Each time a game asks for a launcher, for the channel its version is of. A version made on
   this PC (channel `local`) follows none. The new version is made aside, put among the others whole, and
-  used at the game's next start, one this launcher makes for a server included. The Game page of the
+  used at the game's next start, one this launcher makes for a server included. Which version that is
+  is one rule in two places: `src-tauri/tests/next-version.json` is romevi-server's
+  `crates/romevi-mod/tests/next-version.json`, and a change goes into both. The Game page of the
   overlay says so. The two newest versions stay.
 - **Repair.** Changed or missing files of the newest version are put back in place from the portal's
   package, in a folder the game may be running from too; files that are right are not touched.

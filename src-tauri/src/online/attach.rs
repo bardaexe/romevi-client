@@ -57,9 +57,10 @@ impl Switches {
     }
 }
 
-/// The runtime's settings file: the one the player's game has, and its place in a data folder.
+/// Something of the player's in the data folder their game has, a file or a folder, and its place in
+/// another one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-pub(crate) struct Settings {
+pub(crate) struct Kept {
     pub file: PathBuf,
     /// With `/`.
     pub place: String,
@@ -88,8 +89,13 @@ pub(crate) struct Attach {
     /// The folders it loads mods from in this run.
     #[serde(default)]
     pub mods_folders: Vec<PathBuf>,
+    /// The runtime's settings file.
     #[serde(default)]
-    pub settings: Option<Settings>,
+    pub settings: Option<Kept>,
+    /// What else of the player's a server's run starts with: the game's own settings, and with them the
+    /// answers the player gave on its setup and legal pages. Never a story.
+    #[serde(default)]
+    pub carry: Vec<Kept>,
     pub start: Start,
     /// The secret of the link the game already has: a game that started itself again keeps it.
     #[serde(default)]
@@ -188,12 +194,28 @@ mod tests {
         assert_eq!(attach.start.environment["PATH"], "C:\\");
         assert_eq!(attach.switches.only_folder, None);
         assert_eq!(attach.mods_folders.len(), 1);
-        assert_eq!(attach.settings, None);
+        assert_eq!((attach.settings, attach.carry.len()), (None, 0));
         assert_eq!(attach.link, None);
         assert!(read(&line(|line| line["op"] = "join".into())).is_err());
         let newer = read(&line(|line| line["v"] = 2.into())).err().unwrap();
         assert!(newer.starts_with("Update ROME VI"), "{newer}");
         assert!(read("{}").is_err());
+    }
+
+    #[test]
+    fn a_runtime_is_what_the_game_says_whatever_its_program_is_called() {
+        // Several runtimes share a program's name and switches, and one may be new to everybody.
+        for name in ["One runtime 0.8.1", "Another runtime", "Never heard of 9"] {
+            let attach = read(&line(|line| {
+                line["runtime"] = json!({ "name": name, "known": false });
+                line["switches"] = json!({ "data_folder": "SHARED_DATA_DIR" });
+                line["start"]["command_line"] = "shared.exe run game.exe".into();
+            }))
+            .ok()
+            .unwrap();
+            assert_eq!(attach.runtime.name, name);
+            assert!(!attach.switches.holds_mods_back());
+        }
     }
 
     #[test]

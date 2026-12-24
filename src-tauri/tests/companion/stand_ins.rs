@@ -24,6 +24,8 @@ pub const MODS: &str = "STANDIN_MODS";
 pub const MODS_ONLY: &str = "STANDIN_MODS_ONLY";
 pub const SAVES: &str = "STANDIN_SAVES";
 pub const SETTINGS_PLACE: &str = "title/settings.ini";
+/// The folder of what the player answered on the game's first pages.
+pub const ANSWERS: &str = "title/answers";
 pub const VERSION: &str = "0.2.0";
 /// Where each run of the game says what it is, and where the overlay takes its orders.
 pub const RUNS: &str = "runs";
@@ -125,6 +127,8 @@ fn ask_for_a_launcher(start: &Value, folders: &[PathBuf]) -> (String, String) {
         "mods_folders": folders,
         "settings": { "file": PathBuf::from(std::env::var_os(SAVES).unwrap()).join(SETTINGS_PLACE),
                       "place": SETTINGS_PLACE },
+        "carry": [{ "file": PathBuf::from(std::env::var_os(SAVES).unwrap()).join(ANSWERS), "place": ANSWERS },
+                  { "file": "C:/never/made", "place": "never" }],
         "start": start,
     });
     let pipe = format!(r"\\.\pipe\romevi-launcher-{}", user());

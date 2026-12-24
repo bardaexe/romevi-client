@@ -9,12 +9,12 @@ use crate::net::release_manifest::testing::TestKey;
 use serde_json::{json, Value};
 use std::cell::Cell;
 use std::io::Write;
-use std::path::PathBuf;
 
 /// A file of a package: its path and what is in it.
 type Content = (String, String);
 
 const NUI: &str = "framework/nui/romevi-nui.exe";
+const PROGRAM: &str = "launcher/romevi.exe";
 
 fn sha256(bytes: &[u8]) -> String {
     let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -23,7 +23,7 @@ fn sha256(bytes: &[u8]) -> String {
 
 /// The files of a version, by path.
 fn files_of(version: &str) -> Vec<Content> {
-    let paths = [mod_home::IN_GAME[0], mod_home::IN_GAME[1], NUI];
+    let paths = [mod_home::IN_GAME[0], mod_home::IN_GAME[1], NUI, PROGRAM];
     let file = |path: &str| (path.to_owned(), format!("{path} of {version}"));
     paths.into_iter().map(file).collect()
 }
@@ -255,6 +255,13 @@ fn a_changed_version_gets_its_files_back_in_place() {
         std::fs::metadata(&held).unwrap().modified().unwrap(),
         before
     );
+    // Something beside the launcher that is not ROME VI's goes; elsewhere it is left alone.
+    let planted = home.file("0.2.0", "launcher/version.dll");
+    let notes = home.file("0.2.0", "notes.txt");
+    std::fs::write(&planted, "planted").unwrap();
+    std::fs::write(&notes, "the player's").unwrap();
+    assert_eq!(home.bring(&source, &keys), brought("0.2.0"));
+    assert!(!planted.exists() && notes.exists());
     // Lost files, the manifest among them.
     std::fs::remove_file(&held).unwrap();
     std::fs::remove_file(home.file("0.2.0", mod_home::MANIFEST)).unwrap();
@@ -274,4 +281,23 @@ fn only_the_channel_followed_counts() {
         ..Fake::of("0.2.0", &key)
     };
     assert_eq!(home.bring(&source, &[&public]), Ok(None));
+}
+
+/// Not a test of the code: a package made on this PC, looked at as the launcher looks at it. The home it
+/// lies in is `ROMEVI_CHECK_HOME`, and the launcher is built with its key (`ROMEVI_MOD_KEY`).
+#[test]
+#[ignore]
+fn a_package_made_on_this_pc_is_whole() {
+    let home = PathBuf::from(std::env::var_os("ROMEVI_CHECK_HOME").expect("ROMEVI_CHECK_HOME"));
+    let folder = mod_home::next(&home).expect("a version the game would load");
+    let manifest = mod_home::manifest(&folder, &mod_home::keys()).unwrap();
+    println!("{}: {} files", folder.display(), manifest.files.len());
+    assert_eq!(wrong(&folder, &manifest), [""; 0]);
+    assert_eq!(strange(&folder, &manifest).len(), 0);
+    for path in ["launcher/romevi.exe", NUI] {
+        assert!(mod_home::checked(&folder, path).is_ok(), "{path}");
+    }
+    let protocol = crate::online::build_protocol::of_package(&folder);
+    println!("protocol {protocol:?}");
+    assert!(protocol.is_some());
 }

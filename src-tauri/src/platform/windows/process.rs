@@ -524,11 +524,21 @@ pub(crate) fn process_image(pid: u32) -> Option<std::path::PathBuf> {
 
 /// The id of a running process whose program is `exe` (case aside), if one runs.
 pub(crate) fn pid_of_program(exe: &Path) -> Option<u32> {
+    running(exe, |_| true)
+}
+
+/// The id of a running process of `exe` that process `parent` started; `parent` may have ended.
+pub(crate) fn started_by(parent: u32, exe: &Path) -> Option<u32> {
+    running(exe, |by| by == parent)
+}
+
+/// A running process of `exe` whose parent's id `is` right.
+fn running(exe: &Path, is: impl Fn(u32) -> bool) -> Option<u32> {
     let want = exe.to_string_lossy().replace('/', "\\").to_lowercase();
     process_parents()
         .into_iter()
+        .filter(|(pid, parent)| *pid != 0 && is(*parent))
         .map(|(pid, _)| pid)
-        .filter(|pid| *pid != 0)
         .find(|pid| {
             process_image(*pid).is_some_and(|image| image.to_string_lossy().to_lowercase() == want)
         })

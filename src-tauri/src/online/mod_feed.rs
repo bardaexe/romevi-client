@@ -10,7 +10,7 @@
 //! version whose files were changed or lost gets those files back in place.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -167,7 +167,9 @@ fn bring(
         return Ok(None);
     };
     let whole = |folder: &Path| {
-        mod_home::manifest(folder, keys).is_ok_and(|manifest| wrong(folder, &manifest).is_empty())
+        mod_home::manifest(folder, keys).is_ok_and(|manifest| {
+            wrong(folder, &manifest).is_empty() && strange(folder, &manifest).is_empty()
+        })
     };
     let newest = mod_home::installed(home)
         .into_iter()
@@ -225,6 +227,25 @@ fn confirmed(
     }
 }
 
+/// The folder of a version with the launcher that runs beside a game. ROME VI in the game starts it
+/// only when nothing unsigned lies beside it, where Windows would load a DLL from.
+const LAUNCHER: &str = "launcher";
+
+/// What lies in the launcher's folder of the version in `folder` and is not in `manifest`.
+fn strange(folder: &Path, manifest: &Manifest) -> Vec<PathBuf> {
+    let known: Vec<PathBuf> = (manifest.files.iter())
+        .map(|file| mod_home::at(folder, &file.path))
+        .collect();
+    let entries = std::fs::read_dir(folder.join(LAUNCHER))
+        .into_iter()
+        .flatten();
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| !known.iter().any(|known| known.starts_with(path)))
+        .collect()
+}
+
 /// The files of `manifest` that are missing in `folder` or are not as it says, by their paths.
 fn wrong(folder: &Path, manifest: &Manifest) -> Vec<String> {
     let files = manifest.files.iter();
@@ -249,7 +270,22 @@ fn lay(
     if !folder.exists() {
         std::fs::write(made.join(mod_home::MANIFEST), text).map_err(not_laid)?;
         std::fs::create_dir_all(folder.parent().unwrap_or(home)).map_err(not_laid)?;
-        return std::fs::rename(&made, &folder).map_err(not_laid);
+        std::fs::rename(&made, &folder).map_err(not_laid)?;
+        // Read once where they lie now: a virus scanner looks at a new file the first time it is
+        // read, and a game that starts does not wait for that then.
+        return if wrong(&folder, manifest).is_empty() {
+            Ok(())
+        } else {
+            Err(not_signed())
+        };
+    }
+    for path in strange(&folder, manifest) {
+        let removed = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        removed.map_err(not_laid)?;
     }
     for path in wrong(&folder, manifest) {
         let (from, to) = (mod_home::at(&made, &path), mod_home::at(&folder, &path));

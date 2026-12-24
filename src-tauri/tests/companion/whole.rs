@@ -314,6 +314,8 @@ pub fn run(this: &Path) {
     std::fs::write(at("runtime/mods/fps.dll"), "theirs").unwrap();
     std::fs::write(at("player/title/settings.ini"), "fps = 60").unwrap();
     std::fs::write(at("player/title/story"), "the player's").unwrap();
+    std::fs::create_dir_all(at("player/title/answers/v1")).unwrap();
+    std::fs::write(at("player/title/answers/v1/blob"), "answered").unwrap();
     install(&root, this);
     sign_in(&at("roaming"));
     let portal = portal(newer(this));
@@ -397,7 +399,11 @@ pub fn run(this: &Path) {
         std::fs::read_to_string(saves.join(SETTINGS_PLACE)).unwrap(),
         "fps = 60"
     );
-    assert!(!saves.join("title/story").exists());
+    assert_eq!(
+        std::fs::read_to_string(saves.join(ANSWERS).join("v1/blob")).unwrap(),
+        "answered"
+    );
+    assert!(!saves.join("title/story").exists() && !saves.join("never").exists());
     assert_eq!(whole.call("snapshot", json!({}))["play"]["address"], SERVER);
 
     assert_eq!(attached()["version"], NEWER);

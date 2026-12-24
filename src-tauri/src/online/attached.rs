@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-use super::attach::{Attach, Link, Runtime, Settings, Start, Switches};
+use super::attach::{Attach, Kept, Link, Runtime, Start, Switches};
 use super::join::{GameLink, LinkControl};
 use super::overlay::Playing;
 
@@ -40,7 +40,8 @@ pub(crate) struct Game {
     pub version: PathBuf,
     pub switches: Switches,
     pub mods_folders: Vec<PathBuf>,
-    pub settings: Option<Settings>,
+    /// What of the player's settings a server's run starts with.
+    pub kept: Vec<Kept>,
     /// The start the player's launcher made, whatever this launcher started since.
     pub start: Start,
 }
@@ -72,6 +73,8 @@ struct Now {
     restarting: bool,
     /// The number of the last run.
     runs: u64,
+    /// The last game's link and how the player's launcher started it, once it ended.
+    last: Option<(String, Start)>,
 }
 
 static NOW: Mutex<Now> = Mutex::new(Now {
@@ -79,6 +82,7 @@ static NOW: Mutex<Now> = Mutex::new(Now {
     ended: None,
     restarting: false,
     runs: 0,
+    last: None,
 });
 /// One game asks at a time.
 static ASKING: Mutex<()> = Mutex::new(());
@@ -145,6 +149,8 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         if now.game.is_none() && super::overlay::has_game() {
             return Err(msg_str!("ROME VI already runs with another game.").into());
         }
+        let last = now.game.as_ref().map(ended);
+        now.last = last.or(now.last.take());
         now.game.take()
     };
     // The one before goes first: its overlay ends with it. Its link may be asked something, so the
@@ -162,10 +168,14 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         version: folder.clone(),
         switches: attach.switches,
         mods_folders: attach.mods_folders,
-        settings: attach.settings,
+        kept: attach.settings.into_iter().chain(attach.carry).collect(),
         start: attach.start,
     };
     let mut now = now();
+    let game = Game {
+        start: first_start(now.last.take(), attach.link.as_deref(), game.start),
+        ..game
+    };
     now.runs += 1;
     now.game = Some(Attached {
         run: now.runs,
@@ -183,6 +193,20 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
     changed();
     super::mod_feed::follow(&folder, changed);
     Ok(answer)
+}
+
+fn ended(game: &Attached) -> (String, Start) {
+    (game.link.secret().to_owned(), game.game.start.clone())
+}
+
+/// How the player's launcher started a game that asks with `link`. A title that started itself again
+/// after its first process was let go of has the variables of its first run in it, so what that one
+/// told counts.
+fn first_start(last: Option<(String, Start)>, link: Option<&str>, told: Start) -> Start {
+    match last {
+        Some((secret, first)) if link == Some(secret.as_str()) => first,
+        _ => told,
+    }
 }
 
 fn link_of(link: &GameLink) -> Link {
@@ -212,7 +236,8 @@ pub(crate) enum State {
 }
 
 /// Looks whether the game still runs, and lets go of one that does not. A runtime may start itself
-/// again as another process, which keeps its link without asking.
+/// again as another process, which keeps its link without asking. Another process of its program, one
+/// that prepares its shaders for instance, is not the game.
 pub(crate) fn look() -> State {
     let mut now = now();
     if now.restarting {
@@ -224,11 +249,12 @@ pub(crate) fn look() -> State {
     if crate::platform::process_alive(game.pid) {
         return State::Playing;
     }
-    if let Some(next) = crate::platform::pid_of_program(&game.game.program) {
+    if let Some(next) = crate::platform::started_by(game.pid, &game.game.program) {
         game.pid = next;
         return State::Playing;
     }
     let gone = now.game.take();
+    now.last = gone.as_ref().map(ended);
     now.ended = Some(Instant::now());
     drop(now);
     // Its link and its overlay close without holding anyone up.
@@ -273,21 +299,24 @@ pub(crate) fn held_back() -> Result<Vec<String>, String> {
     ))?;
     let folders = &game.game.mods_folders;
     let beside = game.game.program.parent();
-    let can = game.game.switches.holds_mods_back();
-    let holds = |name: &str| {
+    let place_of = |name: &str| {
         let has = |folder: &std::path::Path| folder.join(name).is_file();
-        !name.contains(['\\', '/'])
-            && folders.iter().any(|folder| has(folder))
-            && !beside.is_some_and(has)
+        let plain = !name.contains(['\\', '/']) && !beside.is_some_and(has);
+        folders
+            .iter()
+            .find(|folder| plain && has(folder))
+            .map(|folder| folder.join(name).display().to_string())
     };
-    others(found, can.then_some(&holds), &game.runtime.name)
+    let can = game.game.switches.holds_mods_back();
+    others(found, &place_of, can, &game.runtime.name)
 }
 
-/// What [`held_back`] says of `found`: `holds` tells whether a start can leave a file out, and is none
-/// for a runtime that always loads its mods.
+/// What [`held_back`] says of `found`. `place_of` gives where in the mods folders a file is, and none
+/// for one that loads with the game itself; `can`: the runtime can be told to leave its folders out.
 fn others(
     found: &Found,
-    holds: Option<&dyn Fn(&str) -> bool>,
+    place_of: &dyn Fn(&str) -> Option<String>,
+    can: bool,
     runtime: &str,
 ) -> Result<Vec<String>, String> {
     if !found.vise.is_empty() {
@@ -296,18 +325,21 @@ fn others(
     if found.loaders.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(holds) = holds else {
-        let names = found.loaders.join(", ");
-        return Err(msg!("ROME VI cannot start {runtime} without your other mods ({names}). Turn them off in the launcher you started the game with, then start the game again."));
-    };
     let stay: Vec<&str> = (found.loaders.iter().map(String::as_str))
-        .filter(|name| !holds(name))
+        .filter(|name| place_of(name).is_none())
         .collect();
-    if stay.is_empty() {
+    if !stay.is_empty() {
+        let names = stay.join(", ");
+        return Err(msg!("ROME VI cannot leave out {names}, which loads with the game itself. Turn it off in the launcher you started the game with, or remove it from the game runtime's folder, then start the game again."));
+    }
+    if can {
         return Ok(found.loaders.clone());
     }
-    let names = stay.join(", ");
-    Err(msg!("ROME VI cannot leave out {names}, which loads with the game itself. Turn it off in the launcher you started the game with, then start the game again."))
+    let places: Vec<String> = (found.loaders.iter())
+        .filter_map(|name| place_of(name))
+        .collect();
+    let files = places.join(", ");
+    Err(msg!("On servers ROME VI is the only mod, and {runtime} always loads every mod in its mods folders. Move these files out of there, then start the game again: {files}"))
 }
 
 /// The game, for a start of it by this launcher, and its process.
@@ -432,14 +464,37 @@ mod tests {
     }
 
     #[test]
+    fn a_title_that_started_itself_again_keeps_how_it_was_started_first() {
+        let start = |line: &str| Start {
+            command_line: line.into(),
+            ..Start::default()
+        };
+        let line = |last: Option<&str>, link: Option<&str>| {
+            let last = last.map(|secret| (secret.to_owned(), start("first")));
+            first_start(last, link, start("told")).command_line
+        };
+        assert_eq!(line(Some("mine"), Some("mine")), "first");
+        assert_eq!(line(Some("mine"), Some("another")), "told");
+        assert_eq!(line(Some("mine"), None), "told");
+        assert_eq!(line(None, Some("mine")), "told");
+    }
+
+    #[test]
     fn a_mod_is_held_back_only_where_the_start_can_leave_it_out() {
         let names = |names: &[&str]| -> Vec<String> { names.iter().map(|&n| n.into()).collect() };
         let found = |loaders: &[&str], vise: &[&str]| Found {
             loaders: names(loaders),
             vise: names(vise),
         };
-        let holds = |name: &str| name.starts_with("mod");
-        let asked = |found: &Found| others(found, Some(&holds), "A runtime 1.0");
+        let place_of = |name: &str| {
+            let folder = if name.ends_with(".asi") {
+                "D:/more"
+            } else {
+                "C:/mods"
+            };
+            name.starts_with("mod").then(|| format!("{folder}/{name}"))
+        };
+        let asked = |found: &Found| others(found, &place_of, true, "A runtime 1.0");
         assert_eq!(asked(&found(&[], &[])), Ok(vec![]));
         assert_eq!(
             asked(&found(&["mod-a.dll", "mod-b.asi"], &[])),
@@ -451,11 +506,16 @@ mod tests {
         assert!(asked(&found(&[], &["vise.ini"]))
             .unwrap_err()
             .starts_with("VISE"));
-        // A runtime that cannot be told to: only with nothing else in it.
-        let never = |found: &Found| others(found, None, "A runtime 1.0");
+        // A runtime that always loads its folder: the player reads which files to move, each with its folder.
+        let never = |found: &Found| others(found, &place_of, false, "A runtime 1.0");
         assert_eq!(never(&found(&[], &[])), Ok(vec![]));
-        let refused = never(&found(&["mod-a.dll"], &[])).unwrap_err();
-        assert!(refused.contains("A runtime 1.0") && refused.contains("mod-a.dll"));
+        let refused = never(&found(&["mod-a.dll", "mod-b.asi"], &[])).unwrap_err();
+        for part in ["A runtime 1.0", "C:/mods/mod-a.dll", "D:/more/mod-b.asi"] {
+            assert!(refused.contains(part), "{refused}");
+        }
+        // One that loads with the game itself is told as anywhere.
+        let refused = never(&found(&["mod-a.dll", "dinput8.dll"], &[])).unwrap_err();
+        assert!(refused.contains("dinput8.dll") && !refused.contains("mod-a.dll"));
     }
 
     #[test]
