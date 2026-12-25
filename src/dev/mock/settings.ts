@@ -26,6 +26,9 @@ export async function actSettings(action: Action): Promise<unknown> {
           : { ...entry, allowed: entry.allowed.filter((s) => s !== action.site), refused: entry.refused.filter((s) => s !== action.site) })
         .filter((entry) => !(entry.server === action.server && (action.site === null || entry.allowed.length + entry.refused.length === 0)))
       break
+    case "forget_assets":
+      state.serverAssets.kept = state.serverAssets.kept.filter((entry) => entry.server !== action.server)
+      break
     case "set_settings":
       if (action.patch.warm_before_play != null) state.warm = action.patch.warm_before_play
       if (action.patch.play_on_open != null) state.playOnOpen = action.patch.play_on_open
@@ -34,7 +37,6 @@ export async function actSettings(action: Action): Promise<unknown> {
       if (action.patch.pages_strict_handles != null) state.pagesStrictHandles = action.patch.pages_strict_handles
       if (action.patch.proxy_url != null) state.proxyUrl = action.patch.proxy_url
       if (action.patch.server_assets != null) state.serverAssets = { ...state.serverAssets, choice: action.patch.server_assets }
-      if (action.patch.server_assets_limit_mb != null) state.serverAssets = { ...state.serverAssets, limit_mb: action.patch.server_assets_limit_mb }
       if (action.patch.asset_cache_gb != null) state.serverAssets = { ...state.serverAssets, cache_gb: action.patch.asset_cache_gb }
       if (action.patch.voice != null) state.voice = action.patch.voice
       break

@@ -490,6 +490,24 @@ the others once answered, closed or expired (two minutes). Mock: `?profileask=1`
 
 ![Servers, a profile prompt](design/screens/servers-profile-prompt-windows.png)
 
+**Download prompt** (`src/features/servers/assets-prompt.tsx`, `src-tauri/src/online/asset_prompt.rs`):
+a join (a start or a switch) that would download a server's files the player has not agreed to
+waits at the job stage "Waiting for your answer" and shows this dialog, wherever the window is
+(it comes to the front as for a profile prompt). The standard dialog, a little wider (600 px):
+eyebrow "Before you join", "Download this server's files?", then "**Server name** streams its own
+files to your game." with the name as the launcher knows it (the portal's listing, or the address
+for a server on the home network), semibold. Size rows (`text-body`, `divide-line`, the value
+`tabular-nums` at the end): "To download" (size and file count), "This server's files in all" and
+"Free on this drive" (left out when it cannot be read). When the drive lacks room, a `warn` note.
+Then two quiet `text-fg-3` lines: what the files are (checked, no programs) and what the choices
+mean. Footer, from the end: *Allow once* (primary: download this time, nothing kept), *Allow for
+this server* (secondary: kept until the server's files grow past what was allowed), *Join without
+them* (ghost), and *Cancel* (ghost, at the start). Closing it is Cancel: the join ends, nothing
+downloads and no game starts. There is no time limit; Stop on the job cancels too. Mock:
+`?assetsPrompt=1`.
+
+![Servers, a download prompt](design/screens/servers-assets-prompt-windows.png)
+
 ### Friends
 
 `src/features/friends/friends-panel.tsx`, as the portal's friends list (romevi-portal
@@ -587,7 +605,11 @@ blocked; it needs the server's owner too; applies at once, even in play,
 `src-tauri/src/online/join.rs`), and ends with "Show what I'm playing on Discord" (on by
 default, `src-tauri/src/integrations/discord.rs`) and "Show the server on Discord and let friends
 join" (on by default, greyed out while the first is off: the server's name, logo and party size,
-and the Join button). Shaders and launch, on Windows, has "Strict handle checks
+and the Join button). After the sites servers' pages may reach comes "Servers' files": each server
+the player chose *Allow for this server* for (or refused in the game), with "Allowed up to <size>"
+or "Joins without them" in `text-fg-3` and a ghost *Forget* (`online/asset_consent.rs`); "None yet"
+when there are none. Storage's "Server assets" group offers *Ask* (the default), *Always* and
+*Never* as one segmented row, then the cache's size. Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
 fail instead of ending, for graphics drivers that crash it; `play/channel.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is

@@ -65,6 +65,9 @@ pub(crate) struct JobView {
     progress: Option<crate::job::progress::Progress>,
     log_lines: usize,
     import_error: Option<String>,
+    /// The join waits for the player to say whether to download a server's files
+    /// (online/asset_prompt.rs): the dialog the window shows, above everything, until answered.
+    assets_prompt: Option<crate::online::asset_prompt::PromptView>,
 }
 
 impl From<&Job> for JobView {
@@ -91,6 +94,7 @@ impl From<&Job> for JobView {
                 .flatten(),
             log_lines: job.state.omitted_log_lines + job.state.log.len(),
             import_error: localize_opt(job.import_error().map(String::as_str)),
+            assets_prompt: crate::online::asset_prompt::current(),
         }
     }
 }

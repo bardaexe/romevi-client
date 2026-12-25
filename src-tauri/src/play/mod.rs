@@ -40,6 +40,7 @@
 //! - [`guard`]: the anti-cheat's program beside the game.
 //! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
+pub(crate) mod asset_ask;
 pub(crate) mod channel;
 pub(crate) mod channel_crashes;
 pub(crate) mod env;

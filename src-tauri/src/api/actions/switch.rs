@@ -44,6 +44,7 @@ impl App {
         let plan = crate::app::switch::Plan {
             package,
             assets: crate::online::preflight::Assets {
+                remembered: None,
                 choice: self.settings.saved.asset_choice(),
                 cache_gb: self.settings.saved.asset_cache_gb(),
             },

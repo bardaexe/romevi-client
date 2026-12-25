@@ -26,6 +26,7 @@
 {"area":"play","type":"join_server","id":"x","repo":null}
 {"area":"play","type":"join_local","repo":null}
 {"area":"play","type":"join_lan","address":"192.168.1.20:46060","repo":null}
+{"area":"play","type":"assets_answer","id":"assets-1","answer":"download","remember":false}
 {"area":"play","type":"play_single_player","repo":"x"}
 {"area":"play","type":"confirm_preset","repo":"x","index":null}
 {"area":"play","type":"start_with_save","repo":"x","choice":{"kind":"copy","path":"x"}}
@@ -65,6 +66,7 @@
 {"area":"settings","type":"set_discord_server","value":false}
 {"area":"settings","type":"accept_telemetry_notice"}
 {"area":"settings","type":"forget_site","server":"0193b7d2-aaaa-7000-8000-000000000001","site":"https://cdn.example.com"}
+{"area":"settings","type":"forget_assets","server":"0193b7d2-aaaa-7000-8000-000000000001"}
 {"area":"bench","type":"set_never_ask_share","value":false}
 {"area":"settings","type":"acknowledge","id":"x"}
 {"area":"library","type":"trust_project","repo":"x"}

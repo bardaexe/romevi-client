@@ -6,7 +6,7 @@
 
 import { act } from "./backend"
 import type { ServerJoinable } from "./types/online"
-import type { PlayNext } from "./types/play"
+import type { AssetsChoice, PlayNext } from "./types/play"
 import type { SaveChoice } from "./types/saves"
 
 export function cancelAutoplay(): Promise<null> {
@@ -60,6 +60,11 @@ export function joinLocal(repo?: string | null): Promise<PlayNext> {
 /** Starts the installed channel build into a server on the home network (romevi/lan.rs); refused when it does not answer. */
 export function joinLan(address: string, repo?: string | null): Promise<PlayNext> {
   return act({ area: "play", type: "join_lan", address, repo })
+}
+
+/** The player's answer to the question before a join downloads a server's files; `remember` keeps it for the server. */
+export function assetsAnswer(id: string, answer: AssetsChoice, remember: boolean): Promise<null> {
+  return act({ area: "play", type: "assets_answer", id, answer, remember })
 }
 
 /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */

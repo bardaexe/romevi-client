@@ -126,7 +126,14 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
             ctx.request_repaint();
         }
     };
-    let prepared = preflight::before_switch(&target, &home, plan.assets, &mut progress)?;
+    let assets = Assets {
+        remembered: crate::play::asset_ask::remembered(to),
+        ..plan.assets
+    };
+    let mut ask = |survey: &crate::online::asset_consent::Survey| {
+        crate::play::asset_ask::ask(job, ctx, to, &home, survey, false)
+    };
+    let prepared = preflight::before_switch(&target, &home, assets, &mut ask, &mut progress)?;
     job.lock().unwrap().state.log.extend(prepared.log);
     Ok(())
 }

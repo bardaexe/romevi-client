@@ -182,7 +182,7 @@
     "fn: api/actions/install.rs act_install": 111,
     "fn: api/actions/launch.rs act_launch": 216,
     "fn: api/actions/library.rs act_library": 186,
-    "fn: api/actions/play.rs act_play": 156,
+    "fn: api/actions/play.rs act_play": 154,
     "fn: api/actions/settings.rs act_settings": 143,
     "fn: api/view/project.rs project_view": 168,
     "fn: app/library.rs import_build_zip": 125,

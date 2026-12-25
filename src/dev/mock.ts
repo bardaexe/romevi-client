@@ -10,6 +10,7 @@
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
 // ?profileask=1: a server asks for the player's picture, nickname and email (romevi/profiles.rs).
+// ?assetsPrompt=1: a join waits for the player to say whether to download a server's files (online/asset_prompt.rs).
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 // ?devmode=1: Developer mode on (the Overview's Mods row, Source and Installed from show only then).
 // ?larp=vodka: its game settings as ROME VI's runtime (VODKA) writes them, each option documented in the file.
