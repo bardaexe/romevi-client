@@ -128,9 +128,15 @@ mod tests {
 
     #[test]
     fn a_portal_that_cannot_be_connected_to_is_down() {
-        let (listener, portal) = listening();
-        drop(listener);
-        let error = ask(&agent(), &portal).unwrap_err();
+        /// Another test running beside this one may be given the port that was just freed.
+        const TRIES: usize = 5;
+        let error = (0..TRIES)
+            .find_map(|_| {
+                let (listener, portal) = listening();
+                drop(listener);
+                ask(&agent(), &portal).err()
+            })
+            .unwrap();
         assert!(super::super::preflight::is_portal_down(&error), "{error}");
     }
 
