@@ -80,10 +80,10 @@ pub(crate) fn check(build: Option<&str>, server: &str) -> Result<(), String> {
     }
     match (build.parse::<u64>(), server.parse::<u64>()) {
         (Ok(ours), Ok(theirs)) if ours < theirs => Err(msg!(
-            "This server runs a newer version of ROME VI than your game client (the server is on protocol {server}, your client on {build}). Update the game client on the Builds page, then join again."
+            "This server runs a newer version of ROME VI than your game (the server is on protocol {server}, your game on {build}). Update your build on the Builds page, then join again. In a game you start with another launcher ROME VI updates itself: close that game and start it again."
         )),
         (Ok(ours), Ok(theirs)) if ours > theirs => Err(msg!(
-            "This server runs an older version of ROME VI than your game client (the server is on protocol {server}, your client on {build}). It can be joined once its owner updates it; a client on another channel may match it."
+            "This server runs an older version of ROME VI than your game (the server is on protocol {server}, your game on {build}). It can be joined once its owner updates it."
         )),
         _ => Err(different_versions()),
     }
@@ -92,7 +92,7 @@ pub(crate) fn check(build: Option<&str>, server: &str) -> Result<(), String> {
 /// The words for a game client and a server on different protocols when the build's own is
 /// not known.
 fn different_versions() -> String {
-    msg_str!("Your game client and this server run different versions of ROME VI. Update the game client on the Builds page; if it is already the newest, the server's owner has to update the server.").to_owned()
+    msg_str!("Your game and this server run different versions of ROME VI. Update your build on the Builds page, or, when you start the game with another launcher, close it and start it again. If ROME VI is already the newest, the server's owner has to update the server.").to_owned()
 }
 
 /// What the server says when it refuses a game on another protocol (romevi-session's
@@ -132,7 +132,7 @@ mod tests {
             newer.starts_with("This server runs a newer version"),
             "{newer}"
         );
-        assert!(newer.contains("protocol 26, your client on 25"), "{newer}");
+        assert!(newer.contains("protocol 26, your game on 25"), "{newer}");
         let older = check(Some("26"), "25").unwrap_err();
         assert!(
             older.starts_with("This server runs an older version"),
@@ -140,11 +140,11 @@ mod tests {
         );
         assert!(check(Some("25"), "x1")
             .unwrap_err()
-            .starts_with("Your game client and"));
+            .starts_with("Your game and"));
         let refused = "The server refused to let you in: incompatible session protocol.";
         assert!(explain_offline(refused)
             .unwrap()
-            .starts_with("Your game client and"));
+            .starts_with("Your game and"));
         assert_eq!(explain_offline("The server is full."), None);
     }
 
