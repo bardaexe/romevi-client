@@ -139,6 +139,8 @@ pub(crate) struct Listed {
     pub(crate) name: String,
     /// Its logo's https address.
     pub(crate) logo: Option<String>,
+    /// Friends can reach it: the portal does, from the internet.
+    pub(crate) open: bool,
 }
 
 /// What the talking thread goes by.
@@ -271,20 +273,38 @@ pub(crate) fn playing(listed_name: Option<&str>, since: u64) {
 /// The game started into a ROME VI server, or switched to it: `key` tells it from another,
 /// `listed` is its place in the server list (none: not listed), `players` and `capacity` what the
 /// list said (the lease's answers keep them current). The time shown is the visit's: the game
-/// started again on the same server goes on counting, another server counts from `now`.
+/// started again on the same server goes on counting and keeps what was found of it
+/// ([`found_listed`]), another server counts from `now`.
 pub(crate) fn on_server(key: &str, listed: Option<Listed>, players: u32, capacity: u32, now: u64) {
-    let since = match &STATE.lock().unwrap().wish.doing {
-        Doing::Server(server) if server.key == key => server.since,
-        _ => now,
+    let (since, found) = match &STATE.lock().unwrap().wish.doing {
+        Doing::Server(server) if server.key == key => (server.since, server.listed.clone()),
+        _ => (now, None),
     };
     set(Doing::Server(Box::new(OnServer {
         key: key.to_owned(),
-        listed: listed.filter(|listed| crate::online::servers::server_id(&listed.id).is_some()),
+        listed: listed.filter(has_an_id).or(found),
         players,
         capacity,
         since,
         custom: None,
     })));
+}
+
+fn has_an_id(listed: &Listed) -> bool {
+    crate::online::servers::server_id(&listed.id).is_some()
+}
+
+/// What the portal lists of the server `key` the game was told to be on ([`on_server`]); none: it
+/// is not listed, or nobody vouched for it. Nothing changes when the game has left it meanwhile.
+pub(crate) fn found_listed(key: &str, listed: Option<Listed>) {
+    let mut state = STATE.lock().unwrap();
+    if let Doing::Server(server) = &mut state.wish.doing {
+        let listed = listed.filter(has_an_id);
+        if server.key == key && server.listed != listed {
+            server.listed = listed;
+            WAKE.notify_all();
+        }
+    }
 }
 
 /// What the server said in a lease answer (`players`, `capacity`, `presence`), or none when the
@@ -457,8 +477,8 @@ fn server_activity(server: &OnServer, platform: bool) -> Value {
             "size": [server.players.clamp(1, server.capacity), server.capacity],
         });
         // A join comes back through the application it was shown with: only ROME VI's own reaches
-        // a friend's launcher. A full server takes no one.
-        if platform && server.players < server.capacity {
+        // a friend's launcher. A full server takes no one, one the portal can't reach no friend.
+        if platform && listed.open && server.players < server.capacity {
             activity["party"]["privacy"] = PUBLIC_PARTY.into();
             activity["secrets"] = json!({ "join": crate::online::links::join_secret(&listed.id) });
         }
@@ -586,6 +606,7 @@ mod tests {
             id: SERVER_ID.into(),
             name: "Vice Nights".into(),
             logo: Some(LOGO.into()),
+            open: true,
         }
     }
 
@@ -639,10 +660,18 @@ mod tests {
     }
 
     #[test]
-    fn a_full_server_or_another_application_offers_its_page_instead_of_join() {
+    fn a_full_or_unreachable_server_or_another_application_offers_its_page_instead_of_join() {
         let button = json!([{ "label": "View server", "url": format!("{}/browse/{SERVER_ID}", brand::portal_url()) }]);
         let full = changed(on_server(None), |server| server.players = 32);
-        for shown in [activity(&full, true), activity(&on_server(None), false)] {
+        let unreachable = changed(on_server(None), |server| {
+            server.listed.as_mut().unwrap().open = false;
+        });
+        for shown in [
+            activity(&full, true),
+            activity(&unreachable, true),
+            activity(&on_server(None), false),
+        ] {
+            assert_eq!(shown["details"], "Vice Nights");
             assert!(shown.get("secrets").is_none());
             assert!(shown["party"].get("privacy").is_none());
             assert_eq!(shown["party"]["size"][1], 32);
@@ -815,6 +844,19 @@ mod tests {
         assert_eq!(since(), 5);
         super::on_server("local-0f3c", None, 0, 8, 90);
         assert_eq!(since(), 90);
+        // Joined by its address: the portal's page comes later, for the server it was read for.
+        let shown = || match &STATE.lock().unwrap().wish.doing {
+            Doing::Server(server) => server.listed.clone(),
+            _ => panic!("not on a server"),
+        };
+        found_listed("another", Some(listed()));
+        assert_eq!(shown(), None);
+        found_listed("local-0f3c", Some(listed()));
+        assert_eq!(shown(), Some(listed()));
+        super::on_server("local-0f3c", None, 0, 8, 91);
+        assert_eq!(shown(), Some(listed()), "the same server started again");
+        found_listed("local-0f3c", None);
+        assert_eq!(shown(), None);
         stopped_playing();
         server_said(Some(&json!({ "players": 1, "capacity": 2 })));
         assert_eq!(STATE.lock().unwrap().wish.doing, Doing::Launcher);

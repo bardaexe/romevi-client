@@ -395,6 +395,7 @@ pub(super) fn join_with(
             }
             None => {}
         }
+        super::vouched::tell(server_id, ticket.key.is_some());
         let signed = sign_in(&link, public_key, &ticket.ticket)?;
         let lease = match (info.launcher, heard.take()) {
             (true, Some(heard)) => Some(Lease::open(&link, public_key, &signed.ticket, heard)?),

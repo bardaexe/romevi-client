@@ -37,6 +37,7 @@
 //! - [`remembered`]: the last known server list, friends and messages, shown before the portal
 //!   answers.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
+//! - [`vouched`]: which servers the portal vouched for when they were last joined.
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
 //! - [`preflight`]: every join made by the launcher first, before the game starts into it.
 
@@ -79,6 +80,7 @@ pub(crate) mod social;
 mod stun;
 pub(crate) mod switch;
 pub(crate) mod tickets;
+pub(crate) mod vouched;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]
 pub(crate) mod feed;

@@ -29,7 +29,8 @@ pub(crate) struct OnlineServer {
     /// join (a listed server behind a router, romevi/punch.rs).
     pub punch: Option<Vec<String>>,
     /// Joined from the portal's public server list: Discord may name it and let friends join.
-    /// None for a server on this PC or the home network, whatever id it names.
+    /// None for a server joined any other way; once the portal vouched for the id it names,
+    /// Discord names it all the same ([`Self::show_on_discord`]).
     pub listed: Option<PublicPage>,
 }
 
@@ -38,6 +39,17 @@ pub(crate) struct OnlineServer {
 pub(crate) struct PublicPage {
     /// Its logo's address.
     pub icon_url: Option<String>,
+}
+
+/// What Discord shows of a server by its page on the portal. Friends can join it through Discord
+/// only while the portal reaches it from the internet.
+fn on_its_page(page: crate::online::servers::Joinable) -> crate::integrations::discord::Listed {
+    crate::integrations::discord::Listed {
+        id: page.id,
+        name: page.name,
+        logo: page.icon_url,
+        open: page.online,
+    }
 }
 
 impl OnlineServer {
@@ -56,7 +68,10 @@ impl OnlineServer {
         }
     }
 
-    /// Discord shows that the game plays on this server from now on.
+    /// Discord shows that the game plays on this server from now on. A server joined on this PC,
+    /// this network or by its address shows its name, logo and players too when the portal
+    /// vouched for its key in this join and lists it: its page there is read on a thread of its
+    /// own. Of any other server only "Playing online" shows.
     pub(crate) fn show_on_discord(&self) {
         use crate::integrations::discord;
         let now = std::time::SystemTime::now()
@@ -66,8 +81,30 @@ impl OnlineServer {
             id: self.portal_id().to_owned(),
             name: self.name.clone(),
             logo: page.icon_url.clone(),
+            open: true,
         });
+        let known = listed.is_some();
         discord::on_server(&self.id, listed, self.players, self.max_players, now);
+        if !known {
+            self.look_up_for_discord();
+        }
+    }
+
+    /// Reads the server's page on the portal for Discord, if the portal vouched for the server.
+    fn look_up_for_discord(&self) {
+        use crate::integrations::discord;
+        let (key, id) = (self.id.clone(), self.portal_id().to_owned());
+        if id.is_empty() || !crate::online::vouched::holds(&id) {
+            discord::found_listed(&key, None);
+            return;
+        }
+        let look = move || {
+            let page = crate::online::servers::by_id(&id).ok();
+            discord::found_listed(&key, page.map(on_its_page));
+        };
+        let _ = std::thread::Builder::new()
+            .name("romevi-discord-page".into())
+            .spawn(look);
     }
 
     /// The game's pipe to the launcher for joining this server.
