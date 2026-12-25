@@ -1,18 +1,19 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! The player's answers about a server taking screenshots of their game and recording their microphone,
-//! each asked and answered on its own: for each server, the kinds allowed, the kinds refused, and the
+//! The player's answers about a server taking screenshots of their game and recording their microphone
+//! or their game's picture, each asked and answered on its own: for each server, the kinds allowed, the kinds refused, and the
 //! refused kinds the game is not to ask about again.
 //!
 //! The game asks the player, on a prompt of its own, the first time a server's resource wants a
 //! kind, and sends the answer on its pipe (`capture-answer`, join/requests.rs); it asks
 //! every few seconds what is decided (`capture-consent`, answered `{server, allowed, refused,
 //! never_ask}`) and refuses, in the game, every capture of a kind not allowed. "Only this time"
-//! is the game's own and never comes here. The answers are kept in `capture-consent.json` beside
+//! is the game's own and is not kept here. The answers are kept in `capture-consent.json` beside
 //! the settings, on the player's PC only: no server and no portal is told them. Settings › General
 //! › Privacy lists them, and **Forget** takes one back ([`forget`]); a game playing now hears it
-//! at its next ask, and ends a recording.
+//! at its next ask, and ends a recording. The recordings that run are listed beside them
+//! ([`super::running_captures`]).
 //!
 //! Nothing in the game shows a screenshot, so the game says when it took one (`capture-taken`), and the
 //! list tells the last time for each server ([`took_screenshot`]).
@@ -32,9 +33,10 @@ const MAX_SERVERS: usize = 256;
 /// The longest server name kept.
 const MAX_NAME: usize = 100;
 /// The kinds of capture a server may ask for, as the game names them.
-const KINDS: [&str; 2] = [SCREENSHOTS, MICROPHONE];
+const KINDS: [&str; 3] = [SCREENSHOTS, MICROPHONE, SCREEN];
 const SCREENSHOTS: &str = "screenshots";
 const MICROPHONE: &str = "microphone";
+const SCREEN: &str = "screen";
 
 /// One server's answers.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,7 +110,7 @@ fn with<T>(work: impl FnOnce(&mut BTreeMap<String, ServerCaptures>) -> (T, bool)
 }
 
 /// A kind as the game sends it, if it is one of ours.
-fn kind_of(kind: &str) -> Option<&'static str> {
+pub(crate) fn kind_of(kind: &str) -> Option<&'static str> {
     KINDS.into_iter().find(|known| *known == kind)
 }
 
@@ -256,7 +258,7 @@ mod tests {
     fn only_our_kinds_are_taken() {
         assert_eq!(kind_of("screenshots"), Some("screenshots"));
         assert_eq!(kind_of("microphone"), Some("microphone"));
-        assert_eq!(kind_of("screen"), None);
+        assert_eq!(kind_of("screen"), Some("screen"));
         assert_eq!(kind_of("camera"), None);
         assert_eq!(kind_of("Screenshots"), None);
         assert!(answer("srv", "camera", true, false).is_err());

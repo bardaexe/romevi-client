@@ -16,7 +16,8 @@
 //!
 //! `capture-consent` and `capture-answer` do the same for a server taking screenshots of the player's
 //! game and recording their microphone ([`crate::online::captures`]), one kind at a time;
-//! `capture-taken` says that the server just took one.
+//! `capture-taken` says that the server just took one. `capture-running` tells the recordings that run,
+//! and its answer which are listed and which the player ended ([`crate::online::running_captures`]).
 //!
 //! A request that names no server belongs to one all the same. A `join` and its `punch` go to the
 //! link's target, which a queued switch replaces at once. Telemetry tokens and the answers about
@@ -32,6 +33,7 @@ use serde_json::{json, Value};
 use super::{resolve, Lease, LinkShared};
 use crate::online::captures;
 use crate::online::choices::{voice_enabled, voice_settings};
+use crate::online::running_captures;
 use crate::online::sites;
 use crate::online::switch::{GameSays, Target};
 
@@ -123,6 +125,10 @@ pub(super) enum GameRequest {
         allow: bool,
         #[serde(default)]
         never_ask: bool,
+    },
+    /// Every recording of the player that runs now (running_captures.rs); none when the last ended.
+    CaptureRunning {
+        running: Vec<running_captures::Told>,
     },
     /// This server took a screenshot of the player's game just now.
     CaptureTaken,
@@ -234,6 +240,9 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         } => captures::answer(&site_key(shared), &kind, allow, never_ask)
             .map(|()| Value::Null)
             .map_err(Refusal::from),
+        GameRequest::CaptureRunning { running } => {
+            Ok(running_captures::told(&site_key(shared), &running))
+        }
         GameRequest::CaptureTaken => {
             captures::took_screenshot(&site_key(shared));
             Ok(Value::Null)
@@ -452,6 +461,13 @@ mod tests {
         );
         let taken = serde_json::from_value(json!({ "op": "capture-taken" })).unwrap();
         assert!(matches!(taken, GameRequest::CaptureTaken));
+        let running = json!({ "op": "capture-running",
+            "running": [{ "id": 4, "kind": "microphone", "seconds": 2 }] });
+        let GameRequest::CaptureRunning { running } = serde_json::from_value(running).unwrap()
+        else {
+            panic!("not the recordings that run");
+        };
+        assert_eq!((running[0].id, running[0].seconds), (4, 2));
         // `never_ask` may be left out.
         let short = json!({ "op": "capture-answer", "kind": "microphone", "allow": true });
         let read: GameRequest = serde_json::from_value(short).unwrap();

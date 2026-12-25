@@ -121,3 +121,8 @@ export function forgetSite(server: string, site: string | null): Promise<null> {
 export function forgetCapture(server: string, kind: string | null): Promise<null> {
   return act({ area: "settings", type: "forget_capture", server, kind })
 }
+
+/** Ends a recording of the player that runs now; the game hears it within half a second. */
+export function endCapture(server: string, id: number): Promise<null> {
+  return act({ area: "settings", type: "end_capture", server, id })
+}

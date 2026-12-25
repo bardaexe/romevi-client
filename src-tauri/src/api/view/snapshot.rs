@@ -68,6 +68,8 @@ pub(crate) struct ConsentView {
     site_consent: Vec<crate::online::sites::ServerSitesView>,
     /// About servers taking screenshots and recording the microphone (online/captures.rs).
     capture_consent: Vec<crate::online::captures::ServerCapturesView>,
+    /// The recordings of the player that run now (online/running_captures.rs).
+    captures_running: Vec<crate::online::running_captures::RunningCapture>,
 }
 
 #[derive(Serialize)]
@@ -207,6 +209,7 @@ impl App {
             consent: ConsentView {
                 site_consent: crate::online::sites::list(),
                 capture_consent: crate::online::captures::list(),
+                captures_running: crate::online::running_captures::running(),
             },
         }
     }

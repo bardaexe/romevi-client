@@ -61,6 +61,11 @@ pub(crate) enum SettingsAction {
         server: String,
         kind: Option<String>,
     },
+    /// Settings › Privacy: end recording `id` of the player that server `server` makes now.
+    EndCapture {
+        server: String,
+        id: u64,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -306,6 +311,9 @@ impl App {
                 // A game playing now hears it at its next ask, and ends a recording.
                 crate::online::captures::forget(&server, kind.as_deref());
             }
+            SettingsAction::EndCapture { server, id } => {
+                crate::online::running_captures::end(&server, id);
+            }
             // Only the privacy actions come here.
             _ => {}
         }
@@ -398,6 +406,7 @@ impl SettingsAction {
                 | SettingsAction::ForgetSite { .. }
                 | SettingsAction::ForgetAssets { .. }
                 | SettingsAction::ForgetCapture { .. }
+                | SettingsAction::EndCapture { .. }
         )
     }
 }

@@ -29,6 +29,9 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "forget_assets":
       state.serverAssets.kept = state.serverAssets.kept.filter((entry) => entry.server !== action.server)
       break
+    case "end_capture":
+      state.capturesRunning = state.capturesRunning.filter((one) => one.server !== action.server || one.id !== action.id)
+      break
     case "forget_capture":
       state.captureConsent = state.captureConsent
         .map((entry) => entry.server !== action.server || action.kind === null

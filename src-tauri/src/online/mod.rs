@@ -79,6 +79,7 @@ pub(crate) mod profiles;
 pub(crate) mod punch;
 pub(crate) mod quic;
 pub(crate) mod remembered;
+pub(crate) mod running_captures;
 mod sealed;
 pub(crate) mod server_info;
 pub(crate) mod servers;

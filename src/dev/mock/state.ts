@@ -5,7 +5,7 @@
 // the listeners told when it changes.
 
 import { isLocale } from "@/i18n/locales"
-import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, ServerCaptures, ServerConnection, Snapshot } from "@/lib/types"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, RunningCapture, ServerCaptures, ServerConnection, Snapshot } from "@/lib/types"
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
@@ -147,6 +147,10 @@ export const state = {
   captureConsent: [
     { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["screenshots"], refused: [], never_ask: [], last_screenshot: 1798200000 },
   ] as ServerCaptures[],
+  // The recordings that run now (romevi/running_captures.rs).
+  capturesRunning: (params.has("recording")
+    ? [{ server: "0193b7d2-aaaa-7000-8000-000000000001", id: 4, name: "Vice Roleplay", kind: "microphone", since: Math.floor(Date.now() / 1000) - 75 }]
+    : []) as RunningCapture[],
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,

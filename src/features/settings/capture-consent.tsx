@@ -1,8 +1,8 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { forgetCapture } from "@/api/settings"
-import type { ServerCaptures } from "@/api/types/snapshot"
+import { endCapture, forgetCapture } from "@/api/settings"
+import type { RunningCapture, ServerCaptures } from "@/api/types/snapshot"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { run } from "@/state/refresh"
@@ -13,6 +13,7 @@ import { intlLocale, useT } from "@/i18n"
 const KIND_LABEL = {
   screenshots: "settings.privacy.capturesScreenshots",
   microphone: "settings.privacy.capturesMicrophone",
+  screen: "settings.privacy.capturesScreen",
 } as const
 type Kind = keyof typeof KIND_LABEL
 
@@ -62,13 +63,34 @@ function ServerBlock({ entry }: { entry: ServerCaptures }) {
   )
 }
 
-/** Settings › General › Privacy: the screenshots and voice recordings the player allowed or refused for each server, from the game's prompt (src-tauri/src/online/captures.rs), each with Forget. */
+/** A recording that runs now, with its End. */
+function RunningLine({ running }: { running: RunningCapture }) {
+  const t = useT()
+  const kind = running.kind in KIND_LABEL ? t(KIND_LABEL[running.kind as Kind]) : running.kind
+  return (
+    <li className="flex items-center justify-between gap-3">
+      <span className="min-w-0">
+        <span className="block truncate font-semibold text-fg">{t("settings.privacy.capturesRunning", { name: running.name })}</span>
+        <span className="block text-secondary text-fg-3">{t("settings.privacy.capturesSince", { kind, when: when(running.since) })}</span>
+      </span>
+      <Button size="sm" variant="danger" onClick={() => void run(endCapture(running.server, running.id))}>{t("settings.privacy.capturesEnd")}</Button>
+    </li>
+  )
+}
+
+/** Settings › General › Privacy: the recordings that run now (src-tauri/src/online/running_captures.rs), then the screenshots and voice recordings the player allowed or refused for each server, from the game's prompt (src-tauri/src/online/captures.rs), each with Forget. */
 export function CaptureConsentRow() {
   const t = useT()
   const servers = useStore((x) => x.snap!.capture_consent ?? [])
+  const running = useStore((x) => x.snap!.captures_running ?? [])
   return (
-    <Row label={t("settings.privacy.captures")} hint={t("settings.privacy.capturesHint")} stacked={servers.length > 0}>
-      {servers.length === 0 ? (
+    <Row label={t("settings.privacy.captures")} hint={t("settings.privacy.capturesHint")} stacked={servers.length + running.length > 0}>
+      {running.length > 0 && (
+        <ul aria-live="polite" className="mb-3 w-full space-y-2">
+          {running.map((one) => <RunningLine key={`${one.server} ${one.id}`} running={one} />)}
+        </ul>
+      )}
+      {servers.length + running.length === 0 ? (
         <span className="text-secondary text-fg-3">{t("settings.privacy.capturesNone")}</span>
       ) : (
         <div className="w-full space-y-3">

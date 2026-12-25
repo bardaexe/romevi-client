@@ -165,6 +165,7 @@ match = [
     "src/features/settings/site-consent.tsx",
     "src/features/settings/site-consent.test.tsx",
     "src-tauri/src/online/captures.rs",
+    "src-tauri/src/online/running_captures.rs",
     "src/features/settings/capture-consent.tsx",
     "src/features/settings/capture-consent.test.tsx",
     "src-tauri/src/api/actions/joins.rs",
