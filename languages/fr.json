@@ -2178,11 +2178,19 @@
         "share": "Partager",
         "refuse": "Ne pas partager",
         "failed": "Ta réponse n’a pas atteint le portail ROME VI : {error}"
-      }
+      },
+      "connecting": "Connexion",
+      "lost": "Connexion perdue",
+      "lostHere": "Votre jeu a perdu la connexion à {name} et essaie d’y revenir."
     },
     "club": {
       "compact": "Compact",
-      "fullScreen": "Plein écran"
+      "fullScreen": "Plein écran",
+      "game": {
+        "connecting": "Connexion au serveur",
+        "lost": "La connexion au serveur est perdue",
+        "lostFor": "La connexion au serveur est perdue. Le jeu essaie encore d’y revenir pendant {seconds} s."
+      }
     }
   },
   "launcher": {

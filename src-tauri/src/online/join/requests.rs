@@ -31,7 +31,7 @@ use crate::online::switch::{GameSays, Target};
 const OFFLINE_REASON_MAX_CHARS: usize = 300;
 
 /// Why the launcher did not do what the game asked: a sentence, and for an answer the game acts
-/// on, a code (`telemetry_disabled`, `portal_unreachable`).
+/// on, a code (`telemetry_disabled`, `portal_unreachable`, `server_silent`).
 #[derive(Debug)]
 pub(super) struct Refusal {
     pub error: String,
@@ -130,8 +130,11 @@ pub(super) enum GameRequest {
     },
 }
 
+/// The code of a join refused because the server said nothing, or not in time.
+const SERVER_SILENT_CODE: &str = "server_silent";
+
 /// A join the launcher could not make: the portal's reason carries a code, so the game stops
-/// trying again at once.
+/// trying again at once, and so does a silent server's, so that it does try again.
 fn refused(error: String) -> Refusal {
     refused_as(error, crate::platform::offline)
 }
@@ -140,7 +143,11 @@ fn refused(error: String) -> Refusal {
 /// a portal that is down.
 pub(super) fn refused_as(error: String, offline: impl FnOnce() -> bool) -> Refusal {
     let down = crate::online::preflight::is_portal_down(&error);
-    let code = down.then_some(crate::online::preflight::PORTAL_DOWN_CODE);
+    let silent =
+        || crate::online::preflight::is_server_silent(&error).then_some(SERVER_SILENT_CODE);
+    let code = down
+        .then_some(crate::online::preflight::PORTAL_DOWN_CODE)
+        .or_else(silent);
     Refusal {
         error,
         code,

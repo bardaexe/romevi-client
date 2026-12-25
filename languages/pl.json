@@ -2226,11 +2226,19 @@
         "share": "Udostępnij",
         "refuse": "Nie udostępniaj",
         "failed": "Twoja odpowiedź nie dotarła do portalu ROME VI: {error}"
-      }
+      },
+      "connecting": "Łączenie",
+      "lost": "Utracono połączenie",
+      "lostHere": "Twoja gra utraciła połączenie z {name} i próbuje wrócić."
     },
     "club": {
       "compact": "Kompaktowo",
-      "fullScreen": "Pełny ekran"
+      "fullScreen": "Pełny ekran",
+      "game": {
+        "connecting": "Łączenie z serwerem",
+        "lost": "Utracono połączenie z serwerem",
+        "lostFor": "Utracono połączenie z serwerem. Gra będzie próbować wrócić jeszcze przez {seconds} s."
+      }
     }
   },
   "launcher": {

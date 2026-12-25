@@ -64,6 +64,21 @@ pub(crate) fn is_portal_down(error: &str) -> bool {
     error.starts_with(PORTAL_DOWN_START)
 }
 
+/// How a refusal for a server that said nothing begins: to a line, and to the connection itself
+/// ([`super::quic::Failure::message`]).
+const SERVER_SILENT_WORDS: [&str; 2] = [
+    "The server did not answer",
+    "Could not reach the server at ",
+];
+
+/// Whether a join failed because the server said nothing, or not in time: it may the next moment. By
+/// the launcher's own English, as such errors are until the window translates them.
+pub(crate) fn is_server_silent(error: &str) -> bool {
+    SERVER_SILENT_WORDS
+        .iter()
+        .any(|words| error.starts_with(words))
+}
+
 /// The preflight, then `start` with what the game starts with; `start` runs only when the join
 /// worked. `progress` hears the asset bytes fetched and their total.
 pub(crate) fn before_start<T>(

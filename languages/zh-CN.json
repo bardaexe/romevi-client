@@ -2156,11 +2156,19 @@
         "share": "分享",
         "refuse": "不分享",
         "failed": "你的回答未能送达 ROME VI 门户：{error}"
-      }
+      },
+      "connecting": "正在连接",
+      "lost": "连接已断开",
+      "lostHere": "你的游戏与 {name} 的连接已断开，正在尝试重新连接。"
     },
     "club": {
       "compact": "紧凑",
-      "fullScreen": "全屏"
+      "fullScreen": "全屏",
+      "game": {
+        "connecting": "正在连接服务器",
+        "lost": "与服务器的连接已断开",
+        "lostFor": "与服务器的连接已断开。游戏将在 {seconds} 秒内继续尝试重新连接。"
+      }
     }
   },
   "launcher": {
