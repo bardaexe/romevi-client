@@ -17,7 +17,7 @@ export async function localServer(): Promise<LocalServer | null> {
   return (await backend()).localServer()
 }
 
-/** The ROME VI servers on the home network and this PC (main.rs lan_servers): what answers within about half a second. */
+/** The ROME VI servers on the home network and this PC (main.rs lan_servers): what answers within about a second and a half. */
 export async function lanServers(): Promise<LocalServer[]> {
   return (await backend()).lanServers()
 }

@@ -27,7 +27,8 @@ pub(crate) fn to(id: &str) -> Result<Way, String> {
     let id = super::servers::server_id(id).ok_or(msg_str!("That is not a ROME VI server link."))?;
     let (here, near, page) = std::thread::scope(|scope| {
         let here = scope.spawn(|| super::local::answers(super::local::PORTS));
-        let near = scope.spawn(super::lan::answers);
+        let near =
+            scope.spawn(|| super::lan::answers(|server| server.claimed.as_ref() == Some(&id)));
         let page = super::servers::by_id(&id);
         let here = here.join().ok().flatten();
         (here, near.join().unwrap_or_default(), page)

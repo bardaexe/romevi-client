@@ -293,6 +293,12 @@ pub(crate) fn recent() -> Vec<Recent> {
     kept(&file()).into_iter().map(recent).collect()
 }
 
+/// The IP addresses among those joined last.
+pub(super) fn known_hosts() -> Vec<IpAddr> {
+    let ip = |known: Known| known.address.parse().ok().map(|at: SocketAddr| at.ip());
+    kept(&file()).into_iter().filter_map(ip).collect()
+}
+
 /// Forgets `address` and the key kept for it.
 pub(crate) fn forget(address: &str) {
     let path = file();

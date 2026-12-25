@@ -89,7 +89,7 @@ pub(crate) async fn local_server() -> Result<Option<crate::online::local::LocalS
 }
 
 /// The ROME VI servers on the home network and this PC (romevi/lan.rs): what answers within
-/// about half a second, off the window's thread. Their portal pages come as [`local_server`]'s.
+/// about a second and a half, off the window's thread. Their portal pages come as [`local_server`]'s.
 #[tauri::command]
 pub(crate) async fn lan_servers() -> Result<Vec<crate::online::local::LocalServer>, String> {
     tauri::async_runtime::spawn_blocking(crate::online::lan::find_for_list)

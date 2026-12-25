@@ -56,9 +56,7 @@ impl App {
         if !self.playing_online() {
             self.no_job_running()?;
         }
-        let server = crate::online::lan::find()
-            .into_iter()
-            .find(|server| server.address == address)
+        let server = crate::online::lan::find(address)
             .ok_or(msg_str!(
                 "That server does not answer on this network right now. Check that it runs, then press Join again."
             ))?;

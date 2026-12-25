@@ -163,6 +163,7 @@ match = [
     "src-tauri/src/online/servers.rs",
     "src-tauri/src/online/keylog.rs",
     "src-tauri/src/online/lan.rs",
+    "src-tauri/src/online/lan/**",
     "src-tauri/src/online/punch.rs",
     "src-tauri/src/online/sealed.rs",
     "src-tauri/src/online/stun.rs",

@@ -12,12 +12,12 @@ import { cn } from "@/lib/utils"
 import { useOpenServer } from "./open-server"
 import { JoinButton } from "./parts"
 
-/** How often Servers asks the home network while it shows (each look takes about half a second). */
+/** How often Servers asks the home network while it shows (each look takes about a second and a half). */
 export const LAN_POLL_MS = 5_000
 
 /**
  * The ROME VI servers on the home network and this PC (romevi/lan.rs), for Servers' "On this
- * network" entries: whatever answers the launcher's question within about half a second.
+ * network" entries: whatever answers the launcher's question within about a second and a half; one that misses a look or two stays.
  */
 interface LanState {
   servers: LocalServer[]
