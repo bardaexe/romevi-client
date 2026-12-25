@@ -73,7 +73,7 @@ export function GameTab() {
   )
 }
 
-/** Back to single player from any server, also one without a page of its own (on this PC or the home network), and out of the game. */
+/** Off any server, also one without a page of its own (on this PC or the home network), and out of the game. */
 function WaysOut() {
   const online = useStore((s) => !!onServer(s.snap?.play))
   return (

@@ -22,11 +22,12 @@ pub(crate) enum Going {
     Home,
 }
 
-/// What starts once this game has closed.
+/// What comes once this game has closed.
 #[derive(Clone, Debug)]
 pub(crate) enum Next {
     Join(OnlineServer),
-    SinglePlayer,
+    /// Nothing starts: the launcher comes to the front.
+    Launcher,
 }
 
 /// A running game with its link: on a server, or in single player with ROME VI in it.

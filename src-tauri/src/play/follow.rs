@@ -269,6 +269,11 @@ pub(crate) fn prepare_pad_bridge(job: &Arc<Mutex<Job>>, exe: &Path) {
     }
 }
 
+/// The player left their server and the game has closed: the launcher is what they look at next.
+pub(crate) fn show_the_launcher() {
+    crate::window::ingame_bar::show_after_the_game();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

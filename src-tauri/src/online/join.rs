@@ -220,7 +220,8 @@ impl LinkControl {
     }
 
     /// The game is in single player: its link joins nothing now, and what it held of the server
-    /// is given back.
+    /// is given back. Used by a game that leaves without closing, which none does yet.
+    #[allow(dead_code)]
     pub(crate) fn on_no_server(&self) {
         if let Ok(mut target) = self.shared.target.lock() {
             *target = Target::default();

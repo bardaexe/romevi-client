@@ -144,6 +144,13 @@ pub fn show_launcher(app: &AppHandle) {
     }
 }
 
+/// The player left their server and the game has closed: the launcher is what they look at next.
+pub fn show_after_the_game() {
+    if let Some(app) = APP.get() {
+        show_launcher(app);
+    }
+}
+
 /// Follows the game process `pid` that Play just started: the bar shows over its window
 /// while it has the keyboard, until `running` says the game has ended. Returns at once.
 pub fn follow(

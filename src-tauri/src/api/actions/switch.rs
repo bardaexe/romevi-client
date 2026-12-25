@@ -98,24 +98,19 @@ impl App {
         Ok(json!({ "next": "leaving" }))
     }
 
-    /// Takes the playing game from its server back to single player ([`crate::app::leave`]).
+    /// Takes the playing game off its server: ROME VI's own build closes ([`crate::app::leave`]), a game
+    /// another launcher started goes back to single player.
     pub(crate) fn leave_server(&mut self) -> Result<Value, String> {
         if crate::online::attached::view().is_some() {
             return self.leave_attached();
         }
-        let job = self.jobs.job.clone();
-        let repo = job.lock().unwrap().state.repo.clone();
-        let restarts = repo.is_some_and(|repo| {
-            self.package_features(&repo)
-                .is_some_and(|features| features.single_player)
-        });
-        crate::app::leave::begin(&job, &self.ctx, restarts)?;
+        crate::app::leave::begin(&self.jobs.job.clone(), &self.ctx)?;
         Ok(json!({ "next": "leaving" }))
     }
 
-    /// Once a game the launcher closed for the next one has ended: that one starts with the same
-    /// build, into the new server or into single player. On the window's look, after the jobs'
-    /// results.
+    /// Once a game the launcher closed has ended: the next one starts with the same build, into the
+    /// new server, or, when the player left theirs, the launcher comes to the front. On the window's
+    /// look, after the jobs' results.
     pub(crate) fn start_after_exit(&mut self) {
         let (next, repo) = {
             let mut job = self.jobs.job.lock().unwrap();
@@ -129,8 +124,8 @@ impl App {
         };
         let started = match (repo.as_deref().map(|repo| self.project(repo)), next) {
             (Some(Ok(project)), Next::Join(server)) => self.start_join(project, server).map(drop),
-            (Some(Ok(project)), Next::SinglePlayer) => {
-                self.start_single_player(project);
+            (_, Next::Launcher) => {
+                crate::play::follow::show_the_launcher();
                 Ok(())
             }
             _ => Err("Could not start the game again: its build is not installed now.".into()),

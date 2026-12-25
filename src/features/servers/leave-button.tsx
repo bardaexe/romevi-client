@@ -10,7 +10,8 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
 /**
- * Leaves the server for single player, asking nothing (src-tauri/src/app/leave.rs). It reads how far
+ * Leaves the server, asking nothing: ROME VI's own build closes and the launcher comes to the front
+ * (src-tauri/src/app/leave.rs), a game of another launcher goes back to single player. It reads how far
  * that got; why it did not work is said as for a switch (connect-link.tsx `SwitchNotice`).
  */
 export function LeaveButton({ className }: { className?: string }) {
