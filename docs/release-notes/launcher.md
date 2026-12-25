@@ -23,4 +23,5 @@
 - Updating the game build keeps everything of yours in it: saves, settings, keys and shaders. An update that is cut off is finished or undone the next time the launcher opens.
 - Uninstalling the game build keeps your saves and settings, says where they are, and the next install brings them back.
 - Pressing Play or Join while the game is still closing no longer starts a second game.
+- While you play on a server with a game that VODKA started, VODKA no longer updates itself under the running game or starts a second one.
 - Your status no longer says that you play on a server that closed.
