@@ -55,27 +55,36 @@ struct Attached {
     runtime: Runtime,
     game: Game,
     found: Option<Found>,
-    /// This run was started by this launcher, into a server.
-    by_us: bool,
+    /// The game is on a server: this launcher started it into one, or it joined one from its story.
+    on_server: bool,
     question: Question,
     link: GameLink,
     /// Its overlay's program is of its version.
     _overlay: Playing,
 }
 
-/// The question before a restart into a server, which ends the story that runs: by the other mods it
-/// named, as the player's yes is to these alone, and to one join.
+/// What a join asks the player first ([`asks_first`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Asks {
+    /// To leave the story, in the running game.
+    Join,
+    /// To restart the game, without the other mods it named (often none).
+    Restart(Vec<String>),
+}
+
+/// The question before a join, which ends the story that runs: the player's yes is to this one alone, and
+/// to one join.
 #[derive(Default)]
 struct Question {
-    asked: Option<Vec<String>>,
-    agreed: Option<Vec<String>>,
+    asked: Option<Asks>,
+    agreed: Option<Asks>,
 }
 
 impl Question {
-    /// Whether the player must be asked about a restart without `mods` first. A yes is used up.
-    fn is_due(&mut self, mods: &[String]) -> bool {
-        let due = self.agreed.take().is_none_or(|agreed| agreed != mods);
-        self.asked = due.then(|| mods.to_vec());
+    /// Whether the player must be asked this first. A yes is used up.
+    fn is_due(&mut self, asks: &Asks) -> bool {
+        let due = self.agreed.take().is_none_or(|agreed| agreed != *asks);
+        self.asked = due.then(|| asks.clone());
         due
     }
 
@@ -161,7 +170,7 @@ pub(crate) fn tell_connection() {
 /// Whether the process `pid` may have the link of the game there is: that game itself, started again
 /// by itself with the link it had, or the next one after it ended.
 #[derive(Debug, PartialEq, Eq)]
-enum Asks {
+enum LinkFor {
     /// It keeps the link there is.
     Same,
     /// It gets a new one.
@@ -170,12 +179,12 @@ enum Asks {
     Taken,
 }
 
-fn asks(has: Option<(u32, &str, bool)>, pid: u32, link: Option<&str>) -> Asks {
+fn asks(has: Option<(u32, &str, bool)>, pid: u32, link: Option<&str>) -> LinkFor {
     match has {
-        None => Asks::New,
-        Some((_, secret, _)) if link == Some(secret) => Asks::Same,
-        Some((game, _, true)) if game != pid => Asks::Taken,
-        Some(_) => Asks::New,
+        None => LinkFor::New,
+        Some((_, secret, _)) if link == Some(secret) => LinkFor::Same,
+        Some((game, _, true)) if game != pid => LinkFor::Taken,
+        Some(_) => LinkFor::New,
     }
 }
 
@@ -188,16 +197,16 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         let has = now.game.as_ref();
         let has = has.map(|game| (game.pid, game.link.secret(), alive(game.pid)));
         match asks(has, pid, attach.link.as_deref()) {
-            Asks::Taken => {
+            LinkFor::Taken => {
                 return Err(msg_str!("ROME VI already runs with another game.").into());
             }
-            Asks::Same => {
+            LinkFor::Same => {
                 let game = now.game.as_mut().expect("the game whose link it is");
                 game.pid = pid;
                 tells_its_end(pid, &game.link);
                 return Ok(link_of(&game.link));
             }
-            Asks::New => {}
+            LinkFor::New => {}
         }
         // A game this launcher started is followed by its own job.
         if now.game.is_none() && super::overlay::has_game() {
@@ -239,7 +248,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         runtime: attach.runtime,
         game,
         found: None,
-        by_us: false,
+        on_server: false,
         question: Question::default(),
         link,
         _overlay: Playing::as_a_mod(folder.clone()),
@@ -368,8 +377,35 @@ pub(crate) fn plays() -> Plays {
         // Between two runs nothing changes.
         None if now.restarting => Plays::Online,
         None => Plays::Nothing,
-        Some(game) if game.by_us => Plays::Online,
+        Some(game) if game.on_server => Plays::Online,
         Some(_) => Plays::SinglePlayer,
+    }
+}
+
+/// What the player agreed to and no join has used up yet.
+pub(crate) fn agreed() -> Option<Asks> {
+    now().game.as_ref()?.question.agreed.clone()
+}
+
+/// The run `run` of the game went to a server from its story, or back, without a new start.
+pub(crate) fn went(run: u64, on_server: bool) {
+    if let Some(game) = now().game.as_mut().filter(|game| game.run == run) {
+        game.on_server = on_server;
+    }
+    changed();
+}
+
+/// Why the game has to restart for a server, in a short sentence for the player; none when there is
+/// nothing they could do about it. `why` is the game's word (romevi-server `frame/switch/entering`).
+fn why_restart(why: Option<&str>) -> Option<&'static str> {
+    match why? {
+        "mission" => Some(msg_str!(
+            "You are in a mission. Outside of one you can join without a restart."
+        )),
+        "starting" => Some(msg_str!(
+            "Your story is still loading. Once you can play, you can join without a restart."
+        )),
+        _ => None,
     }
 }
 
@@ -380,13 +416,12 @@ pub(crate) fn agree() {
     }
 }
 
-/// What a join asks the player first: nothing from one server to another, else whether the game may
-/// restart, by the other mods it then starts without (often none). An error says what stays in the
-/// way, for the player.
-pub(crate) fn asks_first() -> Result<Option<Vec<String>>, String> {
+/// What a join from the story asks the player first: whether it may end, in the running game when that says
+/// it can, else by a restart, with a word on why if there is one. An error says what stays in the way.
+pub(crate) fn asks_first() -> Result<Option<(Asks, Option<&'static str>)>, String> {
     let mut now = now();
     let game = now.game.as_mut().ok_or(msg_str!("No game is running"))?;
-    if game.by_us {
+    if game.on_server {
         return Ok(None);
     }
     // The game would close, and nobody would be left to start it again.
@@ -411,7 +446,13 @@ pub(crate) fn asks_first() -> Result<Option<Vec<String>>, String> {
     };
     let can = game.game.switches.holds_mods_back();
     let mods = others(found, &place_of, can, &game.runtime.name)?;
-    Ok(game.question.is_due(&mods).then_some(mods))
+    let says = game.link.control().switch_now().1.unwrap_or_default();
+    let (asks, why) = if says.in_place && mods.is_empty() {
+        (Asks::Join, None)
+    } else {
+        (Asks::Restart(mods), why_restart(says.why.as_deref()))
+    };
+    Ok(game.question.is_due(&asks).then_some((asks, why)))
 }
 
 /// The other mods a start into a server leaves out, of `found`. `place_of` gives where in the mods folders a file is, and none
@@ -509,7 +550,7 @@ pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
         version,
         runtime,
         found,
-        by_us: online,
+        on_server: online,
         question: Question::default(),
         link,
         _overlay: Playing::as_a_mod(game.version.clone()),
@@ -563,16 +604,19 @@ mod tests {
     #[test]
     fn one_game_at_a_time_has_the_link_and_keeps_it_when_it_starts_itself_again() {
         let (mine, other) = ("the link's secret", "another");
-        assert_eq!(asks(None, 10, None), Asks::New);
+        assert_eq!(asks(None, 10, None), LinkFor::New);
         // The game's own relaunch is another process with the link it had.
-        assert_eq!(asks(Some((10, mine, false)), 11, Some(mine)), Asks::Same);
-        assert_eq!(asks(Some((10, mine, true)), 11, Some(mine)), Asks::Same);
+        assert_eq!(asks(Some((10, mine, false)), 11, Some(mine)), LinkFor::Same);
+        assert_eq!(asks(Some((10, mine, true)), 11, Some(mine)), LinkFor::Same);
         // A second game while the first runs.
-        assert_eq!(asks(Some((10, mine, true)), 11, None), Asks::Taken);
-        assert_eq!(asks(Some((10, mine, true)), 11, Some(other)), Asks::Taken);
+        assert_eq!(asks(Some((10, mine, true)), 11, None), LinkFor::Taken);
+        assert_eq!(
+            asks(Some((10, mine, true)), 11, Some(other)),
+            LinkFor::Taken
+        );
         // The next game, and the same process asking anew.
-        assert_eq!(asks(Some((10, mine, false)), 11, Some(other)), Asks::New);
-        assert_eq!(asks(Some((10, mine, true)), 10, None), Asks::New);
+        assert_eq!(asks(Some((10, mine, false)), 11, Some(other)), LinkFor::New);
+        assert_eq!(asks(Some((10, mine, true)), 10, None), LinkFor::New);
     }
 
     #[test]
@@ -632,20 +676,34 @@ mod tests {
 
     #[test]
     fn a_yes_is_to_what_was_asked_and_to_one_join() {
-        let mods = ["fps.dll".to_owned()];
+        let restart = Asks::Restart(Vec::new());
+        let without = Asks::Restart(vec!["fps.dll".to_owned()]);
         let mut question = Question::default();
         // A yes nobody asked for is none.
         question.agree();
-        assert!(question.is_due(&[]));
+        assert!(question.is_due(&restart));
         question.agree();
-        assert!(!question.is_due(&[]));
+        assert!(!question.is_due(&restart));
         // The join was refused, and the story went on.
-        assert!(question.is_due(&[]));
+        assert!(question.is_due(&restart));
         question.agree();
         // Another mod was found meanwhile.
-        assert!(question.is_due(&mods));
+        assert!(question.is_due(&without));
         question.agree();
-        assert!(!question.is_due(&mods));
+        assert!(!question.is_due(&without));
+        // A yes to a join in the running game is none to a restart.
+        assert!(question.is_due(&Asks::Join));
+        question.agree();
+        assert!(question.is_due(&restart));
+    }
+
+    #[test]
+    fn a_restart_says_why_only_where_the_player_can_do_something_about_it() {
+        assert!(why_restart(Some("mission")).unwrap().contains("mission"));
+        assert!(why_restart(Some("starting")).is_some());
+        for silent in [None, Some("off"), Some("game"), Some("streamed")] {
+            assert_eq!(why_restart(silent), None);
+        }
     }
 
     #[test]

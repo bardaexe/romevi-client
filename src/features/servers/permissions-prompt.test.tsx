@@ -33,7 +33,7 @@ afterEach(() => {
 const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("'", "&#x27;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 const wish = (kind: Wish["kind"], what?: string, reason = "because"): Wish => ({ kind, ...(what ? { what } : {}), reasons: [{ resource: "hud", reason }], more: 0 })
 const FILES = { download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104 }
-const ask = (change: Partial<JoinPrompt>): JoinPrompt => ({ id: "join-1", name: "Leaf City", files: null, wishes: [], email_verified: true, late_files_limit: 536_870_912, ...change })
+const ask = (change: Partial<JoinPrompt>): JoinPrompt => ({ id: "join-1", name: "Leaf City", files: null, wishes: [], email_verified: true, restart: false, late_files_limit: 536_870_912, ...change })
 const shown = (prompt: JoinPrompt): string => {
   state.snap.job.join_prompt = prompt
   return renderToStaticMarkup(<PermissionsPromptDialog />)
@@ -103,4 +103,11 @@ it("puts any number of sites in one row, whose choice is shown only when they sh
   expect(markup).toContain(t("servers.permissions.sites", { count: 40 }))
   expect(sharedChoice(sites, {})).toBe("refuse")
   expect(sharedChoice(sites, { "https://s3.example.com": "allow" })).toBeNull()
+})
+
+it("says when the game restarts for the server, on the button too", () => {
+  const markup = shown(ask({ restart: true }))
+  expect(markup).toContain(html(t("servers.permissions.restart")))
+  expect(markup).toContain(html(t("servers.permissions.restartJoin")))
+  expect(shown(ask({ wishes: [wish("screen")] }))).not.toContain(html(t("servers.permissions.restartJoin")))
 })

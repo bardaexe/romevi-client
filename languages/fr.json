@@ -2216,6 +2216,7 @@
       "permissions": {
         "eyebrow": "Avant de rejoindre",
         "title": "{server} demande ce qui suit",
+        "titleRestart": "Redémarrer pour rejoindre {server}",
         "lead": "Tu peux rejoindre sans rien autoriser. Tu peux changer chaque réponse plus tard dans Paramètres › Général › Confidentialité.",
         "serverSays": "Le serveur dit",
         "more": {
@@ -2227,6 +2228,8 @@
         "allow": "Autoriser pour ce serveur",
         "cancel": "Annuler",
         "join": "Rejoindre",
+        "restartJoin": "Redémarrer et rejoindre",
+        "restart": "Le jeu doit redémarrer pour ce serveur : il contient quelque chose que le jeu ne charge qu'au démarrage.",
         "failed": "Ta réponse n'est pas arrivée au launcher : {error}",
         "files": "Télécharger ses fichiers",
         "filesDownload": "À télécharger",
@@ -2262,6 +2265,11 @@
         "sitesMeans": "Les pages et la radio du serveur peuvent accéder à ces sites. Chaque site voit ton adresse IP et ce que les pages lui envoient.",
         "sitesShow": "Afficher les sites",
         "sitesHide": "Masquer les sites"
+      },
+      "leaveStory": {
+        "title": "Rejoindre {server} ?",
+        "text": "Votre histoire reste à sa dernière sauvegarde. Ce qui n'a pas été sauvegardé est perdu.",
+        "confirm": "Rejoindre"
       }
     },
     "club": {

@@ -8,8 +8,9 @@ import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
 import { run } from "@/state/refresh"
 
-/** The other mods in the game, often none, and the server the player wants to join. */
-type Question = { mods: string[]; server: string }
+/** The other mods in the game, often none, the server the player wants to join, whether the game has to
+ * restart for it, and why, when the player can do something about that. */
+type Question = { mods: string[]; server: string; restarts: boolean; why: string | null }
 type Shown = {
   question: Question | null
   /** The join waits for the player's answer: told whether they agreed. */
@@ -19,10 +20,11 @@ type Shown = {
 export const useOtherMods = create<Shown>(() => ({ question: null, answer: null }))
 
 /**
- * A game another launcher started plays its story, and a join restarts it. Asks whether it may; with
- * other mods in it, whether it may without them, as online ROME VI plays alone. Their files stay.
+ * A game another launcher started plays its story, and a join ends it. Asks whether it may, and whether
+ * the game may restart when it has to; with other mods in it, whether it may without them, as online
+ * ROME VI plays alone. Their files stay.
  */
-export function askToRestart(question: Question): Promise<boolean> {
+export function askToLeaveStory(question: Question): Promise<boolean> {
   // A join already waiting is answered no: only the newest goes on.
   useOtherMods.getState().answer?.(false)
   return new Promise((resolve) => useOtherMods.setState({ question, answer: resolve }))
@@ -42,30 +44,30 @@ export async function agree() {
 export function OtherMods() {
   const question = useOtherMods((s) => s.question)
   if (!question) return null
-  return question.mods.length > 0 ? <OtherModsDialog {...question} /> : <RestartDialog server={question.server} />
+  return question.mods.length > 0 ? <OtherModsDialog {...question} /> : <LeaveStoryDialog {...question} />
 }
 
-export function RestartDialog({ server }: { server: string }) {
+export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods">) {
   const t = useT()
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && close(false)}
-      title={t("servers.restart.title", { server })}
-      description={t("servers.restart.text")}
+      title={restarts ? t("servers.restart.title", { server }) : t("servers.leaveStory.title", { server })}
+      description={restarts ? t("servers.restart.text") : t("servers.leaveStory.text")}
       footer={
         <>
-          <Button variant="primary" onClick={() => void agree()}>{t("servers.restart.confirm")}</Button>
+          <Button variant="primary" onClick={() => void agree()}>{restarts ? t("servers.restart.confirm") : t("servers.leaveStory.confirm")}</Button>
           <Button variant="ghost" onClick={() => close(false)}>{t("common.cancel")}</Button>
         </>
       }
     >
-      {null}
+      {why ? <p className="pb-2 text-secondary text-fg-3">{why}</p> : null}
     </Dialog>
   )
 }
 
-export function OtherModsDialog({ mods, server }: Question) {
+export function OtherModsDialog({ mods, server }: Pick<Question, "mods" | "server">) {
   const t = useT()
   return (
     <Dialog

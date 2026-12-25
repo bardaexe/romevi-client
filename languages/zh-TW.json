@@ -2194,6 +2194,7 @@
       "permissions": {
         "eyebrow": "加入之前",
         "title": "{server} 要求以下權限",
+        "titleRestart": "重新啟動後加入 {server}",
         "lead": "你可以不允許其中任何一項就加入。每個回答之後都可以在「設定 › 一般 › 隱私」中更改。",
         "serverSays": "伺服器說明",
         "more": {
@@ -2204,6 +2205,8 @@
         "allow": "對此伺服器允許",
         "cancel": "取消",
         "join": "加入",
+        "restartJoin": "重新啟動並加入",
+        "restart": "加入此伺服器需要重新啟動遊戲：它包含遊戲只在啟動時載入的內容。",
         "failed": "你的回答未能送達啟動器：{error}",
         "files": "下載它的檔案",
         "filesDownload": "需下載",
@@ -2238,6 +2241,11 @@
         "sitesMeans": "伺服器的頁面和電台可以存取這些網站。每個網站都能看到你的 IP 位址以及頁面傳給它的內容。",
         "sitesShow": "顯示網站",
         "sitesHide": "隱藏網站"
+      },
+      "leaveStory": {
+        "title": "加入 {server}？",
+        "text": "你的故事會停留在上次存檔。未儲存的內容將會遺失。",
+        "confirm": "加入"
       }
     },
     "club": {

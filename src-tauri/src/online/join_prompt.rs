@@ -35,6 +35,8 @@ pub(crate) struct Question {
     pub wishes: Vec<Wish>,
     /// The player confirmed their email address: without that no server can get it.
     pub email_verified: bool,
+    /// The game runs and has to restart for this server.
+    pub restart: bool,
 }
 
 /// What the player said about the files.
@@ -101,6 +103,8 @@ pub(crate) struct PromptView {
     pub files: Option<FilesView>,
     pub wishes: Vec<Wish>,
     pub email_verified: bool,
+    /// The game restarts to join.
+    pub restart: bool,
     /// The most a server may send while the player plays, on one visit.
     pub late_files_limit: u64,
 }
@@ -160,6 +164,7 @@ fn view_of(name: &str, question: &Question, free_bytes: Option<u64>) -> PromptVi
         }),
         wishes: question.wishes.clone(),
         email_verified: question.email_verified,
+        restart: question.restart,
         late_files_limit: super::asset_game::LATE_FILES_PER_VISIT,
     }
 }

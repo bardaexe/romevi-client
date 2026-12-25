@@ -81,6 +81,7 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const choose = (wishes: Wish[], choice: PermissionChoice) => setChosen((now) => ({ ...now, ...Object.fromEntries(wishes.map((wish) => [nameOf(wish), choice])) }))
   const rows = prompt.wishes.filter((wish) => nameOf(wish) in ROWS)
   const sites = prompt.wishes.filter((wish) => wish.kind === "site")
+  const asks = prompt.files !== null || prompt.wishes.length > 0
 
   return (
     <Dialog
@@ -88,19 +89,20 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
       onOpenChange={(open) => !open && !busy && void send(true)}
       className="w-[min(680px,calc(100vw-48px))]"
       eyebrow={t("servers.permissions.eyebrow")}
-      title={t("servers.permissions.title", { server: prompt.name })}
+      title={t(asks ? "servers.permissions.title" : "servers.permissions.titleRestart", { server: prompt.name })}
       description={prompt.wishes.length > 0 ? t("servers.permissions.lead") : undefined}
       footer={
         <>
           <Button variant="primary" disabled={!ready} onClick={() => void send(false)}>
             {busy && <Spinner />}
-            {t("servers.permissions.join")}
+            {prompt.restart ? t("servers.permissions.restartJoin") : t("servers.permissions.join")}
           </Button>
           {prompt.files !== null && files === null && <span className="text-secondary text-fg-3">{t("servers.permissions.filesFirst")}</span>}
           <Button variant="ghost" className="me-auto" disabled={busy} onClick={() => void send(true)}>{t("servers.permissions.cancel")}</Button>
         </>
       }
     >
+      {prompt.restart && <p className="mb-2 text-body text-fg-2">{t("servers.permissions.restart")}</p>}
       <div
         className="divide-y divide-line"
         onKeyDown={(event) => {

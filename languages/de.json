@@ -2241,6 +2241,7 @@
       "permissions": {
         "eyebrow": "Bevor du beitrittst",
         "title": "{server} bittet um Folgendes",
+        "titleRestart": "Neu starten, um {server} beizutreten",
         "lead": "Du kannst beitreten, ohne etwas davon zu erlauben. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
         "serverSays": "Der Server sagt",
         "more": {
@@ -2252,6 +2253,8 @@
         "allow": "Für diesen Server erlauben",
         "cancel": "Abbrechen",
         "join": "Beitreten",
+        "restartJoin": "Neu starten und beitreten",
+        "restart": "Das Spiel muss für diesen Server neu starten: Er hat etwas, das das Spiel nur beim Start lädt.",
         "failed": "Deine Antwort hat den Launcher nicht erreicht: {error}",
         "files": "Seine Dateien herunterladen",
         "filesDownload": "Herunterzuladen",
@@ -2287,6 +2290,11 @@
         "sitesMeans": "Die Seiten und das Radio des Servers dürfen diese Websites erreichen. Jede Website sieht deine IP-Adresse und was die Seiten ihr senden.",
         "sitesShow": "Websites anzeigen",
         "sitesHide": "Websites ausblenden"
+      },
+      "leaveStory": {
+        "title": "{server} beitreten?",
+        "text": "Deine Story bleibt auf dem letzten Speicherstand. Was nicht gespeichert ist, geht verloren.",
+        "confirm": "Beitreten"
       }
     },
     "club": {

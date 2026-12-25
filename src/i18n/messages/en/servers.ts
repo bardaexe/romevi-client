@@ -23,6 +23,12 @@ export default {
     text: "The game restarts. What your story has not saved is lost.",
     confirm: "Restart and join",
   },
+  /** The same when the running game can join (other-mods.tsx). */
+  leaveStory: {
+    title: "Join {server}?",
+    text: "Your story stays at its last save. What it has not saved is lost.",
+    confirm: "Join",
+  },
   /** The anti-cheat, on the list and in Settings › About (src/features/shared/anti-cheat.tsx). */
   antiCheat: {
     title: "Anti-cheat",
@@ -188,6 +194,7 @@ export default {
   permissions: {
     eyebrow: "Before you join",
     title: "{server} asks for the following",
+    titleRestart: "Restart to join {server}",
     lead: "You can join without allowing any of it. You can change every answer later in Settings › General › Privacy.",
     serverSays: "The server says",
     more: { one: "and {count} more resource", other: "and {count} more resources" },
@@ -196,6 +203,8 @@ export default {
     allow: "Allow for this server",
     cancel: "Cancel",
     join: "Join",
+    restartJoin: "Restart and join",
+    restart: "The game has to restart for this server: it has something the game only loads while it starts.",
     failed: "Your answer did not reach the launcher: {error}",
     files: "Download its files",
     filesDownload: "To download",
