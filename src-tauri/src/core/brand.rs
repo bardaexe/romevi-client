@@ -60,10 +60,11 @@ pub fn feed_source() -> (String, String) {
 }
 
 /// The Ed25519 keys a release's manifest may be signed with (net/release_manifest.rs): the public
-/// halves only, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. While it is empty
-/// releases are checked against the portal's SHA-256 alone and are said not to be confirmed. A new
-/// key joins the list, and that launcher is published, before the portal signs with it.
-pub const RELEASE_KEYS: &[&str] = &[];
+/// halves only, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. romevi-server's
+/// `crates/romevi-mod` carries the same ones; both are tested against one list
+/// (`tests/next-version.json`). A new key joins the list, and that launcher is published, before the
+/// portal signs with it.
+pub const RELEASE_KEYS: &[&str] = &["JN8AqBaXHiR_CPeZnBYaC2bX3rnZYTe5GblD6pqcIfk"];
 
 /// The Ed25519 keys the anti-cheat's manifest may be signed with (online/guard.rs), public halves
 /// only, as in [`RELEASE_KEYS`]. The anti-cheat is a separate program with keys of its own. While
