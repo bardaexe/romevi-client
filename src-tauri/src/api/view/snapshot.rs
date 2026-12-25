@@ -56,9 +56,18 @@ pub(crate) struct Snapshot {
     /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
     /// window shows, above everything, until it is answered or closed.
     profile_prompt: Option<crate::online::profiles::PromptView>,
-    /// The player's answers about servers' pages reaching sites on the web (romevi/sites.rs),
-    /// for Settings › Privacy.
+    /// The player's answers kept on this PC, for Settings › Privacy (at the snapshot's top level).
+    #[serde(flatten)]
+    consent: ConsentView,
+}
+
+/// The player's answers to the game's prompts, kept on this PC.
+#[derive(Serialize)]
+pub(crate) struct ConsentView {
+    /// About servers' pages reaching sites on the web (romevi/sites.rs).
     site_consent: Vec<crate::online::sites::ServerSitesView>,
+    /// About servers taking screenshots and recordings of the player (online/captures.rs).
+    capture_consent: Vec<crate::online::captures::ServerCapturesView>,
 }
 
 #[derive(Serialize)]
@@ -189,7 +198,10 @@ impl App {
                 _ => None,
             },
             profile_prompt: crate::online::profiles::current(),
-            site_consent: crate::online::sites::list(),
+            consent: ConsentView {
+                site_consent: crate::online::sites::list(),
+                capture_consent: crate::online::captures::list(),
+            },
         }
     }
 

@@ -73,7 +73,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        switch-dialog.tsx)
      src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
-       src/features/settings/site-consent.tsx, site-consent.test.tsx
+       src/features/settings/site-consent.tsx, site-consent.test.tsx,
+       capture-consent.tsx, capture-consent.test.tsx
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
      src/i18n/messages/en/friends.ts, inbox.ts, servers.ts, system.ts; src/i18n/test-packs.ts

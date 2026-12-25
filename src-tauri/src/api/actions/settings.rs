@@ -50,6 +50,12 @@ pub(crate) enum SettingsAction {
         server: String,
         site: Option<String>,
     },
+    /// Settings › Privacy: forget the answer about `kind` of capture for a server (every answer
+    /// for that server with none); the game asks the player again (online/captures.rs).
+    ForgetCapture {
+        server: String,
+        kind: Option<String>,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -288,6 +294,10 @@ impl App {
                 // A game playing now hears it at its next ask, within seconds.
                 crate::online::sites::forget(&server, site.as_deref());
             }
+            SettingsAction::ForgetCapture { server, kind } => {
+                // A game playing now hears it at its next ask and ends a recording of that kind.
+                crate::online::captures::forget(&server, kind.as_deref());
+            }
             // Only the privacy actions come here.
             _ => {}
         }
@@ -383,6 +393,7 @@ impl SettingsAction {
                 | SettingsAction::SetDiscordServer { .. }
                 | SettingsAction::AcceptTelemetryNotice
                 | SettingsAction::ForgetSite { .. }
+                | SettingsAction::ForgetCapture { .. }
         )
     }
 }
