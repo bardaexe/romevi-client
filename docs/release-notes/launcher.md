@@ -1,0 +1,22 @@
+**New**
+- ROME VI opens over the game: your friends, messages, servers, settings and support, with one key or both sticks of a controller. Choose the key in Settings.
+- ROME VI runs as a mod in a game you start with another launcher. It joins servers from there and brings you back to your story.
+- Messages, groups and support tickets are in the launcher, the same as on the portal.
+- Switch servers, or leave one, from ROME VI in the game.
+- Your Discord profile can show the server you play on, and friends can join you from there. Turn it off in Settings › General › Privacy.
+- The launcher checks that a game build and its own updates are the ones ROME VI signed.
+- Block or report a player from your friends list.
+
+**What changes**
+- Before your first join you read what ROME VI records while you play on servers, and accept it to play on them. The switch that turned recording off is gone. Nothing is recorded before you accept, and the rest of the launcher works without it.
+- Servers and games of different versions cannot play together. The launcher says which of the two is behind and what to do.
+- Pages of a server reach sites on the web only when you allow them. Settings lists what you allowed.
+
+**Improved**
+- Join checks the server, your sign-in and the portal before the game starts.
+- The server list, friends and messages show at once and no longer jump while they load.
+- When the game stops, the launcher names the cause more often.
+
+**Fixed**
+- Pressing Play or Join while the game is still closing no longer starts a second game.
+- Your status no longer says that you play on a server that closed.
