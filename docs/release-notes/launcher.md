@@ -18,6 +18,8 @@
 - When the game stops, the launcher names the cause more often.
 
 **Fixed**
+- "On this network" finds servers on other PCs of your home network or VPN.
+- Discord shows the name, logo and players of a server on the server list also when you join it through "On this PC" or "On this network".
 - Updating the game build keeps everything of yours in it: saves, settings, keys and shaders. An update that is cut off is finished or undone the next time the launcher opens.
 - Uninstalling the game build keeps your saves and settings, says where they are, and the next install brings them back.
 - Pressing Play or Join while the game is still closing no longer starts a second game.
