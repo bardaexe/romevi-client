@@ -18,6 +18,7 @@
 //! against the key the portal vouches for, as a listed one is ([`super::join`]).
 
 use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
@@ -41,6 +42,8 @@ const LARGEST: usize = 1200;
 const NONCE_BYTES: usize = 16;
 /// How long answers are read.
 pub(crate) const LISTEN_FOR: Duration = Duration::from_millis(600);
+/// How long reading rests after an error of the socket, so that one that stays does not keep it busy.
+const AFTER_AN_ERROR: Duration = Duration::from_millis(10);
 /// A server key's hex digits.
 const KEY_DIGITS: usize = 64;
 /// The most servers taken from one look.
@@ -241,7 +244,9 @@ pub(crate) fn find() -> Vec<LocalServer> {
 }
 
 /// The answers `socket` reads until `deadline` from "this network" (home addresses and hosts on
-/// `subnets`), each server once.
+/// `subnets`), each server once. Nothing but the deadline ends it: Windows tells the socket of every
+/// closed port it asked as a failed read (`WSAECONNRESET`), those of this PC at once, long before
+/// another PC can answer.
 fn listen(
     socket: &UdpSocket,
     nonce: &str,
@@ -256,8 +261,19 @@ fn listen(
         if left.is_zero() || socket.set_read_timeout(Some(left)).is_err() {
             break;
         }
-        let Ok((read, from)) = socket.recv_from(&mut buffer) else {
-            break;
+        let (read, from) = match socket.recv_from(&mut buffer) {
+            Ok(heard) => heard,
+            Err(error) => {
+                // These took their time already, or come once for each datagram sent.
+                let bounded = matches!(
+                    error.kind(),
+                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::ConnectionReset
+                );
+                if !bounded {
+                    std::thread::sleep(AFTER_AN_ERROR.min(left));
+                }
+                continue;
+            }
         };
         if !on_network_of(from.ip(), subnets) {
             continue;
@@ -367,6 +383,32 @@ mod tests {
         assert!(read_answer(&answer(NONCE, 46060), "ffeeddccbbaa99887766554433221100").is_none());
         assert!(read_answer(&answer(NONCE, 0), NONCE).is_none());
         assert!(read_answer(b"ROMEVI-LAN! 1 nonsense", NONCE).is_none());
+    }
+
+    #[test]
+    fn closed_ports_on_this_pc_do_not_end_the_look_before_another_pc_answers() {
+        /// Another PC's answer, a long way off; and far longer than it takes on any machine.
+        const ANSWERS_AFTER: Duration = Duration::from_millis(300);
+        const LOOK: Duration = Duration::from_secs(3);
+        let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let at = asker.local_addr().unwrap();
+        // Ports that were free a moment ago, as many as a look asks here: nobody listens on them.
+        let free: Vec<UdpSocket> = PORTS
+            .map(|_| UdpSocket::bind("127.0.0.1:0").unwrap())
+            .collect();
+        let closed: Vec<SocketAddr> = free.iter().map(|s| s.local_addr().unwrap()).collect();
+        drop(free);
+        for port in closed {
+            asker.send_to(b"anybody?", port).unwrap();
+        }
+        let answering = std::thread::spawn(move || {
+            std::thread::sleep(ANSWERS_AFTER);
+            let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+            server.send_to(&answer(NONCE, 46061), at).unwrap();
+        });
+        let found = listen(&asker, NONCE, &[], Instant::now() + LOOK);
+        answering.join().unwrap();
+        assert_eq!(found.len(), 1);
     }
 
     #[test]
