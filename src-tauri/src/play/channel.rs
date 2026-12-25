@@ -444,8 +444,10 @@ fn write_start_options(
 
 /// The game's link to the launcher: on a server, only after the launcher's own join worked
 /// ([`crate::online::preflight`]: the portal's ticket, the protocol, the server's answer) and
-/// its streamed assets came down (what the game starts with besides); in single player, the
-/// launcher's session alone. A join that cannot work is the start's error: no game starts.
+/// its streamed assets came down (what the game starts with besides), the player asked first
+/// when they must be ([`crate::play::asset_ask`]); in single player, the launcher's session
+/// alone. A join that cannot work, or one the player cancelled, is the start's error: no game
+/// starts.
 fn start_link(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
@@ -453,7 +455,6 @@ fn start_link(
     server: Option<&OnlineServer>,
     launch: &Launch,
 ) -> Result<(GameLink, Prepared), String> {
-    use crate::job::progress::Phase;
     let Some(server) = server else {
         return Ok((GameLink::single_player()?, Prepared::default()));
     };
@@ -471,34 +472,26 @@ fn start_link(
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
     };
-    let allowed = crate::online::preflight::Assets {
-        choice: launch.online.server_assets,
-        cache_gb: launch.online.asset_cache_gb,
+    let allowed = crate::play::asset_ask::allowed(&launch.online, server);
+    let mut ask = |survey: &crate::online::asset_consent::Survey| {
+        crate::play::asset_ask::ask(job, ctx, server, &home, survey, true)
     };
-    let mut downloading = false;
-    let mut progress = |done: u64, total: u64| {
-        if !downloading {
-            downloading = true;
-            stage(job, ctx, msg_str!("Downloading the server's assets"));
-        }
-        if job
-            .lock()
-            .unwrap()
-            .state
-            .progress
-            .count(Phase::Receiving, done, total)
-        {
-            ctx.request_repaint();
-        }
-    };
-    crate::online::preflight::before_start(&target, &home, allowed, &mut progress, |assets| {
-        job.lock()
-            .unwrap()
-            .state
-            .log
-            .extend(assets.log.iter().cloned());
-        Ok((server.game_link()?, assets))
-    })
+    let mut progress = crate::play::asset_ask::progress(job, ctx);
+    crate::online::preflight::before_start(
+        &target,
+        &home,
+        allowed,
+        &mut ask,
+        &mut progress,
+        |assets| {
+            job.lock()
+                .unwrap()
+                .state
+                .log
+                .extend(assets.log.iter().cloned());
+            Ok((server.game_link()?, assets))
+        },
+    )
 }
 
 /// The package's `bin\launch.ps1` for this start: online into `server`, or single player

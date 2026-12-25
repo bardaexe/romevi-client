@@ -62,6 +62,16 @@ export async function actPlay(action: Action): Promise<unknown> {
       return joined()
     case "join_lan":
       return joined()
+    case "assets_answer": {
+      const prompt = state.assetsPrompt
+      if (prompt?.id !== action.id) break
+      if (action.remember && action.answer !== "cancel") {
+        const kept = { server: prompt.server, name: prompt.name, allow: action.answer === "download", approved_bytes: action.answer === "download" ? prompt.total_bytes : 0 }
+        state.serverAssets.kept = [...state.serverAssets.kept.filter((entry) => entry.server !== prompt.server), kept]
+      }
+      state.assetsPrompt = null
+      break
+    }
     case "play_single_player":
       if (!(state.developer.on || state.agentAccess)) throw new Error("Turn on Developer mode first.")
       return { next: "started" }

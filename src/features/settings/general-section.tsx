@@ -16,6 +16,7 @@ import { useSettings, useUpdater } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useT } from "@/i18n"
 import { LanguageRow } from "./language-row"
+import { AssetConsentRow } from "./asset-consent"
 import { SiteConsentRow } from "./site-consent"
 
 /** Settings › General: language, privacy and the launcher's updates. */
@@ -39,6 +40,7 @@ export function GeneralSection() {
         <NeverAskShareRow />
         <TelemetryRow />
         <SiteConsentRow />
+        <AssetConsentRow />
         <Row label={t("settings.privacy.discord")} hint={t("settings.privacy.discordHint")}>
           <Switch
             checked={settings.discord_presence ?? true}

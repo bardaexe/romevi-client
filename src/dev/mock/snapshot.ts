@@ -294,6 +294,7 @@ export function snapshot(): Snapshot {
       progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
+      assets_prompt: state.assetsPrompt,
     },
     updater: {
       state: update.state,

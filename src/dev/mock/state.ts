@@ -100,6 +100,10 @@ export const state = {
   profilePrompt: (params.get("profileask")
     ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email", "screenshots"], email_verified: true, until: Date.now() + 120_000 }
     : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
+  // A join waiting for the player's answer about a server's files (online/asset_prompt.rs).
+  assetsPrompt: (params.get("assetsPrompt")
+    ? { id: "assets-1", server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104 }
+    : null) as Snapshot["job"]["assets_prompt"],
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
@@ -125,7 +129,12 @@ export const state = {
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,
-  serverAssets: { choice: "up-to" as "always" | "up-to" | "never", limit_mb: 1024, cache_gb: 20 },
+  // `kept`: the player's kept answers about servers' files (online/asset_consent.rs).
+  serverAssets: {
+    choice: "ask" as "ask" | "always" | "never",
+    cache_gb: 20,
+    kept: [{ server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allow: true, approved_bytes: 2_469_606_195 }],
+  },
   voice: {
     enabled: true,
     open_microphone: false,

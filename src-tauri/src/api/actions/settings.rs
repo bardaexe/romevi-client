@@ -50,6 +50,11 @@ pub(crate) enum SettingsAction {
         server: String,
         site: Option<String>,
     },
+    /// Settings › Privacy: forget the player's kept answer about a server's files; the next join
+    /// asks again (online/asset_consent.rs).
+    ForgetAssets {
+        server: String,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -288,6 +293,9 @@ impl App {
                 // A game playing now hears it at its next ask, within seconds.
                 crate::online::sites::forget(&server, site.as_deref());
             }
+            SettingsAction::ForgetAssets { server } => {
+                crate::online::asset_consent::forget(&server);
+            }
             // Only the privacy actions come here.
             _ => {}
         }
@@ -383,12 +391,11 @@ impl SettingsAction {
                 | SettingsAction::SetDiscordServer { .. }
                 | SettingsAction::AcceptTelemetryNotice
                 | SettingsAction::ForgetSite { .. }
+                | SettingsAction::ForgetAssets { .. }
         )
     }
 }
 
-/// The most a server's streamed assets may be set to weigh before Play, in MB.
-const MAX_ASSET_LIMIT_MB: u64 = 64 * 1024;
 /// The most the streamed assets' cache may be set to keep, in GB.
 const MAX_ASSET_CACHE_GB: u64 = 1024;
 
@@ -412,10 +419,8 @@ pub(crate) struct SettingsPatch {
 pub(crate) struct PlayPatch {
     /// Strict handle checks in the sandbox that draws server pages; the next game start uses it.
     pages_strict_handles: Option<bool>,
-    /// A server's streamed assets before Play: "always", "up-to" or "never".
+    /// A server's streamed assets before Play: "ask", "always" or "never".
     server_assets: Option<String>,
-    /// Up to how many MB of a server's streamed assets are downloaded before Play.
-    server_assets_limit_mb: Option<u64>,
     /// The most the streamed assets' cache keeps, in GB.
     asset_cache_gb: Option<u64>,
     launch_args: Option<String>,
@@ -435,12 +440,9 @@ impl PlayPatch {
         if let Some(value) = self.server_assets {
             saved.server_assets = match value.as_str() {
                 "always" | "never" => value,
-                "up-to" => String::new(),
+                "ask" => String::new(),
                 _ => return Err(msg_str!("Unknown choice for server assets.").into()),
             };
-        }
-        if let Some(value) = self.server_assets_limit_mb {
-            saved.server_assets_limit_mb = value.clamp(1, MAX_ASSET_LIMIT_MB);
         }
         if let Some(value) = self.asset_cache_gb {
             saved.asset_cache_gb = value.clamp(1, MAX_ASSET_CACHE_GB);
