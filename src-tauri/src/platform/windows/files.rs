@@ -13,6 +13,33 @@ pub(crate) fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
     metadata.file_attributes() & 0x400 != 0
 }
 
+/// See [`crate::platform::lock_whole`]. The range is all there can be, as Rust's own file locks take
+/// it, so the two keep each other out.
+pub(crate) fn lock_whole(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{ERROR_IO_PENDING, ERROR_LOCK_VIOLATION};
+    use windows_sys::Win32::Storage::FileSystem::{
+        LockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
+    };
+    let file = std::fs::File::open(path)?;
+    // SAFETY: the handle is the open file's, and `from` (its beginning) lives through the call.
+    let locked = unsafe {
+        let mut from = std::mem::zeroed();
+        let how = LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY;
+        LockFileEx(file.as_raw_handle(), how, 0, u32::MAX, u32::MAX, &mut from)
+    };
+    if locked != 0 {
+        return Ok(Some(file));
+    }
+    let error = std::io::Error::last_os_error();
+    let taken = [ERROR_LOCK_VIOLATION, ERROR_IO_PENDING].map(|code| Some(code as i32));
+    if taken.contains(&error.raw_os_error()) {
+        Ok(None)
+    } else {
+        Err(error)
+    }
+}
+
 /// A junction from `link` to the folder `target` (`mklink /J`, no administrator rights needed).
 pub(crate) fn create_junction(
     target: &std::path::Path,

@@ -50,6 +50,7 @@ pub(crate) mod follow;
 pub(crate) mod fullscreen;
 mod game_start;
 pub(crate) mod guard;
+pub(crate) mod install_lock;
 pub(crate) mod linux_runner;
 pub(crate) mod native_nvidia;
 pub(crate) mod online_play;

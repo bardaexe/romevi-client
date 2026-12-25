@@ -8,6 +8,7 @@
 //! ([`crate::play::attached_start`]). Leaving starts it once more, as the player's launcher did,
 //! with the player's own mods. Whatever fails before the game is closed leaves it where it is.
 
+use std::process::Child;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,7 @@ use crate::online::join::{GameLink, LinkControl};
 use crate::online::preflight::{self, Assets};
 use crate::online::switch::{SwitchTo, Way};
 use crate::play::online_play::{Going, OnlinePlaying};
-use crate::play::{attached_start, OnlineServer};
+use crate::play::{attached_start, install_lock, OnlineServer};
 use crate::settings::Saved;
 
 /// How long the game may take to end once it is asked to: well before, it is closed by force.
@@ -137,7 +138,7 @@ impl Beside {
             });
         match started {
             Ok(child) => {
-                self.runs(ctx, child.id(), link, Some(server));
+                self.runs(ctx, child, &game, link, Some(server));
                 server.show_on_discord();
                 Ok(())
             }
@@ -161,12 +162,22 @@ impl Beside {
         let child = attached_start::as_before(game, &link)
             .spawn()
             .map_err(|error| msg!("Could not start the game: {error}"))?;
-        self.runs(ctx, child.id(), link, None);
+        self.runs(ctx, child, game, link, None);
         Ok(())
     }
 
-    fn runs(&self, ctx: &Ctx, pid: u32, link: GameLink, server: Option<&OnlineServer>) {
-        if let Some(run) = attached::started(pid, link, server.is_some()) {
+    /// `child` is the run of `game` this launcher started; its installation is held meanwhile.
+    fn runs(
+        &self,
+        ctx: &Ctx,
+        child: Child,
+        game: &Game,
+        link: GameLink,
+        server: Option<&OnlineServer>,
+    ) {
+        let run = attached::started(child.id(), link, server.is_some());
+        install_lock::hold_while_it_runs(child, &game.program);
+        if let Some(run) = run {
             self.is_on(run, server);
         }
         ctx.request_repaint();

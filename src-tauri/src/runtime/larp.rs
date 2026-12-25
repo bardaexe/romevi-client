@@ -150,6 +150,19 @@ pub(crate) fn known_crash(offset: &str) -> Option<(&'static str, &'static str)> 
 /// What the programs of this family are called.
 pub(crate) const PROGRAMS: [&str; 2] = ["larp", "vodka"];
 
+/// The file beside its program that a runtime's own launcher locks while its game or an update runs, by
+/// the program's name. VODKA's (`launcher/src-tauri/src/instance/lease.rs`): an exclusive lock on the
+/// whole file. The others lock nothing that a second start or an update asks for.
+const INSTALL_LOCKS: [(&str, &str); 1] = [("vodka", ".vodka-install.lock")];
+
+/// The name of that file for `program`.
+pub(super) fn install_lock(program: &Path) -> Option<&'static str> {
+    let stem = program.file_stem()?.to_str()?;
+    let lock =
+        |(name, file): &(&str, &'static str)| stem.eq_ignore_ascii_case(name).then_some(*file);
+    INSTALL_LOCKS.iter().find_map(lock)
+}
+
 /// Its own folder of saves, in the user's local application data.
 const OWN_FOLDER: &str = "larp";
 

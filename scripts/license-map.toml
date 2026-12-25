@@ -85,6 +85,7 @@ match = [
     "src-tauri/tests/companion/**",
     "src-tauri/src/app/attached.rs",
     "src-tauri/src/play/attached_start.rs",
+    "src-tauri/src/play/install_lock.rs",
     "src/features/servers/other-mods.tsx",
     "src/features/servers/other-mods.test.tsx",
     "src-tauri/src/online/quic/data.rs",

@@ -45,6 +45,20 @@ pub(crate) fn open_unchanging(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
+/// Locks the file at `path` for this program alone, until the file given back is closed or the program
+/// ends; none while another has it locked. It is only opened to read, and never made. Windows only.
+pub(crate) fn lock_whole(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    #[cfg(windows)]
+    {
+        super::windows::lock_whole(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
 /// Whether `path` itself is a folder link (a symlink, or a junction on Windows), whatever it
 /// points to: the folder behind it is the player's, never the launcher's to delete.
 pub(crate) fn is_dir_link(path: &Path) -> bool {

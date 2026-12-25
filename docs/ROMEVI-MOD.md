@@ -88,6 +88,14 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    Other variables that start with `ROMEVI_` are left out, but for `ROMEVI_MOD_HOME`. If this start
    fails, the player's own game is started again.
 
+**The player's own launcher** started the first run and waits for that one alone, so to it the game is
+over once it restarts. VODKA's launcher locks its installation while its game or an update runs
+(`.vodka-install.lock` beside the program) and lets go then. While a run started here lasts, the
+launcher holds that lock (`play/install_lock.rs`): VODKA then refuses an update or a second game with
+its own words. The file is only opened. Windows takes the lock back when the game or the launcher
+ends, however it ends, and a lock somebody else has is never waited for longer than 20 seconds. The
+time played and the Stop button of the player's launcher still end with the first run.
+
 **The connection.** On a server `switch` also says how the game is connected: `connection`
 (`connecting`, `connected` or `lost`) and, while it is lost, `seconds_left` until the game gives up.
 Home, the server list and Discord go by that, by the server's lease (it ends when the server does)

@@ -25,7 +25,7 @@ pub(crate) mod profile;
 mod stand_in_tests;
 pub(crate) mod start;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// What is known of the problems a runtime's output shows, and their ids.
 pub(crate) mod problems {
@@ -56,6 +56,13 @@ pub(crate) fn is_program_name(stem: &str) -> bool {
 
 pub(crate) use profile::{Folders, Options, Profile};
 pub(crate) use start::{Start, StartLine};
+
+/// The file the launcher of `program`'s runtime keeps locked while a game or an update of it runs, when
+/// it has one and has made it ([`crate::play::install_lock`]).
+pub(crate) fn install_lock(program: &Path) -> Option<PathBuf> {
+    let lock = program.with_file_name(larp::install_lock(program)?);
+    lock.is_file().then_some(lock)
+}
 
 /// What the launcher knows of one runtime.
 #[derive(Debug)]
@@ -95,5 +102,21 @@ mod tests {
         // Neither has ROME VI in its single player yet.
         assert!(!larp.romevi_in_single_player && !OWN.romevi_in_single_player);
         assert!(of_program(Path::new("x/victory.exe")).is_none());
+    }
+
+    #[test]
+    fn only_a_lock_the_runtimes_own_launcher_made_is_taken() {
+        let folder =
+            std::env::temp_dir().join(format!("romevi-runtime-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("VODKA.exe");
+        assert_eq!(install_lock(&program), None, "it was never started there");
+        let lock = folder.join(".vodka-install.lock");
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(install_lock(&program), Some(lock));
+        for other in ["larp.exe", "victory-amd.exe", "larp-znver5.exe"] {
+            assert_eq!(install_lock(&folder.join(other)), None, "{other}");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
