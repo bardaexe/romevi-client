@@ -65,6 +65,7 @@
 {"area":"settings","type":"set_discord_server","value":false}
 {"area":"settings","type":"accept_telemetry_notice"}
 {"area":"settings","type":"forget_site","server":"0193b7d2-aaaa-7000-8000-000000000001","site":"https://cdn.example.com"}
+{"area":"settings","type":"forget_capture","server":"0193b7d2-aaaa-7000-8000-000000000001","kind":"microphone"}
 {"area":"bench","type":"set_never_ask_share","value":false}
 {"area":"settings","type":"acknowledge","id":"x"}
 {"area":"library","type":"trust_project","repo":"x"}

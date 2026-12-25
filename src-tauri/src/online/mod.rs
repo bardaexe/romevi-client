@@ -31,12 +31,15 @@
 //!   before the game starts, as the player allows.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
+//! - [`captures`]: the player's answers about a server taking screenshots and recordings of
+//!   them, kept on this PC for the game.
 //! - [`preflight`]: every join made by the launcher first, before the game starts into it.
 
 pub(crate) mod account;
 pub(crate) mod asset_download;
 pub(crate) mod assets;
 pub(crate) mod build_protocol;
+pub(crate) mod captures;
 pub(crate) mod channels;
 mod choices;
 pub(crate) mod client;

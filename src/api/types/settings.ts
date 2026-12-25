@@ -70,3 +70,4 @@ export type SettingsAction =
   | { type: "set_discord_server"; value: boolean }
   | { type: "accept_telemetry_notice" }
   | { type: "forget_site"; server: string; site: string | null }
+  | { type: "forget_capture"; server: string; kind: string | null }

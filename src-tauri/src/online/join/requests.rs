@@ -10,6 +10,9 @@
 //! sites on the web: the game asks what is decided every few seconds and sends each answer given
 //! on its prompt, one site at a time ([`crate::online::sites`]).
 //!
+//! `capture-consent` and `capture-answer` do the same for a server taking screenshots and
+//! recordings of the player ([`crate::online::captures`]), one kind at a time.
+//!
 //! A request that names no server belongs to one all the same. A `join` and its `punch` go to the
 //! link's target, which a queued switch replaces at once. Telemetry tokens and the answers about
 //! sites are of the server the game plays on, which changes only once the game says it `left`
@@ -22,6 +25,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{resolve, Lease, LinkShared};
+use crate::online::captures;
 use crate::online::choices::{voice_enabled, voice_settings};
 use crate::online::sites;
 use crate::online::switch::{GameSays, Target};
@@ -102,6 +106,15 @@ pub(super) enum GameRequest {
         site: String,
         allow: bool,
     },
+    /// What the player decided about this server's screenshots and recordings (captures.rs).
+    CaptureConsent,
+    /// The player's answer about one kind of capture, given in the game.
+    CaptureAnswer {
+        kind: String,
+        allow: bool,
+        #[serde(default)]
+        never_ask: bool,
+    },
     /// Where the game's socket is seen outside: the portal has the server knock on it.
     Punch {
         outside: String,
@@ -164,6 +177,14 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         GameRequest::SiteAnswer { site, allow } => sites::answer(&site_key(shared), &site, allow)
             .map(|()| Value::Null)
             .map_err(Refusal::from),
+        GameRequest::CaptureConsent => Ok(captures::answers(&site_key(shared))),
+        GameRequest::CaptureAnswer {
+            kind,
+            allow,
+            never_ask,
+        } => captures::answer(&site_key(shared), &kind, allow, never_ask)
+            .map(|()| Value::Null)
+            .map_err(Refusal::from),
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;
@@ -208,7 +229,7 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
     }
 }
 
-/// The key the player's answers about sites are kept under for the server the game plays on.
+/// The key the player's answers about sites and captures are kept under for the server the game plays on.
 fn site_key(shared: &LinkShared) -> String {
     let on = shared.playing();
     sites::key(&on.server_id, &on.server).to_owned()
@@ -321,5 +342,37 @@ fn telemetry(shared: &LinkShared) -> Result<Value, Refusal> {
             Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
         }
         Err(TelemetryRefused::Failed(error)) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_games_capture_requests_are_read() {
+        let ask: GameRequest = serde_json::from_value(json!({ "op": "capture-consent" })).unwrap();
+        assert!(matches!(ask, GameRequest::CaptureConsent));
+        let answer = json!({ "op": "capture-answer", "kind": "screen", "allow": false,
+            "never_ask": true });
+        let GameRequest::CaptureAnswer {
+            kind,
+            allow,
+            never_ask,
+        } = serde_json::from_value(answer).unwrap()
+        else {
+            panic!("not a capture answer");
+        };
+        assert_eq!((kind.as_str(), allow, never_ask), ("screen", false, true));
+        // `never_ask` may be left out.
+        let short = json!({ "op": "capture-answer", "kind": "microphone", "allow": true });
+        let read: GameRequest = serde_json::from_value(short).unwrap();
+        assert!(matches!(
+            read,
+            GameRequest::CaptureAnswer {
+                never_ask: false,
+                ..
+            }
+        ));
     }
 }

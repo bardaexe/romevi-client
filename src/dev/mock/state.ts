@@ -5,7 +5,7 @@
 // the listeners told when it changes.
 
 import { isLocale } from "@/i18n/locales"
-import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, Snapshot } from "@/lib/types"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, ServerCaptures, Snapshot } from "@/lib/types"
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
@@ -122,6 +122,10 @@ export const state = {
   siteConsent: [
     { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["https://cdn.example.com"], refused: ["https://tracker.example.net"] },
   ] as { server: string; name: string; allowed: string[]; refused: string[] }[],
+  // The player's answers about servers taking screenshots and recordings (romevi/captures.rs).
+  captureConsent: [
+    { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["screenshots"], refused: ["screen"], never_ask: ["screen"] },
+  ] as ServerCaptures[],
   ingameBar: false,
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,

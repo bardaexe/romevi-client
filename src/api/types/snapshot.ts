@@ -181,6 +181,20 @@ export interface Snapshot {
   profile_prompt: ProfilePrompt | null
   /** The player's answers about servers' pages reaching sites on the web (src-tauri/src/online/sites.rs), for Settings › Privacy. */
   site_consent: ServerSites[]
+  /** The player's answers about servers taking screenshots and recordings of them (src-tauri/src/online/captures.rs), for Settings › Privacy. */
+  capture_consent: ServerCaptures[]
+}
+
+/** A kind of capture a server may ask for. */
+export type CaptureKind = "screenshots" | "microphone" | "screen"
+
+/** One server's answers about captures: `server` is the key forget_capture takes; `never_ask` is the part of `refused` the game does not ask about again. */
+export interface ServerCaptures {
+  server: string
+  name: string
+  allowed: CaptureKind[]
+  refused: CaptureKind[]
+  never_ask: CaptureKind[]
 }
 
 /** One server's answers about its pages reaching sites on the web: `server` is the key forget_site takes. */

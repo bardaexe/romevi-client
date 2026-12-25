@@ -320,6 +320,7 @@ export function snapshot(): Snapshot {
       ? { id: state.profilePrompt.id, server: state.profilePrompt.server, fields: state.profilePrompt.fields, email_verified: state.profilePrompt.email_verified, expires_in: Math.ceil((state.profilePrompt.until - Date.now()) / 1000) }
       : null,
     site_consent: state.siteConsent,
+    capture_consent: state.captureConsent,
   }
 }
 

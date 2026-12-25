@@ -111,3 +111,8 @@ export function acceptTelemetryNotice(): Promise<null> {
 export function forgetSite(server: string, site: string | null): Promise<null> {
   return act({ area: "settings", type: "forget_site", server, site })
 }
+
+/** Forgets the player's answer about a kind of capture for a server (every answer for that server with none). */
+export function forgetCapture(server: string, kind: string | null): Promise<null> {
+  return act({ area: "settings", type: "forget_capture", server, kind })
+}
