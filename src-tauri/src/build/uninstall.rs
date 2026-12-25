@@ -7,6 +7,7 @@
 use crate::app::job::Job;
 use crate::app::run::stage;
 use crate::build::install::backup_before_port_change;
+use crate::build::source::{channel, player_files};
 use crate::core::dirs::project_cache;
 use crate::core::dirs::repo_dir;
 use crate::core::dirs::target_dir;
@@ -47,6 +48,7 @@ pub(crate) fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, project: &Project) -> 
     stage(job, ctx, msg_str!("Uninstalling"));
     crate::play::pad_bridge::remove_placed(&workspace(), &pad_bridge_roots(&project.repo));
     uninstall_release(job, project);
+    keep_the_players(job, project)?;
     let mut moved = false;
     for dir in [
         repo_dir(&project.repo),
@@ -141,6 +143,29 @@ pub(crate) fn empty_trash_in_background() {
         let _ = std::fs::remove_dir(trash_dir());
         RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
     });
+}
+
+/// Before a channel's package goes: the player's saves and settings in it move to where the next
+/// install finds them, and the log says where.
+fn keep_the_players(job: &Arc<Mutex<Job>>, project: &Project) -> Result<(), String> {
+    let log = |line: String| job.lock().unwrap().state.log.push(line);
+    // A build of the player's own (Custom) is not the launcher's to delete.
+    if !project.is_channel() || !channel::package_folder(&project.repo).exists() {
+        return Ok(());
+    }
+    channel::finish_interrupted(&project.repo, &log)?;
+    let aside = player_files::aside_of(&project.repo);
+    let package = channel::package_folder(&project.repo);
+    let any = player_files::set_aside(&package, &aside)
+        // The build stays, so it gets back what had moved already.
+        .inspect_err(|_| player_files::bring_back(&aside, &package, &log))?;
+    if any {
+        log(format!(
+            "Your saves and settings are kept in {}. The next install brings them back.",
+            aside.display()
+        ));
+    }
+    Ok(())
 }
 
 /// For a project a release's setup installed: its own uninstaller runs first, so the setup's

@@ -175,11 +175,7 @@ pub(crate) fn install_file(
                 remove_tree_forcibly(&app, &|line| job.lock().unwrap().state.log.push(line))?;
             }
             let repo_name = repo_name(project);
-            let mut names = vec![repo_name.as_str(), project.name.as_str(), asset_name];
-            // A channel's package: its program is the game client's.
-            if project.is_channel() {
-                names.insert(0, crate::runtime::own_build::PROGRAM);
-            }
+            let names = [repo_name.as_str(), project.name.as_str(), asset_name];
             match crate::build::zip::extract(file, &app, &names)? {
                 crate::build::zip::Extracted::Program(exe) => exe,
                 crate::build::zip::Extracted::Source if source.is_some() => return Ok(false),
@@ -247,6 +243,26 @@ pub(crate) fn install_file(
             })?
         }
     };
+    let record = crate::build::release::Record {
+        tag: tag.to_owned(),
+        asset: asset_name.to_owned(),
+        kind,
+        source,
+    };
+    record_install(job, project, updating, &program, &record)?;
+    Ok(true)
+}
+
+/// Records an installed release for Play (`program`, in the release's folder), Update and
+/// Uninstall.
+pub(crate) fn record_install(
+    job: &Arc<Mutex<Job>>,
+    project: &Project,
+    updating: bool,
+    program: &Path,
+    release: &crate::build::release::Record,
+) -> Result<(), String> {
+    let target = target_dir(&project.repo);
     let program = Path::new(crate::build::release::FOLDER)
         .join("app")
         .join(program);
@@ -262,16 +278,8 @@ pub(crate) fn install_file(
             executable: Some(program),
         },
     )?;
-    crate::build::release::write(
-        &target,
-        &crate::build::release::Record {
-            tag: tag.to_owned(),
-            asset: asset_name.to_owned(),
-            kind,
-            source,
-        },
-    )?;
-    let record = std::fs::write(built_file(&project.repo), tag).and_then(|_| {
+    crate::build::release::write(&target, release)?;
+    let record = std::fs::write(built_file(&project.repo), &release.tag).and_then(|_| {
         crate::projects::build_activity::BuildActivity::record_build(&target, updating)
     });
     if let Err(error) = record {
@@ -281,7 +289,7 @@ pub(crate) fn install_file(
             .log
             .push(format!("Could not record the install: {error}"));
     }
-    Ok(true)
+    Ok(())
 }
 
 /// The latest release's tag as the installed version is compared with: the installed tag when

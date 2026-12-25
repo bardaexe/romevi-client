@@ -23,7 +23,13 @@ pub(crate) const CLIENT_HTTP: crate::net::http::Http = crate::net::http::Http::s
 
 const PRODUCT: &str = "client";
 /// The package's file name on the portal.
-pub(crate) const FILE: &str = "romevi-client-windows.zip";
+///
+/// Launchers before 3.0.0 take a build only under [`FILE_BEFORE_3`], and delete the installed
+/// package, with the player's saves in it, before they unpack one. Under this name they find no
+/// build and change nothing: never publish the client under the old name again.
+pub(crate) const FILE: &str = "romevi-game-windows.zip";
+/// The name up to 0.1.18, still taken: this launcher keeps the player's files.
+const FILE_BEFORE_3: &str = "romevi-client-windows.zip";
 /// The largest package accepted: a guard against a nonsense size (the checks come after).
 const MAX_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// The largest list or link answer read.
@@ -53,6 +59,8 @@ pub(crate) struct Build {
     pub size: u64,
     /// 64 hex digits.
     pub sha256: String,
+    /// The package's name on the portal.
+    pub file: String,
 }
 
 #[derive(Deserialize)]
@@ -124,7 +132,14 @@ pub(super) fn read_up_to(response: ureq::Response, limit: u64) -> Result<Vec<u8>
 /// this account may not have it).
 pub(crate) fn latest(channel: Channel) -> Result<Option<Build>, String> {
     let bytes = read_answer(portal_get("/api/v1/downloads")?)?;
-    pick(&bytes, PRODUCT, FILE, channel)
+    newest_client(&bytes, channel)
+}
+
+fn newest_client(list: &[u8], channel: Channel) -> Result<Option<Build>, String> {
+    match pick(list, PRODUCT, FILE, channel)? {
+        Some(build) => Ok(Some(build)),
+        None => pick(list, PRODUCT, FILE_BEFORE_3, channel),
+    }
 }
 
 /// The newest `product` for Windows on `channel` in the portal's list, when its package is `file`.
@@ -154,6 +169,7 @@ pub(super) fn pick(
             version: runtime.version,
             size: runtime.size,
             sha256: runtime.sha256.to_ascii_lowercase(),
+            file: runtime.file_name,
         }))
 }
 
@@ -235,7 +251,7 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
         channel: channel.id(),
         platform: "windows",
         version: &build.version,
-        name: FILE,
+        name: &build.file,
         size: build.size,
         sha256: &build.sha256,
     };
@@ -305,6 +321,22 @@ mod tests {
         serde_json::json!({ "id": format!("{channel}-{product}"), "product": product, "channel": channel,
             "platform": "windows", "version": "0.1.4", "file_name": file, "size": 10, "sha256": sha,
             "notes": "", "published_at": "2026-12-12T00:00:00Z" })
+    }
+
+    /// Launchers before 3.0.0 delete the player's saves with the package they replace. They look for
+    /// this one name, so no build of ours may have it again.
+    #[test]
+    fn old_launchers_find_no_build_under_the_new_name() {
+        assert_ne!(FILE, FILE_BEFORE_3);
+        assert_eq!(FILE_BEFORE_3, "romevi-client-windows.zip");
+        let of = |file: &str| {
+            let list = [entry("release", "client", file, &"ab".repeat(32))];
+            newest_client(&serde_json::to_vec(&list).unwrap(), Channel::Release).unwrap()
+        };
+        for file in [FILE, FILE_BEFORE_3] {
+            assert_eq!(of(file).unwrap().file, file);
+        }
+        assert_eq!(of("other.zip"), None);
     }
 
     #[test]

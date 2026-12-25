@@ -242,6 +242,8 @@ impl App {
             cache: &app.settings.saved.cache_dir,
             saves: &app.settings.saved.saves_dir,
         });
+        // An update of a build that was cut off is finished or undone.
+        crate::build::source::channel::finish_all_interrupted();
         // Folders an uninstall moved aside before the launcher closed are deleted now.
         empty_trash_in_background();
         app.services.updater.check(&ctx);

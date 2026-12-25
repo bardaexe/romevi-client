@@ -429,7 +429,17 @@ fn done_stage(kind: &Kind, updating: bool, project: &Project) -> String {
                 msg_str!("Game closed").into()
             }
         }
-        Kind::Uninstall => msg_str!("Uninstalled").into(),
+        Kind::Uninstall => {
+            let kept = crate::build::source::player_files::aside_of(&project.repo);
+            if project.is_channel() && kept.is_dir() {
+                msg!(
+                    "Uninstalled. Your saves are kept in {path}",
+                    path = kept.display()
+                )
+            } else {
+                msg_str!("Uninstalled").into()
+            }
+        }
         Kind::Warm => msg_str!("Shaders warmed up: ready to play").into(),
         Kind::PrepareShaders => msg_str!("Shaders prepared: ready to play").into(),
         Kind::Fix => msg_str!("Checked: everything a known fix covers is in place").into(),

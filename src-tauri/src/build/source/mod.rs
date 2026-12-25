@@ -8,9 +8,13 @@
 //! - [`from_release`]: the project's GitHub release.
 //! - [`found`]: a build found on this PC, updated where it is.
 //! - [`repo_program`]: a ready-made program in the project's own files.
+//! - [`package_swap`]: a channel's package put in place of the installed one, file by file.
+//! - [`player_files`]: what an uninstalled channel's package held of the player's own.
 
 pub(crate) mod channel;
 pub(crate) mod found;
 pub(crate) mod from_release;
 pub(crate) mod link;
+pub(crate) mod package_swap;
+pub(crate) mod player_files;
 pub(crate) mod repo_program;

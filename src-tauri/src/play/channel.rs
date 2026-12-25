@@ -416,6 +416,9 @@ fn channel_package_for_start(project: &Project, launch: &Launch) -> Result<PathB
         )
         .into());
     }
+    if crate::online::channels::of(&project.repo).is_some() {
+        crate::build::source::channel::finish_interrupted(&project.repo, &|_| {})?;
+    }
     // bin\larp-multiplayer.exe: the package's folder is the one above bin.
     let package = channel_package(&project.repo).ok_or(msg_str!(
         "This build's files are incomplete: press Fix and verify, or install it again."
