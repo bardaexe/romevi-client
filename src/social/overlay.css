@@ -18,11 +18,12 @@
   animation: none;
 }
 
-/* The panel (compact.ts): round where it hangs over the game, whatever lies over the page too. */
-:root[data-overlay][data-panel] body {
-  clip-path: inset(0 round 0 0 16px 16px);
-}
-/* It has less room beside the friends list: the pages' sides are narrower. */
+/*
+ * The panel (compact.ts) has less room beside the friends list: the pages' sides are narrower. Its round
+ * corners over the game are the game's to cut (romevi-server, crates/romevi-client/src/pages/compose/
+ * overlay.rs), whatever lies over the page: a clip of the whole page here has the engine draw all of it
+ * twice for every picture.
+ */
 :root[data-overlay][data-panel] main {
   --overlay-side: 24px;
 }
