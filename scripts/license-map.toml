@@ -67,6 +67,8 @@ match = [
     "src-tauri/src/platform/audio.rs",
     "src/features/settings/voice-section.tsx",
     "src-tauri/src/online/asset_download.rs",
+    "src-tauri/src/online/asset_consent.rs",
+    "src-tauri/src/online/asset_prompt.rs",
     "src-tauri/src/online/assets.rs",
     "src-tauri/src/online/messages.rs",
     "src-tauri/src/online/quic/data.rs",

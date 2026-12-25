@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+// Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
