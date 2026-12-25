@@ -29,7 +29,8 @@
 //! - [`link_progress`]: how far a game got on its pipe, for the launcher's start record.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows; [`asset_consent`] the player's kept answers,
-//!   [`asset_prompt`] the question with the files' size before a join downloads them.
+//!   [`asset_prompt`] the question with the files' size before a join downloads them,
+//!   [`asset_game`] the same question from a game already on the server.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
 //! - [`preflight`]: every join made by the launcher first, before the game starts into it.
@@ -37,6 +38,7 @@
 pub(crate) mod account;
 pub(crate) mod asset_consent;
 pub(crate) mod asset_download;
+pub(crate) mod asset_game;
 pub(crate) mod asset_prompt;
 pub(crate) mod assets;
 pub(crate) mod build_protocol;

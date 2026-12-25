@@ -443,6 +443,7 @@ impl PlayPatch {
                 "ask" => String::new(),
                 _ => return Err(msg_str!("Unknown choice for server assets.").into()),
             };
+            crate::online::asset_game::set_choice(saved.asset_choice());
         }
         if let Some(value) = self.asset_cache_gb {
             saved.asset_cache_gb = value.clamp(1, MAX_ASSET_CACHE_GB);

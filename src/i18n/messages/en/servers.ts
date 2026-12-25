@@ -162,6 +162,7 @@ export default {
   },
   assets: {
     eyebrow: "Before you join",
+    eyebrowGame: "Also shown in the game",
     title: "Download this server's files?",
     server: "<b>{server}</b> streams its own files to your game.",
     download: "To download",
@@ -174,6 +175,7 @@ export default {
     once: "Allow once",
     remember: "Allow for this server",
     without: "Join without them",
+    notNow: "Not now",
     cancel: "Cancel",
     failed: "Your answer did not reach the launcher: {error}",
   },

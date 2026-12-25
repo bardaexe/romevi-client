@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { formatBytes, setLocale, t } from "@/i18n"
 import { loadPack } from "@/i18n/test-packs"
 import type { AssetsPrompt } from "@/lib/types"
-import { AssetsPromptDialog, CHOICES } from "./assets-prompt"
+import { AssetsPromptDialog, CHOICES, choicesFor } from "./assets-prompt"
 
 const state = vi.hoisted(() => ({ snap: { job: { assets_prompt: null as AssetsPrompt | null } } }))
 const assetsAnswer = vi.hoisted(() => vi.fn())
@@ -43,6 +43,7 @@ const PROMPT: AssetsPrompt = {
   files: 412,
   total_bytes: 2_469_606_195,
   free_bytes: 103_079_215_104,
+  in_game: false,
 }
 
 it("shows nothing while no join waits", () => {
@@ -81,6 +82,20 @@ it("allows once without keeping it, and keeps only Allow for this server", () =>
     cancel: ["cancel", false],
   })
   expect(CHOICES[0].variant).toBe("primary")
+})
+
+it("asks a game on the server without a Cancel, with Not now for joining without them", () => {
+  state.snap.job.assets_prompt = { ...PROMPT, in_game: true }
+  const markup = renderToStaticMarkup(<AssetsPromptDialog />)
+  expect(markup).toContain(html(t("servers.assets.eyebrowGame")))
+  expect(markup).toContain(html(t("servers.assets.notNow")))
+  expect(markup).not.toContain(`>${html(t("servers.assets.cancel"))}<`)
+  expect(choicesFor({ ...PROMPT, in_game: true }).map((choice) => [choice.id, choice.answer, choice.remember])).toEqual([
+    ["once", "download", false],
+    ["remember", "download", true],
+    ["notNow", "without", false],
+  ])
+  expect(choicesFor(PROMPT)).toBe(CHOICES)
 })
 
 it("is translated", () => {

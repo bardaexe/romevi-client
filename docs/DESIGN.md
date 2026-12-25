@@ -504,7 +504,10 @@ mean. Footer, from the end: *Allow once* (primary: download this time, nothing k
 this server* (secondary: kept until the server's files grow past what was allowed), *Join without
 them* (ghost), and *Cancel* (ghost, at the start). Closing it is Cancel: the join ends, nothing
 downloads and no game starts. There is no time limit; Stop on the job cancels too. Mock:
-`?assetsPrompt=1`.
+`?assetsPrompt=1`. When the game already on the server asks (files that arrive while it plays,
+`online/asset_game.rs`), the same dialog shows with the eyebrow "Also shown in the game", no
+*Cancel*, and *Not now* in place of *Join without them*; the first answer, in the window or the
+game's own page, settles both. Mock: `?assetsPrompt=game`.
 
 ![Servers, a download prompt](design/screens/servers-assets-prompt-windows.png)
 

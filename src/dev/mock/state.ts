@@ -102,7 +102,7 @@ export const state = {
     : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
   // A join waiting for the player's answer about a server's files (online/asset_prompt.rs).
   assetsPrompt: (params.get("assetsPrompt")
-    ? { id: "assets-1", server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104 }
+    ? { id: "assets-1", server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104, in_game: params.get("assetsPrompt") === "game" }
     : null) as Snapshot["job"]["assets_prompt"],
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,

@@ -24,9 +24,14 @@ export function AssetsPromptDialog() {
   return <AssetsDialog key={prompt.id} prompt={prompt} />
 }
 
+/** The buttons for `prompt`: a game already on the server has no join to cancel, and its "without them" is "Not now". */
+export function choicesFor(prompt: AssetsPrompt): readonly Choice[] {
+  return prompt.in_game ? CHOICES.filter((choice) => choice.id !== "cancel").map((choice) => (choice.id === "without" ? { ...choice, id: "notNow" } : choice)) : CHOICES
+}
+
 /** A button of the dialog: its words (`servers.assets.<id>`), its look and the answer it sends. */
 interface Choice {
-  id: "once" | "remember" | "without" | "cancel"
+  id: "once" | "remember" | "without" | "notNow" | "cancel"
   variant: "primary" | "secondary" | "ghost"
   answer: AssetsChoice
   remember: boolean
@@ -70,10 +75,10 @@ export function AssetsDialog({ prompt }: { prompt: AssetsPrompt }) {
       open
       onOpenChange={(open) => !open && !busy && void send("cancel", false)}
       className="w-[min(600px,calc(100vw-48px))]"
-      eyebrow={t("servers.assets.eyebrow")}
+      eyebrow={prompt.in_game ? t("servers.assets.eyebrowGame") : t("servers.assets.eyebrow")}
       title={t("servers.assets.title")}
       description={<Trans k="servers.assets.server" values={{ server: prompt.name }} tags={{ b: (s) => <span className="font-semibold text-fg">{s}</span> }} />}
-      footer={CHOICES.map((choice) => (
+      footer={choicesFor(prompt).map((choice) => (
         <Button key={choice.id} variant={choice.variant} className={choice.id === "cancel" ? "me-auto" : undefined} disabled={busy} onClick={() => void send(choice.answer, choice.remember)}>
           {busy && choice.variant === "primary" && <Spinner />}
           {t(`servers.assets.${choice.id}`)}

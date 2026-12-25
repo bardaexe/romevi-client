@@ -12,6 +12,11 @@
 //!
 //! A launcher with no window (`romevi cli play`) cannot ask: the join starts the game without
 //! the files, and its log says why.
+//!
+//! A game already on the server asks too, when files arrive while it plays
+//! ([`super::asset_game`]): the window then shows the same question (`in_game`), the game its own
+//! page, and the first answer, from either, settles both. A join's question goes before a
+//! game's.
 
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,6 +61,8 @@ pub(crate) struct PromptView {
     pub total_bytes: u64,
     /// Free bytes on the drive the files go to; none when it cannot be read.
     pub free_bytes: Option<u64>,
+    /// The game asks, while it plays on the server: no join to cancel.
+    pub in_game: bool,
 }
 
 /// The player's answer from the window.
@@ -77,13 +84,29 @@ pub(crate) struct Reply {
     pub remember: bool,
 }
 
+/// Where a prompt's answer goes: the join waiting on it, or the game's next ask.
+enum Waiting {
+    Join(Sender<Choice>),
+    Game,
+}
+
 /// The prompt shown now and where its answer goes.
 struct Open {
     view: PromptView,
-    reply: Sender<Choice>,
+    reply: Waiting,
+}
+
+/// The window's answer to the game's question, for its next ask: the server's key, whether
+/// the files are allowed, and the bytes in all it was given for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Decided {
+    pub server: String,
+    pub allow: bool,
+    pub total: u64,
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+static DECIDED: Mutex<Option<Decided>> = Mutex::new(None);
 /// The number of the last prompt, for its id.
 static LAST_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -109,8 +132,27 @@ pub(crate) fn ask(
         return Answer::Unasked;
     }
     let (reply, answers) = mpsc::channel();
+    let view = view_of(server, survey, free_bytes, false);
+    let id = view.id.clone();
+    *open() = Some(Open {
+        view,
+        reply: Waiting::Join(reply),
+    });
+    super::profiles::changed();
+    let choice = wait(|| answers.recv_timeout(STOP_LOOK), stopped);
+    open().take_if(|open| open.view.id == id);
+    super::profiles::changed();
+    match choice {
+        Choice::Download => Answer::Download,
+        Choice::Without => Answer::Without,
+        Choice::Cancel => Answer::Cancel,
+    }
+}
+
+/// A new prompt about `survey` for `server`, with a fresh id.
+fn view_of(server: &Server, survey: &Survey, free_bytes: Option<u64>, in_game: bool) -> PromptView {
     let id = LAST_ID.fetch_add(1, Ordering::Relaxed) + 1;
-    let view = PromptView {
+    PromptView {
         id: format!("assets-{id}"),
         server: server.key.to_owned(),
         name: server.name.to_owned(),
@@ -118,17 +160,46 @@ pub(crate) fn ask(
         files: survey.files,
         total_bytes: survey.total,
         free_bytes,
-    };
-    *open() = Some(Open { view, reply });
-    super::profiles::changed();
-    let choice = wait(|| answers.recv_timeout(STOP_LOOK), stopped);
-    *open() = None;
-    super::profiles::changed();
-    match choice {
-        Choice::Download => Answer::Download,
-        Choice::Without => Answer::Without,
-        Choice::Cancel => Answer::Cancel,
+        in_game,
     }
+}
+
+/// The game asks about `survey` for `server`: the window shows it too, unless a join's question
+/// or the same question is open already.
+pub(crate) fn show_for_game(server: &Server, survey: &Survey, free_bytes: Option<u64>) {
+    {
+        let mut open = open();
+        let same = open.as_ref().is_some_and(|open| match open.reply {
+            Waiting::Join(_) => true,
+            Waiting::Game => {
+                open.view.server == server.key && open.view.total_bytes == survey.total
+            }
+        });
+        if same {
+            return;
+        }
+        *open = Some(Open {
+            view: view_of(server, survey, free_bytes, true),
+            reply: Waiting::Game,
+        });
+    }
+    super::profiles::changed();
+}
+
+/// The game's question was answered (in the game, or it no longer asks): the window's goes.
+pub(crate) fn close_for_game() {
+    let closed = open()
+        .take_if(|open| matches!(open.reply, Waiting::Game))
+        .is_some();
+    if closed {
+        super::profiles::changed();
+    }
+}
+
+/// The window's answer to the game's question about server `key`, taken once.
+pub(crate) fn take_decided(key: &str) -> Option<Decided> {
+    let mut decided = DECIDED.lock().unwrap_or_else(|e| e.into_inner());
+    decided.take_if(|decided| decided.server == key)
 }
 
 /// Waits for an answer from `next`; Stop, or an answer that can no longer come, is a Cancel.
@@ -154,12 +225,25 @@ pub(crate) fn answer(id: &str, choice: Choice, remember: bool) {
     let Some(open) = open().take_if(|open| open.view.id == id) else {
         return;
     };
+    let view = &open.view;
+    let allow = choice == Choice::Download;
     if remember && choice != Choice::Cancel {
-        let view = &open.view;
-        let allow = choice == Choice::Download;
         asset_consent::remember(&view.server, &view.name, allow, view.total_bytes);
     }
-    let _ = open.reply.send(choice);
+    match open.reply {
+        Waiting::Join(reply) => {
+            let _ = reply.send(choice);
+        }
+        // The game cannot cancel a join it is in: a Cancel there is a "not now".
+        Waiting::Game => {
+            *DECIDED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Decided {
+                server: view.server.clone(),
+                allow,
+                total: view.total_bytes,
+            });
+        }
+    }
+    super::profiles::changed();
 }
 
 #[cfg(test)]
@@ -190,8 +274,48 @@ mod tests {
         assert_eq!(wait(gone, &|| false), Choice::Cancel);
     }
 
+    /// Held by each test that opens a prompt: there is one for the launcher.
+    static ALONE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn the_windows_answer_to_the_games_question_reaches_its_next_ask_once() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+        *open() = None;
+        let server = Server {
+            key: "203.0.113.9:46060",
+            name: "203.0.113.9:46060",
+        };
+        let survey = Survey {
+            files: 2,
+            missing: 10,
+            total: 30,
+        };
+        show_for_game(&server, &survey, None);
+        let shown = current().unwrap();
+        assert!(shown.in_game);
+        // The game asks again: the same question stays, with its id.
+        show_for_game(&server, &survey, None);
+        assert_eq!(current().unwrap().id, shown.id);
+        // A Cancel in the window is a "not now" for the game.
+        answer(&shown.id, Choice::Cancel, false);
+        assert!(current().is_none());
+        let decided = Decided {
+            server: server.key.to_owned(),
+            allow: false,
+            total: 30,
+        };
+        assert_eq!(take_decided("another server"), None);
+        assert_eq!(take_decided(server.key), Some(decided));
+        assert_eq!(take_decided(server.key), None, "taken once");
+        // Answered in the game: the window's question goes.
+        show_for_game(&server, &survey, None);
+        close_for_game();
+        assert!(current().is_none());
+    }
+
     #[test]
     fn an_answer_to_another_prompt_is_ignored() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         let (reply, answers) = mpsc::channel();
         let view = PromptView {
             id: "assets-test".into(),
@@ -201,8 +325,12 @@ mod tests {
             files: 1,
             total_bytes: 1,
             free_bytes: None,
+            in_game: false,
         };
-        *open() = Some(Open { view, reply });
+        *open() = Some(Open {
+            view,
+            reply: Waiting::Join(reply),
+        });
         answer("assets-other", Choice::Download, false);
         assert!(current().is_some());
         answer("assets-test", Choice::Download, false);

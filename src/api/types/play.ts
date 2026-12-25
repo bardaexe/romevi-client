@@ -45,6 +45,8 @@ export interface AssetsPrompt {
   total_bytes: number
   /** Free bytes on the drive the files go to; null when it cannot be read. */
   free_bytes: number | null
+  /** The game asks, while it plays on the server (it shows the same question): no join to cancel. */
+  in_game: boolean
 }
 
 /** The player's answer: download (once, or remembered for the server with `remember`), join without them, or cancel the join. */
