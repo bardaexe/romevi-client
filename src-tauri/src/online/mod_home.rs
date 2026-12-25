@@ -225,6 +225,7 @@ mod tests {
     /// change goes into both repositories.
     #[derive(serde::Deserialize)]
     struct Table {
+        release_keys: Vec<String>,
         oldest_first: Vec<String>,
         no_versions: Vec<String>,
         next: Vec<Case>,
@@ -268,6 +269,17 @@ mod tests {
             "script-missing" => std::fs::remove_file(file(IN_GAME[1])).unwrap(),
             "program-changed" => std::fs::write(file(PROGRAM), "another").unwrap(),
             state => panic!("{state}: the table has a state this test does not know"),
+        }
+    }
+
+    #[test]
+    fn the_release_keys_are_the_ones_the_mod_carries() {
+        use base64::Engine;
+        const KEY_BYTES: usize = 32;
+        assert_eq!(table().release_keys, RELEASE_KEYS);
+        for key in RELEASE_KEYS {
+            let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(key);
+            assert_eq!(key.unwrap().len(), KEY_BYTES);
         }
     }
 

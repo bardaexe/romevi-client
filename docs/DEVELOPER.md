@@ -124,8 +124,9 @@ SHA-256 of each file inside. The launcher checks it with the keys built into it 
   This only tells: the log says that it is an official build, that it can't be confirmed, or which
   files changed. A changed build still starts.
 
-`RELEASE_KEYS` holds public keys, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. While
-the list is empty nothing is confirmed or refused by signature. A new key is added here, and that
+`RELEASE_KEYS` holds public keys, each the `x` of `https://api.romevi.net/api/v1/downloads/keys`. ROME
+VI's mod carries the same ones (romevi-server `crates/romevi-mod`), and both are tested against one
+list, `src-tauri/tests/next-version.json`. A new key is added here, and that
 launcher published, before the portal starts to sign with it. The private key is the portal's
 alone: it never comes near this repository or its CI.
 
