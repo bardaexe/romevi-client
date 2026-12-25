@@ -502,11 +502,18 @@ fn start_link(
         progress: &mut progress,
         stopped: &|| crate::play::asset_ask::stopped(job),
     };
-    let started =
-        crate::online::preflight::before_start(&target, &home, allowed, &mut player, |assets| {
+    let started = crate::online::preflight::before_start(
+        &target,
+        &home,
+        allowed,
+        &mut player,
+        |assets, lease| {
             job.lock().unwrap().state.log.extend(assets.log);
-            server.game_link()
-        });
+            let link = server.game_link()?;
+            link.keep_start(lease);
+            Ok(link)
+        },
+    );
     job.lock().unwrap().process.stoppable = false;
     started
 }

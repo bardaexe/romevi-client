@@ -194,6 +194,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
             Asks::Same => {
                 let game = now.game.as_mut().expect("the game whose link it is");
                 game.pid = pid;
+                tells_its_end(pid, &game.link);
                 return Ok(link_of(&game.link));
             }
             Asks::New => {}
@@ -215,6 +216,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
         msg_str!("ROME VI's files are not complete. Install ROME VI for your launcher again."),
     )?;
     let link = GameLink::idle()?;
+    tells_its_end(pid, &link);
     let answer = link_of(&link);
     let game = Game {
         program,
@@ -246,6 +248,19 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
     changed();
     super::mod_feed::follow(&folder, changed);
     Ok(answer)
+}
+
+/// `link` hears how process `pid`, the game's, ends: its server is told
+/// ([`super::goodbye`]).
+fn tells_its_end(pid: u32, link: &GameLink) {
+    let control = link.control();
+    // Without the thread the server hears only that the game is gone.
+    let _ = std::thread::Builder::new()
+        .name("romevi-game-end".into())
+        .spawn(move || {
+            let code = crate::platform::wait_for_exit(pid);
+            control.game_ended(code, false);
+        });
 }
 
 fn ended(game: &Attached) -> (String, Start) {
@@ -308,6 +323,7 @@ pub(crate) fn look() -> State {
     }
     if let Some(next) = crate::platform::started_by(game.pid, &game.game.program) {
         game.pid = next;
+        tells_its_end(next, &game.link);
         return State::Playing;
     }
     let gone = now.game.take();
@@ -482,6 +498,7 @@ pub(crate) fn started(pid: u32, link: GameLink, online: bool) -> Option<u64> {
     } = before;
     // Both end before the new run's are there.
     drop((overlay, before));
+    tells_its_end(pid, &link);
     let mut now = now();
     now.runs += 1;
     let run = now.runs;
