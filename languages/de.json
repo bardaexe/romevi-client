@@ -2203,11 +2203,19 @@
       "link": {
         "offline": "Dieser Server läuft gerade nicht.",
         "loading": "Server wird gesucht…"
-      }
+      },
+      "connecting": "Verbinden",
+      "lost": "Verbindung verloren",
+      "lostHere": "Dein Spiel hat die Verbindung zu {name} verloren und versucht, wieder auf den Server zu kommen."
     },
     "club": {
       "compact": "Kompakt",
-      "fullScreen": "Vollbild"
+      "fullScreen": "Vollbild",
+      "game": {
+        "connecting": "Verbindung zum Server wird hergestellt",
+        "lost": "Die Verbindung zum Server ist verloren",
+        "lostFor": "Die Verbindung zum Server ist verloren. Das Spiel versucht noch {seconds} s lang, wieder auf den Server zu kommen."
+      }
     }
   },
   "launcher": {

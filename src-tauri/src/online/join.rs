@@ -1257,6 +1257,32 @@ mod tests {
     }
 
     #[test]
+    fn a_join_a_silent_server_failed_says_so_beside_its_sentence() {
+        for error in [
+            "The server did not answer.",
+            "The server did not answer in time.",
+        ] {
+            let link = GameLink::start_with(
+                target("127.0.0.1:46060", "", None),
+                Box::new(move |_, _, _, _, _| Err(error.to_owned())),
+                Box::new(|_| panic!("no token asked for")),
+                Box::new(|| true),
+                no_prompts(),
+            )
+            .unwrap();
+            let join = json!({ "op": "join", "address": "127.0.0.1:46060" });
+            assert_eq!(
+                game_request(&link, 1, join),
+                json!({ "ok": false, "error": error, "code": "server_silent" })
+            );
+        }
+        // A server that spoke is not silent.
+        let banned = "You are banned from this server.".to_owned();
+        let refusal = requests::refused_as(banned, || panic!("not asked"));
+        assert_eq!(refusal.code, None);
+    }
+
+    #[test]
     fn a_seat_is_not_taken_back_while_the_portal_is_down() {
         let listed = target("203.0.113.4:46060", SERVER_ID, None);
         let down = || Err(super::super::preflight::portal_down("connection refused"));

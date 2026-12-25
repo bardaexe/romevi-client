@@ -2203,11 +2203,19 @@
       "link": {
         "offline": "Ez a szerver most nem fut.",
         "loading": "Szerver keresése…"
-      }
+      },
+      "connecting": "Csatlakozás",
+      "lost": "Kapcsolat megszakadt",
+      "lostHere": "A játékod elvesztette a kapcsolatot ezzel a szerverrel: {name}, és próbál visszatérni."
     },
     "club": {
       "compact": "Kompakt",
-      "fullScreen": "Teljes képernyő"
+      "fullScreen": "Teljes képernyő",
+      "game": {
+        "connecting": "Csatlakozás a szerverhez",
+        "lost": "Megszakadt a kapcsolat a szerverrel",
+        "lostFor": "Megszakadt a kapcsolat a szerverrel. A játék még {seconds} mp-ig próbál visszatérni."
+      }
     }
   },
   "launcher": {

@@ -2178,11 +2178,19 @@
         "share": "Paylaş",
         "refuse": "Paylaşma",
         "failed": "Yanıtın ROME VI portalına ulaşmadı: {error}"
-      }
+      },
+      "connecting": "Bağlanıyor",
+      "lost": "Bağlantı kesildi",
+      "lostHere": "Oyunun {name} ile bağlantısı kesildi ve geri dönmeye çalışıyor."
     },
     "club": {
       "compact": "Kompakt",
-      "fullScreen": "Tam ekran"
+      "fullScreen": "Tam ekran",
+      "game": {
+        "connecting": "Sunucuya bağlanılıyor",
+        "lost": "Sunucuyla bağlantı kesildi",
+        "lostFor": "Sunucuyla bağlantı kesildi. Oyun {seconds} sn daha geri dönmeyi deneyecek."
+      }
     }
   },
   "launcher": {

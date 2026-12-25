@@ -771,6 +771,26 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_server_that_says_nothing_is_told_from_one_that_refuses() {
+        let address: SocketAddr = "203.0.113.4:46060".parse().unwrap();
+        let silent =
+            |failure: Failure| super::super::preflight::is_server_silent(&failure.message(address));
+        assert!(silent(Failure::TimedOut) && silent(no_answer()));
+        for heard in [
+            Failure::Identity,
+            Failure::Version,
+            Failure::Refused,
+            Failure::NotLoopback,
+            Failure::Closed(CLOSED_BANNED),
+            Failure::Closed(CLOSED_RESTARTING),
+            Failure::Closed(CLOSED_BUSY),
+            Failure::Other("aborted".into()),
+        ] {
+            assert!(!silent(heard.clone()), "{heard:?}");
+        }
+    }
+
+    #[test]
     fn a_key_is_sha256_of_the_public_key_info() {
         // An Ed25519 SubjectPublicKeyInfo: SEQUENCE { SEQUENCE { OID 1.3.101.112 }, BIT STRING
         // key }, 44 bytes, as servers hash it.

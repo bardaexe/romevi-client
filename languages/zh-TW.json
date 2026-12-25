@@ -2156,11 +2156,19 @@
         "share": "分享",
         "refuse": "不分享",
         "failed": "你的回答未能送達 ROME VI 入口網站：{error}"
-      }
+      },
+      "connecting": "正在連線",
+      "lost": "連線已中斷",
+      "lostHere": "你的遊戲與 {name} 的連線已中斷，正在嘗試重新連線。"
     },
     "club": {
       "compact": "精簡",
-      "fullScreen": "全螢幕"
+      "fullScreen": "全螢幕",
+      "game": {
+        "connecting": "正在連線到伺服器",
+        "lost": "與伺服器的連線已中斷",
+        "lostFor": "與伺服器的連線已中斷。遊戲將在 {seconds} 秒內繼續嘗試重新連線。"
+      }
     }
   },
   "launcher": {
