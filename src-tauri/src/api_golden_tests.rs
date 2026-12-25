@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// How many actions the window can send: one sample of each is in `actions.jsonl`.
-const ACTION_COUNT: usize = 173;
+const ACTION_COUNT: usize = 174;
 
 const SNAPSHOT_ROOT: &str = "ROMEVI_TEST_GOLDEN_SNAPSHOT_ROOT";
 

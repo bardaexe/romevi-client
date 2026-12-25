@@ -628,7 +628,10 @@ default: each session of a channel build goes to the portal's benchmark when it 
 `play/record.rs` `keep_and_share`; no question after a session), then "Send gameplay telemetry" (on
 by default; off, the game records and sends no telemetry on any server and joining is never
 blocked; it needs the server's owner too; applies at once, even in play,
-`src-tauri/src/online/join.rs`), and ends with "Show what I'm playing on Discord" (on by
+`src-tauri/src/online/join.rs`), the sites servers' pages may reach and the screenshots
+and voice recordings servers may take (`src/features/settings/capture-consent.tsx`: per server, Screenshots
+and Voice recordings as Allowed, Not allowed or "Not allowed, never ask", each with a ghost Forget and the server's
+Forget all; "None yet" before any), and ends with "Show what I'm playing on Discord" (on by
 default, `src-tauri/src/integrations/discord.rs`) and "Show the server on Discord and let friends
 join" (on by default, greyed out while the first is off: the server's name, logo and party size,
 and the Join button). After the sites servers' pages may reach comes "Servers' files": each server

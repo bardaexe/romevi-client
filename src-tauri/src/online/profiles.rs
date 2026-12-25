@@ -339,6 +339,13 @@ pub(super) fn changed() {
     let _ = app.emit("launcher://changed", ());
 }
 
+/// The windows show what is new now.
+pub(crate) fn tell_window() {
+    if let Some(app) = APP.get() {
+        let _ = app.emit("launcher://changed", ());
+    }
+}
+
 /// Above every other window, with the keyboard. Windows gives the foreground only to the program
 /// the player last used, so: the window shows and leaves the taskbar (`unminimize`), goes on top
 /// of all windows (`set_always_on_top`, which needs no foreground), takes the focus

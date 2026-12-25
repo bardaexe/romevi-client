@@ -55,6 +55,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
         &[
             "accept_telemetry_notice",
             "forget_assets",
+            "forget_capture",
             "forget_site",
             "language_window",
             "set_discord_presence",

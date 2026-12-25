@@ -55,6 +55,12 @@ pub(crate) enum SettingsAction {
     ForgetAssets {
         server: String,
     },
+    /// Settings › Privacy: forget the answer about `kind` of capture for a server (every answer
+    /// for that server with none); the game asks the player again (online/captures.rs).
+    ForgetCapture {
+        server: String,
+        kind: Option<String>,
+    },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
         id: String,
@@ -296,6 +302,10 @@ impl App {
             SettingsAction::ForgetAssets { server } => {
                 crate::online::asset_consent::forget(&server);
             }
+            SettingsAction::ForgetCapture { server, kind } => {
+                // A game playing now hears it at its next ask, and ends a recording.
+                crate::online::captures::forget(&server, kind.as_deref());
+            }
             // Only the privacy actions come here.
             _ => {}
         }
@@ -387,6 +397,7 @@ impl SettingsAction {
                 | SettingsAction::AcceptTelemetryNotice
                 | SettingsAction::ForgetSite { .. }
                 | SettingsAction::ForgetAssets { .. }
+                | SettingsAction::ForgetCapture { .. }
         )
     }
 }

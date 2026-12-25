@@ -29,6 +29,13 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "forget_assets":
       state.serverAssets.kept = state.serverAssets.kept.filter((entry) => entry.server !== action.server)
       break
+    case "forget_capture":
+      state.captureConsent = state.captureConsent
+        .map((entry) => entry.server !== action.server || action.kind === null
+          ? entry
+          : { ...entry, allowed: entry.allowed.filter((k) => k !== action.kind), refused: entry.refused.filter((k) => k !== action.kind), never_ask: entry.never_ask.filter((k) => k !== action.kind) })
+        .filter((entry) => !(entry.server === action.server && (action.kind === null || entry.allowed.length + entry.refused.length === 0)))
+      break
     case "set_settings":
       if (action.patch.warm_before_play != null) state.warm = action.patch.warm_before_play
       if (action.patch.play_on_open != null) state.playOnOpen = action.patch.play_on_open

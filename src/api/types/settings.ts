@@ -71,3 +71,4 @@ export type SettingsAction =
   | { type: "accept_telemetry_notice" }
   | { type: "forget_site"; server: string; site: string | null }
   | { type: "forget_assets"; server: string }
+  | { type: "forget_capture"; server: string; kind: string | null }

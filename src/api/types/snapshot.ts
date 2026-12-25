@@ -188,6 +188,8 @@ export interface Snapshot {
   profile_prompt: ProfilePrompt | null
   /** The player's answers about servers' pages reaching sites on the web (src-tauri/src/online/sites.rs), for Settings › Privacy. */
   site_consent: ServerSites[]
+  /** The player's answers about servers taking screenshots of their game and recording their microphone (src-tauri/src/online/captures.rs), for Settings › Privacy. */
+  capture_consent: ServerCaptures[]
 }
 
 /** One server's answers about its pages reaching sites on the web: `server` is the key forget_site takes. */
@@ -197,6 +199,9 @@ export interface ServerSites {
   allowed: string[]
   refused: string[]
 }
+
+/** One server's answers about screenshots and the microphone, kept as the sites' are; `never_ask` is the part of `refused` the game does not ask about again, `last_screenshot` when the server last took one (Unix seconds). */
+export type ServerCaptures = ServerSites & { never_ask: string[]; last_screenshot: number | null }
 
 /** The game that was started into a server: which one it is on, and where it goes (src-tauri/src/api/actions/switch.rs). Back in single player it is on none: `address` and `name` are empty (lib/play.ts `onServer`). */
 export type PlayState = {

@@ -120,15 +120,15 @@ pub(crate) fn named(key: &str, name: &str) {
         .insert(key.to_owned(), name.chars().take(MAX_NAME).collect());
 }
 
-/// The name the launcher knows server `key` by (the one its game was started for), else the key.
-pub(crate) fn name_of(key: &str) -> String {
+/// The name of the server `key` a game was started for, when the launcher knows it (the captures'
+/// answers are kept under it too, captures.rs).
+pub(crate) fn name_of(key: &str) -> Option<String> {
     let store = STORE.lock().unwrap_or_else(|e| e.into_inner());
     store
         .names
         .get(key)
-        .filter(|name| !name.is_empty())
         .cloned()
-        .unwrap_or_else(|| key.to_owned())
+        .filter(|name| !name.is_empty())
 }
 
 /// A site as the game sends it, checked: `https://` and a host name (with `*.` and a port), in

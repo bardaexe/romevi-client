@@ -41,6 +41,8 @@
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`vouched`]: which servers the portal vouched for when they were last joined.
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
+//! - [`captures`]: the player's answers about a server taking screenshots of their game and
+//!   recording their microphone, kept on this PC for the game.
 //! - [`preflight`]: every join made by the launcher first, before the game starts into it.
 
 pub(crate) mod account;
@@ -52,6 +54,7 @@ pub(crate) mod assets;
 pub(crate) mod attach;
 pub(crate) mod attached;
 pub(crate) mod build_protocol;
+pub(crate) mod captures;
 pub(crate) mod channels;
 mod choices;
 pub(crate) mod client;
