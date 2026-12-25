@@ -580,6 +580,7 @@ pub(super) fn tell_games(saved: &Saved) {
     crate::online::join::set_telemetry_notice(saved.telemetry_notice_current());
     crate::online::join::set_developer_mode(saved.developer_chosen());
     crate::online::join::set_voice(saved.voice.answer(), saved.voice.enabled);
+    crate::online::asset_game::set_choice(saved.asset_choice());
     crate::online::overlay::set_keys(
         saved.overlay.key,
         &saved.overlay.key_name,

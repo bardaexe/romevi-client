@@ -501,21 +501,22 @@ fn start_link(
         crate::play::asset_ask::ask(job, ctx, server, &home, survey, true)
     };
     let mut progress = crate::play::asset_ask::progress(job, ctx);
-    crate::online::preflight::before_start(
-        &target,
-        &home,
-        allowed,
-        &mut ask,
-        &mut progress,
-        |assets| {
+    let mut player = crate::online::preflight::Player {
+        ask: &mut ask,
+        progress: &mut progress,
+        stopped: &|| crate::play::asset_ask::stopped(job),
+    };
+    let started =
+        crate::online::preflight::before_start(&target, &home, allowed, &mut player, |assets| {
             job.lock()
                 .unwrap()
                 .state
                 .log
                 .extend(assets.log.iter().cloned());
             Ok((server.game_link()?, assets))
-        },
-    )
+        });
+    job.lock().unwrap().process.stoppable = false;
+    started
 }
 
 /// A channel build's launch configuration, from its settings file (runtime/options_file.rs) and the

@@ -492,7 +492,7 @@ the others once answered, closed or expired (two minutes). Mock: `?profileask=1`
 **Download prompt** (`src/features/servers/assets-prompt.tsx`, `src-tauri/src/online/asset_prompt.rs`):
 a join (a start or a switch) that would download a server's files the player has not agreed to
 waits at the job stage "Waiting for your answer" and shows this dialog, wherever the window is
-(it comes to the front as for a profile prompt). The standard dialog, a little wider (600 px):
+(it comes to the front as for a profile prompt). The standard dialog, wider (680 px):
 eyebrow "Before you join", "Download this server's files?", then "**Server name** streams its own
 files to your game." with the name as the launcher knows it (the portal's listing, or the address
 for a server on the home network), semibold. Size rows (`text-body`, `divide-line`, the value
@@ -502,8 +502,11 @@ Then two quiet `text-fg-3` lines: what the files are (checked, no programs) and 
 mean. Footer, from the end: *Allow once* (primary: download this time, nothing kept), *Allow for
 this server* (secondary: kept until the server's files grow past what was allowed), *Join without
 them* (ghost), and *Cancel* (ghost, at the start). Closing it is Cancel: the join ends, nothing
-downloads and no game starts. There is no time limit; Stop on the job cancels too. Mock:
-`?assetsPrompt=1`.
+downloads and no game starts. There is no time limit; Stop on the job cancels too, also while the files come down. The overlay in the game shows it as well. Mock:
+`?assetsPrompt=1`. When the game already on the server asks (files that arrive while it plays,
+`online/asset_game.rs`), the same dialog shows with the eyebrow "Also shown in the game", no
+*Cancel*, and *Not now* in place of *Join without them*; the first answer, in the window or the
+game's own page, settles both. Mock: `?assetsPrompt=game`.
 
 ![Servers, a download prompt](design/screens/servers-assets-prompt-windows.png)
 

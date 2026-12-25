@@ -1634,7 +1634,13 @@
         "screenshotHint": "Pokazuje przykładowe nazwy i ukrywa ścieżki, notatki i dzienniki, żeby można było udostępniać zrzuty launchera.",
         "discord": "Pokazuj na Discordzie, w co gram",
         "discordHint": "Twój profil na Discordzie pokazuje, że launcher jest otwarty, albo w którą wersję grasz i od jak dawna. Wersja dodana przez Ciebie pojawia się jako wersja własna. Informację dostaje tylko aplikacja Discord na tym komputerze.",
-        "othersHidden": "Pozostałe ustawienia są ukryte w trybie zrzutów ekranu."
+        "othersHidden": "Pozostałe ustawienia są ukryte w trybie zrzutów ekranu.",
+        "assets": "Pliki serwerów",
+        "assetsHint": "Zanim pliki serwera zostaną pobrane, launcher podaje ich rozmiar i pyta. Odpowiedzi zostają na tym komputerze i żaden serwer ich nie zna. „Zapomnij” cofa odpowiedź: przy następnym dołączeniu pytanie wróci.",
+        "assetsNone": "Jeszcze żadnych",
+        "assetsAllowed": "Dozwolone do {size}",
+        "assetsRefused": "Dołączanie bez nich",
+        "assetsForget": "Zapomnij"
       },
       "gameFiles": {
         "title": "Pliki gry",
@@ -2021,6 +2027,11 @@
         "clearCache": "Wyczyść pamięć podręczną shaderów ({size})",
         "previousCleared": "Wyczyszczono poprzednią kompilację",
         "cacheCleared": "Wyczyszczono pamięć podręczną shaderów"
+      },
+      "serverAssets": {
+        "ask": "Pytaj",
+        "always": "Zawsze",
+        "never": "Nigdy"
       }
     },
     "shell": {
@@ -2229,7 +2240,26 @@
       },
       "connecting": "Łączenie",
       "lost": "Utracono połączenie",
-      "lostHere": "Twoja gra utraciła połączenie z {name} i próbuje wrócić."
+      "lostHere": "Twoja gra utraciła połączenie z {name} i próbuje wrócić.",
+      "assets": {
+        "title": "Pobrać pliki tego serwera?",
+        "download": "Do pobrania",
+        "downloadValue": "{size} (plików: {files})",
+        "total": "Wszystkie pliki tego serwera",
+        "what": "To tekstury, modele i pliki mapy. Każdy plik jest sprawdzany, zanim gra go użyje, a żaden serwer nie może wysyłać programów.",
+        "once": "Zezwól raz",
+        "remember": "Zezwól dla tego serwera",
+        "notNow": "Nie teraz",
+        "eyebrow": "Zanim dołączysz",
+        "eyebrowGame": "Widoczne też w grze",
+        "free": "Wolne na tym dysku",
+        "noRoom": "Na tym dysku nie ma na nie miejsca. Zwolnij miejsce albo dołącz bez nich.",
+        "choices": "„Zezwól dla tego serwera” pobiera bez pytania, dopóki plików nie przybędzie. Bez nich tam, gdzie serwer używa własnych rzeczy, widzisz te z gry.",
+        "without": "Dołącz bez nich",
+        "cancel": "Anuluj",
+        "failed": "Twoja odpowiedź nie dotarła do launchera: {error}",
+        "server": "<b>{server}</b> przesyła do twojej gry własne pliki."
+      }
     },
     "club": {
       "compact": "Kompaktowo",
@@ -2768,6 +2798,18 @@
     "ROME VI did not open": "ROME VI się nie otworzył",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Trwało to zbyt długo. Gra może jeszcze przygotowywać shadery. Spróbuj ponownie za chwilę.",
     "The part of ROME VI that draws this page closed unexpectedly.": "Część ROME VI, która rysuje tę stronę, niespodziewanie się zamknęła.",
-    "Try again": "Spróbuj ponownie"
+    "Try again": "Spróbuj ponownie",
+    "Download this server's files?": "Pobrać pliki tego serwera?",
+    "{server} streams its own files to your game.": "{server} przesyła do twojej gry własne pliki.",
+    "To download": "Do pobrania",
+    "{size} (files: {files})": "{size} (plików: {files})",
+    "This server's files in all": "Wszystkie pliki tego serwera",
+    "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs.": "To tekstury, modele i pliki mapy. Każdy plik jest sprawdzany, zanim gra go użyje, a żaden serwer nie może wysyłać programów.",
+    "Allow once": "Zezwól raz",
+    "Allow for this server": "Zezwól dla tego serwera",
+    "Not now": "Nie teraz",
+    "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy.": "Nie teraz: tam, gdzie serwer używa własnych rzeczy, widzisz te z gry, aż dołączysz ponownie. Odpowiedź możesz usunąć w ustawieniach launchera: Ogólne, Prywatność.",
+    "Waiting for your answer": "Czeka na twoją odpowiedź",
+    "Downloading the server's assets ({size})": "Pobieranie plików serwera ({size})"
   }
 }

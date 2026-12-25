@@ -21,7 +21,7 @@ use crate::online::join::{GameLink, LinkControl};
 use crate::online::preflight::{self, Assets};
 use crate::online::switch::{SwitchTo, Way};
 use crate::play::online_play::{Going, OnlinePlaying};
-use crate::play::{attached_start, install_lock, OnlineServer};
+use crate::play::{asset_ask, attached_start, install_lock, OnlineServer};
 use crate::settings::Saved;
 
 /// How long the game may take to end once it is asked to: well before, it is closed by force.
@@ -102,8 +102,14 @@ impl Beside {
         ctx.request_repaint();
         let (beside, ctx) = (self.clone(), ctx.clone());
         std::thread::spawn(move || {
-            if let Err(error) = way(&beside, &ctx) {
-                beside.refused(&ctx, error);
+            match way(&beside, &ctx) {
+                Ok(()) => {}
+                // The player's own Cancel: nothing to tell them.
+                Err(error) if preflight::is_cancelled(&error) => {
+                    beside.with(|playing| playing.going = None);
+                    ctx.request_repaint();
+                }
+                Err(error) => beside.refused(&ctx, error),
             }
         });
     }
@@ -121,7 +127,18 @@ impl Beside {
             protocol: protocol.as_deref(),
         };
         let framework = attached_start::framework_home(&home);
-        preflight::before_switch(&target, &framework, plan.assets, &mut |_, _| {})?;
+        let assets = preflight::Assets {
+            remembered: asset_ask::remembered(server),
+            ..plan.assets
+        };
+        // Until the game closes for the restart the player may close it: then nobody goes anywhere.
+        let gone = || !attached::game().is_some_and(|(_, pid)| crate::platform::process_alive(pid));
+        let mut player = preflight::Player {
+            ask: &mut |survey| asset_ask::ask_beside(server, &framework, survey, &gone),
+            progress: &mut |_, _| {},
+            stopped: &gone,
+        };
+        preflight::before_switch(&target, &framework, assets, &mut player)?;
         let link = server.game_link()?;
         let to = SwitchTo {
             target: target_of(server),

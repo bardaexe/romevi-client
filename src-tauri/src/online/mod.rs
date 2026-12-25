@@ -34,7 +34,8 @@
 //! - [`link_progress`]: how far a game got on its pipe, for the launcher's start record.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows; [`asset_consent`] the player's kept answers,
-//!   [`asset_prompt`] the question with the files' size before a join downloads them.
+//!   [`asset_prompt`] the question with the files' size before a join downloads them,
+//!   [`asset_game`] the same question from a game already on the server.
 //! - [`remembered`]: the last known server list, friends and messages, shown before the portal
 //!   answers.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
@@ -45,6 +46,7 @@
 pub(crate) mod account;
 pub(crate) mod asset_consent;
 pub(crate) mod asset_download;
+pub(crate) mod asset_game;
 pub(crate) mod asset_prompt;
 pub(crate) mod assets;
 pub(crate) mod attach;

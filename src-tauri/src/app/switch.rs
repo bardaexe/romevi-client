@@ -164,12 +164,18 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
     let mut ask = |survey: &crate::online::asset_consent::Survey| {
         crate::play::asset_ask::ask(job, ctx, to, &home, survey, false)
     };
-    let prepared = preflight::before_switch(&target, &home, assets, &mut ask, &mut progress)?;
+    let mut player = preflight::Player {
+        ask: &mut ask,
+        progress: &mut progress,
+        stopped: &|| crate::play::asset_ask::stopped(job),
+    };
+    let prepared = preflight::before_switch(&target, &home, assets, &mut player)?;
     job.lock().unwrap().state.log.extend(prepared.log);
     Ok(())
 }
 
-/// The switch was refused before the game heard of it: the game stays where it is.
+/// The switch was refused, or cancelled by the player, before the game heard of it: the game stays
+/// where it is.
 fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
     {
         let mut locked = job.lock().unwrap();
@@ -178,7 +184,11 @@ fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
         let Some(online) = locked.play.online.as_mut() else {
             return;
         };
-        online.refused(error);
+        if preflight::is_cancelled(&error) {
+            online.going = None;
+        } else {
+            online.refused(error);
+        }
         // In single player nothing of ours runs beside the game.
         if online.left {
             locked.play.guard.put(None);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { forgetAssets } from "@/api/settings"
-import type { AssetConsent } from "@/api/types/snapshot"
+import type { AssetConsent } from "@/api/types/play"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { run } from "@/state/refresh"

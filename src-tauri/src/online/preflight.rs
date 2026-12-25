@@ -25,6 +25,7 @@ use std::path::Path;
 
 use super::asset_consent::{Remembered, Survey};
 use super::asset_download::{self, Over, Prepared};
+use super::asset_game;
 use super::asset_prompt::Answer;
 use super::assets::Choice;
 use super::join::Joined;
@@ -49,8 +50,15 @@ pub(crate) struct Assets {
     pub remembered: Option<Remembered>,
 }
 
-/// How a preflight asks the player about a server's files (tests answer themselves).
-pub(crate) type Asker<'a> = &'a mut dyn FnMut(&Survey) -> Answer;
+/// What a preflight has of the player while it runs (tests answer themselves).
+pub(crate) struct Player<'a> {
+    /// Asks about a server's files.
+    pub ask: &'a mut dyn FnMut(&Survey) -> Answer,
+    /// Hears the asset bytes here and their total.
+    pub progress: &'a mut dyn FnMut(u64, u64),
+    /// Whether they pressed Stop, or there is nobody left to do this for.
+    pub stopped: &'a dyn Fn() -> bool,
+}
 
 /// How a preflight joins: address, portal id, pinned key, the build's protocol (tests replace
 /// the network).
@@ -91,30 +99,31 @@ pub(crate) fn is_server_silent(error: &str) -> bool {
 }
 
 /// The preflight, then `start` with what the game starts with; `start` runs only when the join
-/// worked. `ask` asks the player about the server's files; `progress` hears the asset bytes
-/// fetched and their total.
+/// worked.
 pub(crate) fn before_start<T>(
     target: &Target,
     home: &Path,
     assets: Assets,
-    ask: Asker,
-    progress: &mut dyn FnMut(u64, u64),
+    player: &mut Player,
     start: impl FnOnce(Prepared) -> Result<T, String>,
 ) -> Result<T, String> {
-    let prepared = check(target, &launchers_join(target), home, assets, ask, progress)?;
+    let prepared = before_switch(target, home, assets, player)?;
     start(prepared)
 }
 
 /// The preflight of a switch while the game plays elsewhere ([`super::switch`]): the same
-/// checks, the game told nothing until they passed.
+/// checks, the game told nothing until they passed. What the player said about the server's files
+/// holds for what the game asks for there itself.
 pub(crate) fn before_switch(
     target: &Target,
     home: &Path,
     assets: Assets,
-    ask: Asker,
-    progress: &mut dyn FnMut(u64, u64),
+    player: &mut Player,
 ) -> Result<Prepared, String> {
-    check(target, &launchers_join(target), home, assets, ask, progress)
+    let prepared = check(target, &launchers_join(target), home, assets, player)?;
+    let server = super::sites::key(target.server_id, target.address);
+    asset_game::begins(server, &prepared.agreed);
+    Ok(prepared)
 }
 
 /// The join made and given back, the assets downloaded on its connection: what the game
@@ -124,38 +133,40 @@ pub(crate) fn check(
     join: Joiner,
     home: &Path,
     assets: Assets,
-    ask: Asker,
-    progress: &mut dyn FnMut(u64, u64),
+    player: &mut Player,
 ) -> Result<Prepared, String> {
     let address = super::join::resolve(target.address)?;
-    let visit = |approved_now: Option<u64>, progress: &mut dyn FnMut(u64, u64)| {
+    let visit = |approved_now: Option<&Survey>, player: &mut Player| {
         let joined = join(address, target.server_id, target.key, target.protocol)?;
         // After the check the build's protocol and the server's are the same; an unknown build
         // asks at the server's.
         let protocol = target.protocol.unwrap_or(&joined.protocol).to_owned();
-        let over = asset_download::over(&joined, &protocol, home, &assets, approved_now, progress);
+        let over = asset_download::over(&joined, &protocol, home, &assets, approved_now, player);
         // The lease is given back and the connection closed: the game makes its own join.
         drop(joined);
         Ok(over)
     };
-    joins_asking(visit, ask, progress)
+    joins_asking(visit, player)
 }
 
 /// Joins with `visit` until the player's answer settles the server's files: a join that must
 /// ask gives its lease back, asks, and on a yes joins again with it.
 fn joins_asking(
-    mut visit: impl FnMut(Option<u64>, &mut dyn FnMut(u64, u64)) -> Result<Over, String>,
-    ask: Asker,
-    progress: &mut dyn FnMut(u64, u64),
+    mut visit: impl FnMut(Option<&Survey>, &mut Player) -> Result<Over, String>,
+    player: &mut Player,
 ) -> Result<Prepared, String> {
     let mut approved_now = None;
     loop {
-        let survey = match visit(approved_now, progress)? {
-            Over::Done(prepared) => return Ok(prepared),
+        let survey = match visit(approved_now.as_ref(), player)? {
+            Over::Done(mut prepared) => {
+                prepared.agreed.approved = approved_now;
+                return Ok(prepared);
+            }
             Over::Ask(survey) => survey,
+            Over::Stopped => return Err(cancelled()),
         };
-        match ask(&survey) {
-            Answer::Download => approved_now = Some(survey.total),
+        match (player.ask)(&survey) {
+            Answer::Download => approved_now = Some(survey),
             Answer::Without => {
                 return Ok(Prepared::without(
                     "Streamed assets: you chose to join without this server's; the game starts without them.".into(),
@@ -174,6 +185,11 @@ fn joins_asking(
 /// The player cancelled the join at the question about the server's files.
 pub(crate) fn cancelled() -> String {
     msg_str!("The join was cancelled.").into()
+}
+
+/// Whether a join ended because the player ended it: nothing to tell them.
+pub(crate) fn is_cancelled(error: &str) -> bool {
+    error == cancelled()
 }
 
 /// The launcher's own join for `target`: straight, or punched through the server's router.
@@ -209,6 +225,15 @@ mod tests {
         }
     }
 
+    /// A player who only answers, with `ask`.
+    fn asking<'a>(ask: &'a mut dyn FnMut(&Survey) -> Answer) -> Player<'a> {
+        Player {
+            ask,
+            progress: Box::leak(Box::new(|_, _| {})),
+            stopped: &|| false,
+        }
+    }
+
     /// A portal that refuses connections: a port on this PC nothing listens on, asked as the
     /// launcher asks the portal for a join ticket.
     fn refusing_portal() -> String {
@@ -239,8 +264,7 @@ mod tests {
             &join,
             &home,
             assets(),
-            &mut |_| panic!("nothing to ask"),
-            &mut |_, _| {},
+            &mut asking(&mut |_| panic!("nothing to ask")),
         )
         .inspect(|_| started.set(started.get() + 1));
         let error = result.err().unwrap();
@@ -258,8 +282,7 @@ mod tests {
             &target("no-such-host.invalid:46060"),
             Path::new("unused"),
             assets(),
-            &mut |_| panic!("nothing to ask"),
-            &mut |_, _| {},
+            &mut asking(&mut |_| panic!("nothing to ask")),
             |_| {
                 started += 1;
                 Ok(())
@@ -294,24 +317,23 @@ mod tests {
         Result<Prepared, String>,
         usize,
         Vec<Survey>,
-        Vec<Option<u64>>,
+        Vec<Option<Survey>>,
     ) {
         let carried = std::cell::RefCell::new(Vec::new());
-        let visit = |approved_now: Option<u64>, _: &mut dyn FnMut(u64, u64)| {
-            carried.borrow_mut().push(approved_now);
+        let visit = |approved_now: Option<&Survey>, _: &mut Player| {
+            carried.borrow_mut().push(approved_now.copied());
             Ok(match approved_now {
-                Some(bytes) if bytes >= SURVEY.total => Over::Done(Prepared::default()),
+                Some(yes) if *yes == SURVEY => Over::Done(Prepared::default()),
                 _ => Over::Ask(SURVEY),
             })
         };
         let mut asked = Vec::new();
         let result = joins_asking(
             visit,
-            &mut |survey| {
+            &mut asking(&mut |survey| {
                 asked.push(*survey);
                 answer
-            },
-            &mut |_, _| {},
+            }),
         );
         let carried = carried.into_inner();
         (result, carried.len(), asked, carried)
@@ -320,9 +342,10 @@ mod tests {
     #[test]
     fn download_and_join_asks_once_and_joins_again_with_the_yes() {
         let (result, joined, asked, carried) = joins(Answer::Download);
-        assert_eq!(result, Ok(Prepared::default()));
+        // The yes goes with the game: what the launcher could not download, it may.
+        assert_eq!(result.unwrap().agreed.approved, Some(SURVEY));
         assert_eq!((joined, asked), (2, vec![SURVEY]));
-        assert_eq!(carried, [None, Some(SURVEY.total)]);
+        assert_eq!(carried, [None, Some(SURVEY)]);
     }
 
     #[test]
@@ -332,6 +355,7 @@ mod tests {
             let prepared = result.unwrap();
             assert_eq!(prepared.env, [("ROMEVI_ASSETS", "never".to_owned())]);
             assert_eq!(prepared.log.len(), 1);
+            assert!(prepared.agreed.without, "the game does not ask again");
             assert_eq!((joined, asked.len()), (1, 1), "no second join");
         }
     }
@@ -339,8 +363,17 @@ mod tests {
     #[test]
     fn cancel_ends_the_join_and_starts_nothing() {
         let (result, joined, _, _) = joins(Answer::Cancel);
-        assert_eq!(result, Err(cancelled()));
+        assert!(is_cancelled(&result.unwrap_err()));
         assert_eq!(joined, 1);
+    }
+
+    #[test]
+    fn stop_during_the_download_ends_the_join() {
+        let result = joins_asking(
+            |_, _| Ok(Over::Stopped),
+            &mut asking(&mut |_| panic!("nothing to ask")),
+        );
+        assert!(is_cancelled(&result.unwrap_err()));
     }
 
     #[test]
@@ -351,8 +384,7 @@ mod tests {
                 joined += 1;
                 Ok(Over::Done(Prepared::default()))
             },
-            &mut |_| panic!("nothing to ask"),
-            &mut |_, _| {},
+            &mut asking(&mut |_| panic!("nothing to ask")),
         );
         assert_eq!((result, joined), (Ok(Prepared::default()), 1));
     }

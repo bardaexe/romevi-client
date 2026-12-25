@@ -320,7 +320,7 @@ pub(super) fn has_window() -> bool {
 /// among the other windows when none is left.
 pub(super) fn changed() {
     let Some(app) = APP.get() else { return };
-    let asking = current().is_some() || super::asset_prompt::current().is_some();
+    let asking = current().is_some() || super::asset_prompt::a_join_asks();
     let raise = {
         let mut book = book();
         let was = std::mem::replace(&mut book.raised, asking);

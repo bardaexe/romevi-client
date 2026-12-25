@@ -5,7 +5,7 @@
 //! them.
 //!
 //! Before a join downloads a server's files the player is told their size and confirms
-//! ([`super::asset_prompt`]). With "Don't ask again for this server" ticked, the answer is kept
+//! ([`super::asset_prompt`]). With "Allow for this server" the answer is kept
 //! here, in `asset-consent.json` beside the settings, on the player's PC only: no server, page or
 //! portal is told it or can give it. A yes is kept with the size it was given for: while the
 //! server's files in all are not larger, later joins download without asking; when they grow,
@@ -83,21 +83,23 @@ pub(crate) enum Decision {
 }
 
 /// What a join does: by the player's choice, their kept answer for the server, and a yes given
-/// on this join for `approved_now` bytes (a second join after the prompt).
+/// on this join for the sizes `approved_now` (a second join after the prompt). A yes holds for no
+/// more than it was given for: not when the server has other files by now that weigh more.
 pub(crate) fn decide(
     choice: Choice,
     remembered: Option<Remembered>,
-    approved_now: Option<u64>,
+    approved_now: Option<&Survey>,
     survey: &Survey,
 ) -> Decision {
     let allows = |bytes: u64| bytes >= survey.total;
+    let covers = |yes: &Survey| allows(yes.total) && yes.missing >= survey.missing;
     match choice {
         Choice::Never => Decision::Without,
         Choice::Always => Decision::Download,
         // A no holds for files already here too: the game takes none of the server's.
         Choice::Ask if remembered.is_some_and(|kept| !kept.allow) => Decision::Without,
         Choice::Ask if survey.missing == 0 => Decision::Download,
-        Choice::Ask if approved_now.is_some_and(allows) => Decision::Download,
+        Choice::Ask if approved_now.is_some_and(covers) => Decision::Download,
         Choice::Ask if remembered.is_some_and(|kept| allows(kept.approved_bytes)) => {
             Decision::Download
         }
@@ -156,7 +158,7 @@ pub(crate) fn remembered(key: &str) -> Option<Remembered> {
     })
 }
 
-/// "Don't ask again for this server": keeps `allow` for server `key` named `name`, a yes for
+/// "Allow for this server": keeps `allow` for server `key` named `name`, a yes for
 /// `total` bytes.
 pub(crate) fn remember(key: &str, name: &str, allow: bool, total: u64) {
     with(|servers| ((), record(servers, key, name, allow, total)));
@@ -242,9 +244,14 @@ mod tests {
             "everything is here: nothing to ask"
         );
         assert_eq!(
-            decide(Choice::Ask, None, Some(1000), &lacking),
+            decide(Choice::Ask, None, Some(&lacking), &lacking),
             Decision::Download,
             "a yes on this join"
+        );
+        assert_eq!(
+            decide(Choice::Ask, None, Some(&lacking), &survey(1000, 1000)),
+            Decision::Ask,
+            "as many bytes in all, but more to download than the player was told"
         );
     }
 
@@ -261,7 +268,7 @@ mod tests {
             "the server's files grew"
         );
         assert_eq!(
-            decide(Choice::Ask, None, Some(999), &lacking),
+            decide(Choice::Ask, None, Some(&survey(400, 999)), &lacking),
             Decision::Ask,
             "they grew between the two joins"
         );

@@ -181,7 +181,7 @@ export function snapshot(): Snapshot {
       ingame_bar: state.ingameBar,
       quit_hotkey: state.quitHotkey,
       pages_strict_handles: state.pagesStrictHandles,
-      server_assets: state.serverAssets,
+      server_assets: { ...state.serverAssets },
       voice: state.voice,
       overlay: state.overlay,
       audio_devices: {
@@ -294,8 +294,7 @@ export function snapshot(): Snapshot {
       progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
-      session: state.session,
-      assets_prompt: state.assetsPrompt,
+      session: state.session, assets_prompt: state.assetsPrompt,
     },
     updater: {
       state: update.state,

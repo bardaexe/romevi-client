@@ -1570,7 +1570,13 @@
         "screenshotHint": "显示示例名称，并隐藏路径、笔记和日志，方便分享启动器的截图。",
         "discord": "在 Discord 上显示我正在玩什么",
         "discordHint": "你的 Discord 个人资料会显示启动器已打开，或你正在玩的版本及时长。你自己添加的版本会显示为自定义版本。只告知这台电脑上的 Discord 应用。",
-        "othersHidden": "截图模式下会隐藏其他设置。"
+        "othersHidden": "截图模式下会隐藏其他设置。",
+        "assets": "服务器的文件",
+        "assetsHint": "下载服务器的文件之前，启动器会告诉你大小并询问你。你的回答只保存在这台电脑上，任何服务器都不会得知。“忘记”会撤回一个回答：下次加入时会再次询问。",
+        "assetsNone": "暂无",
+        "assetsAllowed": "允许至 {size}",
+        "assetsRefused": "不带文件加入",
+        "assetsForget": "忘记"
       },
       "gameFiles": {
         "title": "游戏文件",
@@ -1957,6 +1963,11 @@
         "clearCache": "清除着色器缓存（{size}）",
         "previousCleared": "已清除上一个构建版本",
         "cacheCleared": "已清除着色器缓存"
+      },
+      "serverAssets": {
+        "ask": "询问",
+        "always": "始终",
+        "never": "从不"
       }
     },
     "shell": {
@@ -2159,7 +2170,26 @@
       },
       "connecting": "正在连接",
       "lost": "连接已断开",
-      "lostHere": "你的游戏与 {name} 的连接已断开，正在尝试重新连接。"
+      "lostHere": "你的游戏与 {name} 的连接已断开，正在尝试重新连接。",
+      "assets": {
+        "title": "下载此服务器的文件？",
+        "download": "需下载",
+        "downloadValue": "{size}（文件数：{files}）",
+        "total": "此服务器的全部文件",
+        "what": "它们是贴图、模型和地图文件。每个文件在游戏使用前都会经过检查，任何服务器都不能发送程序。",
+        "once": "允许一次",
+        "remember": "对此服务器允许",
+        "notNow": "暂不",
+        "eyebrow": "加入之前",
+        "eyebrowGame": "游戏中也会显示",
+        "free": "此驱动器可用空间",
+        "noRoom": "此驱动器空间不足。请腾出空间，或不带这些文件加入。",
+        "choices": "“对此服务器允许”会直接下载而不再询问，直到服务器的文件增多。没有这些文件时，服务器使用自有内容的地方会显示游戏原本的内容。",
+        "without": "不带这些文件加入",
+        "cancel": "取消",
+        "failed": "你的回答未能送达启动器：{error}",
+        "server": "<b>{server}</b> 会向你的游戏传送自己的文件。"
+      }
     },
     "club": {
       "compact": "紧凑",
@@ -2698,6 +2728,18 @@
     "ROME VI did not open": "ROME VI 未能打开",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "耗时过长。游戏可能仍在忙于准备着色器。请稍后再试。",
     "The part of ROME VI that draws this page closed unexpectedly.": "ROME VI 中负责绘制此页面的部分意外关闭。",
-    "Try again": "重试"
+    "Try again": "重试",
+    "Download this server's files?": "下载此服务器的文件？",
+    "{server} streams its own files to your game.": "{server} 会向你的游戏传送自己的文件。",
+    "To download": "需下载",
+    "{size} (files: {files})": "{size}（文件数：{files}）",
+    "This server's files in all": "此服务器的全部文件",
+    "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs.": "它们是贴图、模型和地图文件。每个文件在游戏使用前都会经过检查，任何服务器都不能发送程序。",
+    "Allow once": "允许一次",
+    "Allow for this server": "对此服务器允许",
+    "Not now": "暂不",
+    "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy.": "暂不：在你重新加入之前，服务器使用自有内容的地方会显示游戏原本的内容。你可以在启动器的设置、常规、隐私中忘记某个回答。",
+    "Waiting for your answer": "正在等待你的回答",
+    "Downloading the server's assets ({size})": "正在下载服务器的文件（{size}）"
   }
 }

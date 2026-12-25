@@ -1598,7 +1598,13 @@
         "screenshotHint": "Mostra nomes de exemplo e oculta caminhos, anotações e logs, para compartilhar imagens do launcher.",
         "discord": "Mostrar no Discord o que estou jogando",
         "discordHint": "Seu perfil do Discord mostra que o launcher está aberto, ou a build que você está jogando e há quanto tempo. Uma build que você adicionou aparece como build personalizada. Só o app do Discord deste PC é avisado.",
-        "othersHidden": "As outras configurações ficam ocultas no Modo captura de tela."
+        "othersHidden": "As outras configurações ficam ocultas no Modo captura de tela.",
+        "assets": "Arquivos dos servidores",
+        "assetsHint": "Antes de baixar os arquivos de um servidor, o launcher informa o tamanho e pergunta. Suas respostas ficam neste PC e nenhum servidor as conhece. \"Esquecer\" retira uma: na próxima entrada a pergunta volta.",
+        "assetsNone": "Nenhum ainda",
+        "assetsAllowed": "Permitido até {size}",
+        "assetsRefused": "Entra sem eles",
+        "assetsForget": "Esquecer"
       },
       "gameFiles": {
         "title": "Arquivos do jogo",
@@ -1985,6 +1991,11 @@
         "clearCache": "Limpar cache de shaders ({size})",
         "previousCleared": "Compilação anterior removida",
         "cacheCleared": "Cache de shaders limpo"
+      },
+      "serverAssets": {
+        "ask": "Perguntar",
+        "always": "Sempre",
+        "never": "Nunca"
       }
     },
     "shell": {
@@ -2189,7 +2200,26 @@
       },
       "connecting": "Conectando",
       "lost": "Conexão perdida",
-      "lostHere": "Seu jogo perdeu a conexão com {name} e está tentando voltar."
+      "lostHere": "Seu jogo perdeu a conexão com {name} e está tentando voltar.",
+      "assets": {
+        "title": "Baixar os arquivos deste servidor?",
+        "download": "Para baixar",
+        "downloadValue": "{size} (arquivos: {files})",
+        "total": "Todos os arquivos deste servidor",
+        "what": "São texturas, modelos e arquivos do mapa. Cada arquivo é verificado antes de o jogo usá-lo, e nenhum servidor pode enviar programas.",
+        "once": "Permitir uma vez",
+        "remember": "Permitir para este servidor",
+        "notNow": "Agora não",
+        "eyebrow": "Antes de entrar",
+        "eyebrowGame": "Também aparece no jogo",
+        "free": "Livre nesta unidade",
+        "noRoom": "Não há espaço para eles nesta unidade. Libere espaço ou entre sem eles.",
+        "choices": "\"Permitir para este servidor\" baixa sem perguntar de novo até que os arquivos aumentem. Sem eles, você vê as coisas do próprio jogo onde o servidor usa as dele.",
+        "without": "Entrar sem eles",
+        "cancel": "Cancelar",
+        "failed": "Sua resposta não chegou ao launcher: {error}",
+        "server": "<b>{server}</b> envia os próprios arquivos para o seu jogo."
+      }
     },
     "club": {
       "compact": "Compacto",
@@ -2728,6 +2758,18 @@
     "ROME VI did not open": "O ROME VI não abriu",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Demorou demais. O jogo talvez ainda esteja preparando os shaders. Tente de novo em instantes.",
     "The part of ROME VI that draws this page closed unexpectedly.": "A parte do ROME VI que desenha esta página foi fechada inesperadamente.",
-    "Try again": "Tentar de novo"
+    "Try again": "Tentar de novo",
+    "Download this server's files?": "Baixar os arquivos deste servidor?",
+    "{server} streams its own files to your game.": "{server} envia os próprios arquivos para o seu jogo.",
+    "To download": "Para baixar",
+    "{size} (files: {files})": "{size} (arquivos: {files})",
+    "This server's files in all": "Todos os arquivos deste servidor",
+    "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs.": "São texturas, modelos e arquivos do mapa. Cada arquivo é verificado antes de o jogo usá-lo, e nenhum servidor pode enviar programas.",
+    "Allow once": "Permitir uma vez",
+    "Allow for this server": "Permitir para este servidor",
+    "Not now": "Agora não",
+    "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy.": "Agora não: você vê as coisas do próprio jogo onde o servidor usa as dele, até entrar de novo. Você pode esquecer uma resposta nas configurações do launcher, Geral, Privacidade.",
+    "Waiting for your answer": "Aguardando sua resposta",
+    "Downloading the server's assets ({size})": "Baixando os arquivos do servidor ({size})"
   }
 }

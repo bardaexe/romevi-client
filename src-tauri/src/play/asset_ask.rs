@@ -26,7 +26,7 @@ pub(crate) fn allowed(online: &OnlinePlay, server: &OnlineServer) -> Assets {
 }
 
 /// What a start hears of the download: the first bytes set the stage, with the size to
-/// download; then the bar counts.
+/// download, and Stop ends it from then on; then the bar counts.
 pub(crate) fn progress<'a, J: JobParts>(
     job: &'a Arc<Mutex<J>>,
     ctx: &'a Ctx,
@@ -34,8 +34,12 @@ pub(crate) fn progress<'a, J: JobParts>(
     let mut downloading = false;
     move |done: u64, total: u64| {
         let mut locked = job.lock().unwrap();
+        let first = !std::mem::replace(&mut downloading, true);
+        if first {
+            locked.process().stoppable = true;
+        }
         let state = locked.state();
-        if !std::mem::replace(&mut downloading, true) {
+        if first {
             let size = crate::online::asset_download::size_text(total.saturating_sub(done));
             state.stage = msg!("Downloading the server's assets ({size})");
             state.progress.reset();
@@ -76,6 +80,26 @@ fn free_bytes(home: &Path) -> Option<u64> {
         .and_then(crate::platform::free_bytes)
 }
 
+/// Whether the player pressed Stop on `job`.
+pub(crate) fn stopped<J: JobParts>(job: &Mutex<J>) -> bool {
+    job.lock().unwrap().process().stopped
+}
+
+/// Asks the player about `survey` for `server`, for the game another launcher started: it has no
+/// job here. `gone`: that game closed.
+pub(crate) fn ask_beside(
+    server: &OnlineServer,
+    home: &Path,
+    survey: &Survey,
+    gone: &dyn Fn() -> bool,
+) -> Answer {
+    let prompt = Server {
+        key: key_of(server),
+        name: name_of(server),
+    };
+    asset_prompt::ask(&prompt, survey, free_bytes(home), gone)
+}
+
 /// Asks the player about `survey` for `server` while `job` waits at "Waiting for your answer",
 /// stoppable; its stage comes back after. With `stop_on_cancel` (a start), a Cancel ends the job
 /// as stopped rather than failed.
@@ -106,8 +130,7 @@ pub(crate) fn ask<J: JobParts>(
         key: key_of(server),
         name: name_of(server),
     };
-    let stopped = || job.lock().unwrap().process().stopped;
-    let answer = asset_prompt::ask(&prompt, survey, free_bytes(home), &stopped);
+    let answer = asset_prompt::ask(&prompt, survey, free_bytes(home), &|| stopped(job));
     {
         let mut locked = job.lock().unwrap();
         locked.state().stage = before;

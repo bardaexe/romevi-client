@@ -41,6 +41,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
     (
         "play",
         &[
+            "assets_answer",
             "join_lan",
             "join_local",
             "join_server",
@@ -53,6 +54,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
         "settings",
         &[
             "accept_telemetry_notice",
+            "forget_assets",
             "forget_site",
             "language_window",
             "set_discord_presence",

@@ -11,6 +11,9 @@
 //! sites on the web: the game asks what is decided every few seconds and sends each answer given
 //! on its prompt, one site at a time ([`crate::online::sites`]).
 //!
+//! `assets-consent` and `assets-answer` carry the player's answer about the server's files that
+//! arrive while the game plays ([`crate::online::asset_game`]).
+//!
 //! A request that names no server belongs to one all the same. A `join` and its `punch` go to the
 //! link's target, which a queued switch replaces at once. Telemetry tokens and the answers about
 //! sites are of the server the game plays on, which changes only once the game says it `left`
@@ -103,6 +106,10 @@ pub(super) enum GameRequest {
         site: String,
         allow: bool,
     },
+    /// Whether the game may download the server's files it lacks now (asset_game.rs).
+    AssetsConsent(crate::online::asset_game::Question),
+    /// The player's answer about the server's files, given in the game.
+    AssetsAnswer(crate::online::asset_game::GameAnswer),
     /// Where the game's socket is seen outside: the portal has the server knock on it.
     Punch {
         outside: String,
@@ -186,6 +193,23 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             crate::online::attached::found(found);
             Ok(Value::Null)
         }
+        GameRequest::AssetsConsent(question) => {
+            let (key, name) = assets_server(shared);
+            let server = crate::online::asset_prompt::Server {
+                key: &key,
+                name: &name,
+            };
+            Ok(crate::online::asset_game::consent(&server, &question))
+        }
+        GameRequest::AssetsAnswer(answer) => {
+            let (key, name) = assets_server(shared);
+            let server = crate::online::asset_prompt::Server {
+                key: &key,
+                name: &name,
+            };
+            crate::online::asset_game::answer(&server, &answer);
+            Ok(Value::Null)
+        }
         GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
         GameRequest::ProfileAnswer(answer) => {
             (shared.prompts.answer)(&answer)?;
@@ -247,6 +271,20 @@ fn words_of(reason: &str) -> String {
 fn site_key(shared: &LinkShared) -> String {
     let on = shared.playing();
     sites::key(&on.server_id, &on.server).to_owned()
+}
+
+/// The server the game plays on, for its files: the key its answers are kept under and its name
+/// as the launcher knows it.
+fn assets_server(shared: &LinkShared) -> (String, String) {
+    let key = site_key(shared);
+    // One without a portal page is named by its address: any other name is the server's own word.
+    let listed = !shared.playing().server_id.is_empty();
+    let name = if listed {
+        sites::name_of(&key)
+    } else {
+        key.clone()
+    };
+    (key, name)
 }
 
 /// Ends the leases still held on the server the game was on, when it joins another one

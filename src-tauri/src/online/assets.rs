@@ -10,7 +10,8 @@
 //! The cache is the game's own (`<home>/assets/blobs/<first two hex>/<hash>`): every file under
 //! its BLAKE3 hash, shared by every server. Nothing a server says is joined to a path: files are
 //! kept under their checked hash only. Each is hashed when whole; one that does not match is
-//! deleted, and three in a row stop the download. The game checks every file again before it
+//! deleted and not asked for again in the same download, so that one never brings more than the
+//! player was told ([`Cache::missing`]); three in a row stop it. The game checks every file again before it
 //! gives it to the game, so what this writes is never trusted on its own.
 //!
 //! What the player allows (Settings › Storage): ask (the default: the player is told the size and
@@ -48,6 +49,9 @@ pub(crate) enum Choice {
     Always,
     Never,
 }
+
+/// Hears the size of every piece the server sent; an error of it stops the download.
+pub(crate) type Heard<'a> = &'a mut dyn FnMut(u64) -> Result<(), String>;
 
 /// The two ends of an asset stream: a line answered by a line, or by `DATA` and bytes.
 pub(crate) trait Source {
@@ -168,22 +172,34 @@ impl Cache {
             .is_ok_and(|meta| meta.is_file() && meta.len() == file.size)
     }
 
-    /// The bytes of `files` the cache lacks.
+    /// The bytes of `files` the server still has to send: a part that is here already is not
+    /// asked for again.
     pub(crate) fn missing(&self, files: &[Listed]) -> u64 {
         files
             .iter()
             .filter(|file| !self.has(file))
-            .map(|file| file.size)
+            .map(|file| file.size - self.part(file))
             .sum()
     }
 
-    /// Fetch one file from `source`, resumed from its part; `progress` hears each piece's size.
+    /// How much of `file` an interrupted download left.
+    fn part(&self, file: &Listed) -> u64 {
+        let part = self.path(&file.hash).with_extension("part");
+        let there = std::fs::metadata(part).map_or(0, |meta| meta.len());
+        if there > file.size {
+            0
+        } else {
+            there
+        }
+    }
+
+    /// Fetch one file from `source`, resumed from its part.
     /// `Ok(false)` when it did not match its hash (the part is deleted).
     pub(crate) fn fetch(
         &self,
         source: &mut dyn Source,
         file: &Listed,
-        progress: &mut dyn FnMut(u64),
+        heard: Heard,
     ) -> Result<bool, String> {
         let path = self.path(&file.hash);
         let part = path.with_extension("part");
@@ -198,7 +214,6 @@ impl Cache {
             std::fs::remove_file(&part).map_err(|e| e.to_string())?;
             offset = 0;
         }
-        progress(offset);
         let mut out = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -211,7 +226,7 @@ impl Cache {
             }
             out.write_all(&piece).map_err(|e| e.to_string())?;
             offset += piece.len() as u64;
-            progress(piece.len() as u64);
+            heard(piece.len() as u64)?;
         }
         drop(out);
         let mut hasher = blake3::Hasher::new();
@@ -263,27 +278,28 @@ impl Cache {
     }
 }
 
-/// Fetch what `files` needs into `cache`; `progress` hears every byte. Stops after
-/// [`WRONG_IN_A_ROW`] files that did not match their hash.
+/// Fetch what `files` needs into `cache`, each file once. An error when files did not match their hash:
+/// at the end, or after [`WRONG_IN_A_ROW`] in a row.
 pub(crate) fn download(
     source: &mut dyn Source,
     cache: &Cache,
     files: &[Listed],
-    progress: &mut dyn FnMut(u64),
+    heard: Heard,
 ) -> Result<(), String> {
-    let mut wrong = 0;
-    let mut queue: Vec<&Listed> = files.iter().filter(|file| !cache.has(file)).collect();
-    queue.reverse();
-    while let Some(file) = queue.pop() {
-        if cache.fetch(source, file, progress)? {
+    let (mut wrong, mut left_out) = (0, false);
+    for file in files.iter().filter(|file| !cache.has(file)) {
+        if cache.fetch(source, file, heard)? {
             wrong = 0;
             continue;
         }
         wrong += 1;
+        left_out = true;
         if wrong >= WRONG_IN_A_ROW {
-            return Err(msg_str!("The server sent files that did not match their hashes; its assets were not downloaded.").to_string());
+            break;
         }
-        queue.insert(0, file);
+    }
+    if left_out {
+        return Err(msg_str!("The server sent files that did not match their hashes; its assets were not downloaded.").to_string());
     }
     Ok(())
 }
@@ -388,11 +404,18 @@ mod tests {
         assert_eq!(cache.missing(&files), (one.len() + two.len()) as u64);
         // The stream ends after a few pieces; the next run goes on from there.
         server.fail_after = Some(server.asked.len() + 2);
-        assert!(download(&mut server, &cache, &files, &mut |_| {}).is_err());
+        assert!(download(&mut server, &cache, &files, &mut |_| Ok(())).is_err());
         server.fail_after = None;
+        // What is here of a file is not asked for again, nor told as missing.
+        let left = cache.missing(&files);
+        assert_eq!(left, (one.len() + two.len()) as u64 - 8);
         let before = server.asked.len();
         let mut heard = 0;
-        download(&mut server, &cache, &files, &mut |bytes| heard += bytes).unwrap();
+        download(&mut server, &cache, &files, &mut |bytes| {
+            heard += bytes;
+            Ok(())
+        })
+        .unwrap();
         assert!(
             server.asked[before].ends_with(" 8"),
             "{}",
@@ -400,7 +423,7 @@ mod tests {
         );
         assert_eq!(cache.missing(&files), 0);
         assert_eq!(std::fs::read(cache.path(&hash(&two))).unwrap(), two);
-        assert!(heard >= (one.len() + two.len()) as u64);
+        assert_eq!(heard, left);
         // Over the limit: the files not kept go first.
         let keep = BTreeSet::from([hash(&one)]);
         assert_eq!(cache.evict(0, &keep), two.len() as u64);
@@ -416,8 +439,29 @@ mod tests {
         let mut server = Fake::new(&[&real], served);
         let files = index(&mut server).unwrap();
         let cache = Cache::new(&root);
-        assert!(download(&mut server, &cache, &files, &mut |_| {}).is_err());
+        let (missing, mut heard) = (cache.missing(&files), 0);
+        let result = download(&mut server, &cache, &files, &mut |bytes| {
+            heard += bytes;
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert_eq!(heard, missing, "never more than the player was told");
         assert!(!cache.has(&files[0]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_stop_ends_the_download_at_the_next_piece() {
+        let root = home("stop");
+        let real = b"the real one".to_vec();
+        let served = BTreeMap::from([(hash(&real), real.clone())]);
+        let mut server = Fake::new(&[&real], served);
+        let files = index(&mut server).unwrap();
+        let cache = Cache::new(&root);
+        let before = server.asked.len();
+        let stopped = download(&mut server, &cache, &files, &mut |_| Err("stop".into()));
+        assert_eq!(stopped, Err("stop".into()));
+        assert_eq!(server.asked.len(), before + 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 

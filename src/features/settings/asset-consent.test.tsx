@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
 import { formatBytes, t } from "@/i18n"
-import type { AssetConsent } from "@/api/types/snapshot"
+import type { AssetConsent } from "@/api/types/play"
 import { AssetConsentRow } from "./asset-consent"
 
 const state = vi.hoisted(() => ({ kept: [] as AssetConsent[] }))
