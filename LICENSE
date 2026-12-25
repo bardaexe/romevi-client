@@ -57,7 +57,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        client_runtimes.rs, feed.rs, join.rs, links.rs, local.rs, mod.rs,
        profiles.rs, quic.rs, quic/data.rs, servers.rs, asset_download.rs, assets.rs,
        social.rs, tickets.rs, choices.rs, and the others)
-     src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs
+     src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs,
+     src-tauri/src/platform/windows/jobs.rs
      src/api/social.ts, src/api/social.test.ts, src/api/types/social.ts,
        src/api/live-chat.ts, src/api/live-chat.test.ts, src/api/remembered.ts,
        src/api/overlay-visibility.ts, src/api/overlay-visibility.test.ts,

@@ -2194,6 +2194,7 @@
     }
   },
   "launcher": {
+    "The launcher you started the game with ends ROME VI together with the game, so the game can't restart into a server. Open ROME VI's launcher first, start the game again, then join.": "لانچری که بازی را با آن اجرا کردید، ROME VI را همراه بازی می‌بندد، بنابراین بازی نمی‌تواند در یک سرور دوباره اجرا شود. ابتدا لانچر ROME VI را باز کنید، بازی را دوباره اجرا کنید و سپس وارد شوید.",
     "Disconnected from the server: {reason}": "اتصال از سرور قطع شد: {reason}",
     "Unknown language: {tag}": "زبان ناشناخته: {tag}",
     "Installed {when}": "{when} نصب شد",

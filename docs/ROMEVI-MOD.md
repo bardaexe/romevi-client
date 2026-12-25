@@ -73,6 +73,9 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    Without other mods it asks as well when the game is in single player, as the restart ends the story
    that runs: "Restart and join", or Cancel. It is one question either way, a yes counts for one join, and
    from one server to another nothing is asked here.
+   A launcher that would end with the game (both in a Windows job that ends everything in it,
+   `platform::ends_with`) refuses the join here and says what helps: nobody would start the game again.
+   The framework starts it outside such a job where it can (romevi-server `selfhost/companion/job.rs`).
 2. **The server**, as before any start: the ticket, the protocol, the server's key, its streamed assets.
    A refusal leaves the game where it is.
 3. `switch` is answered with the server and `way: restart`. The game covers its screen and tells

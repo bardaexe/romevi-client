@@ -437,6 +437,20 @@ pub(crate) fn process_alive(pid: u32) -> bool {
     }
 }
 
+/// Whether this program ends as soon as process `game` did, whatever it still has to do: both are in
+/// a Windows job that its owner closes then, and that ends all that is left in it.
+pub(crate) fn ends_with(game: u32) -> bool {
+    #[cfg(windows)]
+    {
+        super::windows::ends_with(game)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = game;
+        false
+    }
+}
+
 /// Every running process with its program's file name, windowless ones included (Windows;
 /// elsewhere none: a game there runs inside a runner, under the runner's names).
 pub(crate) fn process_names() -> Vec<(u32, String)> {

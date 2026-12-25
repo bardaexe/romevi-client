@@ -70,6 +70,7 @@ match = [
     "src-tauri/src/online/choices.rs",
     "src-tauri/src/settings/voice.rs",
     "src-tauri/src/platform/audio.rs",
+    "src-tauri/src/platform/windows/jobs.rs",
     "src/features/settings/voice-section.tsx",
     "src-tauri/src/online/asset_download.rs",
     "src-tauri/src/online/assets.rs",

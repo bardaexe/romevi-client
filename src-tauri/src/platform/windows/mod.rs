@@ -15,6 +15,7 @@
 pub(crate) mod build_tools;
 pub(crate) mod files;
 pub(crate) mod gpu;
+pub(crate) mod jobs;
 pub(crate) mod network;
 pub(crate) mod pipes;
 pub(crate) mod priority;
@@ -24,6 +25,7 @@ pub(crate) mod shell;
 pub(crate) use build_tools::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;
+pub(crate) use jobs::*;
 pub(crate) use network::*;
 pub(crate) use pipes::*;
 pub(crate) use priority::*;

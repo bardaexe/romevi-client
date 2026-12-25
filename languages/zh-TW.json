@@ -2172,6 +2172,7 @@
     }
   },
   "launcher": {
+    "The launcher you started the game with ends ROME VI together with the game, so the game can't restart into a server. Open ROME VI's launcher first, start the game again, then join.": "你用來啟動遊戲的啟動器會在遊戲關閉時一併關閉 ROME VI，因此遊戲無法重新啟動並進入伺服器。請先開啟 ROME VI 的啟動器，重新啟動遊戲，然後再加入。",
     "Disconnected from the server: {reason}": "已與伺服器中斷連線：{reason}",
     "Unknown language: {tag}": "不支援的語言：{tag}",
     "Installed {when}": "{when}安裝",

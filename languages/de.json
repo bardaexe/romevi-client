@@ -2739,6 +2739,7 @@
     "Close": "Schließen",
     "This server is not running right now.": "Dieser Server läuft gerade nicht.",
     "This server is not on the server list: it may be private or gone.": "Dieser Server steht nicht auf der Serverliste: Vielleicht ist er privat oder es gibt ihn nicht mehr.",
+    "The launcher you started the game with ends ROME VI together with the game, so the game can't restart into a server. Open ROME VI's launcher first, start the game again, then join.": "Der Launcher, mit dem du das Spiel gestartet hast, beendet ROME VI zusammen mit dem Spiel. Deshalb kann das Spiel nicht auf einem Server neu starten. Öffne zuerst den Launcher von ROME VI, starte das Spiel noch einmal und tritt dann bei.",
     "ROME VI is still looking which other mods are in the game. Try again in a moment.": "ROME VI prüft noch, welche anderen Mods im Spiel sind. Versuche es gleich noch einmal.",
     "Opening ROME VI": "ROME VI wird geöffnet",
     "This is taking longer than usual. The game may still be preparing its shaders.": "Das dauert länger als sonst. Das Spiel bereitet vielleicht noch seine Shader vor.",

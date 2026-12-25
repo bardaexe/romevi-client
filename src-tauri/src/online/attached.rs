@@ -373,6 +373,13 @@ pub(crate) fn asks_first() -> Result<Option<Vec<String>>, String> {
     if game.by_us {
         return Ok(None);
     }
+    // The game would close, and nobody would be left to start it again.
+    if crate::platform::ends_with(game.pid) {
+        return Err(msg_str!(
+            "The launcher you started the game with ends ROME VI together with the game, so the game can't restart into a server. Open ROME VI's launcher first, start the game again, then join."
+        )
+        .into());
+    }
     let found = game.found.as_ref().ok_or(msg_str!(
         "ROME VI is still looking which other mods are in the game. Try again in a moment."
     ))?;
