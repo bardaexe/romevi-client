@@ -21,6 +21,7 @@ vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknow
 // Rows of their own, with their own state.
 vi.mock("./language-row", () => ({ LanguageRow: () => null }))
 vi.mock("./site-consent", () => ({ SiteConsentRow: () => null }))
+vi.mock("./asset-consent", () => ({ AssetConsentRow: () => null }))
 vi.mock("@/features/bench/never-ask-row", () => ({ NeverAskShareRow: () => null }))
 
 /** Text as React writes it into markup. */

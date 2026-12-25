@@ -9,7 +9,7 @@ import type { BulkKind } from "./install"
 import type { Graphics, LaunchPreset } from "./launch"
 import type { Project } from "./library"
 import type { ModsView } from "./mods"
-import type { ProfilePrompt } from "./play"
+import type { AssetsPrompt, ProfilePrompt } from "./play"
 import type { MacRunner, ResponsibilityId } from "./settings"
 import type { SystemInfo } from "./system"
 
@@ -60,7 +60,8 @@ export interface Snapshot {
     /** On by default: strict handle checks in the sandbox that draws server pages (the game's ROMEVI_PAGES_STRICT_HANDLES); off for graphics drivers that crash it. */
     pages_strict_handles: boolean
     /** A server's streamed assets before Play: what the player allows, up to how many MB, and the most their cache keeps in GB. */
-    server_assets: { choice: ServerAssetsChoice; limit_mb: number; cache_gb: number }
+    /** `kept`: the player's kept answers about servers' files (src-tauri/src/online/asset_consent.rs), for Settings › Privacy. */
+    server_assets: { choice: ServerAssetsChoice; cache_gb: number; kept: AssetConsent[] }
     /** Settings › Voice: how the player talks and hears on servers with voice (src-tauri/src/settings/voice.rs). */
     voice: VoiceSettings
     /** The microphones and speakers Settings › Voice offers; empty off Windows. */
@@ -139,6 +140,8 @@ export interface Snapshot {
     progress: JobProgress | null
     log_lines: number
     import_error: string | null
+    /** The join waits for the player to say whether to download a server's files: the dialog shown above everything until answered. */
+    assets_prompt: AssetsPrompt | null
   }
   /** The game playing on a server, while one does (src-tauri/src/api/view/job.rs `PlayView`): a Join of another server switches there; null otherwise. */
   play: PlayState | null
@@ -181,6 +184,14 @@ export interface Snapshot {
   profile_prompt: ProfilePrompt | null
   /** The player's answers about servers' pages reaching sites on the web (src-tauri/src/online/sites.rs), for Settings › Privacy. */
   site_consent: ServerSites[]
+}
+
+/** One server's kept answer about its files: `server` is the key forget_assets takes; a yes holds while the server's files in all stay within `approved_bytes`. */
+export interface AssetConsent {
+  server: string
+  name: string
+  allow: boolean
+  approved_bytes: number
 }
 
 /** One server's answers about its pages reaching sites on the web: `server` is the key forget_site takes. */
@@ -234,7 +245,7 @@ export interface JobProgress {
 }
 
 /** What a server's streamed assets may download before Play. */
-export type ServerAssetsChoice = "always" | "up-to" | "never"
+export type ServerAssetsChoice = "ask" | "always" | "never"
 
 /** A microphone or speakers: Windows' endpoint id, and its name. */
 export interface AudioDevice {

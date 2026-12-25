@@ -28,6 +28,30 @@ export interface ProfileAnswer {
   dismiss: boolean
 }
 
+/**
+ * A join waits for the player to say whether to download a server's files
+ * (src-tauri/src/online/asset_prompt.rs). The server is named as the launcher knows it (the
+ * portal's listing, or its address), never by text the server sent.
+ */
+export interface AssetsPrompt {
+  id: string
+  /** The key the answer is kept under (forget_assets takes it). */
+  server: string
+  name: string
+  /** The bytes this PC lacks, in `files` files. */
+  download_bytes: number
+  files: number
+  /** The server's files in all. */
+  total_bytes: number
+  /** Free bytes on the drive the files go to; null when it cannot be read. */
+  free_bytes: number | null
+  /** The game asks, while it plays on the server (it shows the same question): no join to cancel. */
+  in_game: boolean
+}
+
+/** The player's answer: download (once, or remembered for the server with `remember`), join without them, or cancel the join. */
+export type AssetsChoice = "download" | "without" | "cancel"
+
 export interface PlayChoice {
   options: { title: string; detail: string }[]
   recommended: number | null
@@ -53,5 +77,7 @@ export type PlayAction =
   | { type: "join_local"; repo?: string | null }
   /** Starts the installed channel build into a server on the home network; refused when it does not answer. */
   | { type: "join_lan"; address: string; repo?: string | null }
+  /** The player's answer to the question before a join downloads a server's files. */
+  | { type: "assets_answer"; id: string; answer: AssetsChoice; remember: boolean }
   /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
   | { type: "play_single_player"; repo: string }
