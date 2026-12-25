@@ -221,6 +221,7 @@ const SHOTS = [
   },
   // A server asks for some of the player's profile: the prompt over Servers.
   { name: "servers-profile-prompt", platforms: ["windows"], query: "profileask=1", run: `(await store()).setView("servers")`, wait: 800 },
+  { name: "servers-assets-prompt", platforms: ["windows"], query: "assetsPrompt=1", run: `(await store()).setView("servers")`, wait: 800 },
   // A server's page (server-page.tsx): a row of the list opens it.
   {
     name: "servers-page",

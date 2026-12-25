@@ -295,6 +295,7 @@ export function snapshot(): Snapshot {
       log_lines: state.log.length,
       import_error: null,
       session: state.session,
+      assets_prompt: state.assetsPrompt,
     },
     updater: {
       state: update.state,

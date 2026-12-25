@@ -107,6 +107,11 @@ export function acceptTelemetryNotice(): Promise<null> {
   return act({ area: "settings", type: "accept_telemetry_notice" })
 }
 
+/** Forgets the player's kept answer about a server's files: the next join asks again. */
+export function forgetAssets(server: string): Promise<null> {
+  return act({ area: "settings", type: "forget_assets", server })
+}
+
 /** Forgets the player's answer about a site for a server's pages (every answer for that server with none). */
 export function forgetSite(server: string, site: string | null): Promise<null> {
   return act({ area: "settings", type: "forget_site", server, site })

@@ -310,11 +310,17 @@ fn shared<'a>(fields: &'a [String], answer: &Answer) -> Vec<&'a str> {
         .collect()
 }
 
-/// The window shows what changed, and comes to the front for a new prompt (or goes back among
-/// the other windows when none is left).
-fn changed() {
+/// Whether the launcher has a window to ask the player in (not `romevi cli`).
+pub(super) fn has_window() -> bool {
+    APP.get().is_some()
+}
+
+/// The window shows what changed, and comes to the front for a new prompt, a profile prompt or
+/// the question before a join downloads a server's files ([`super::asset_prompt`]), or goes back
+/// among the other windows when none is left.
+pub(super) fn changed() {
     let Some(app) = APP.get() else { return };
-    let asking = current().is_some();
+    let asking = current().is_some() || super::asset_prompt::current().is_some();
     let raise = {
         let mut book = book();
         let was = std::mem::replace(&mut book.raised, asking);

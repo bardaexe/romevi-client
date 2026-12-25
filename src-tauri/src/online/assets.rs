@@ -13,8 +13,9 @@
 //! deleted, and three in a row stop the download. The game checks every file again before it
 //! gives it to the game, so what this writes is never trusted on its own.
 //!
-//! What the player allows (Settings › Online): always, up to a size, or never. "Never", or a
-//! download over the size, starts the game with `ROMEVI_ASSETS=never`: it then takes none.
+//! What the player allows (Settings › Storage): ask (the default: the player is told the size and
+//! confirms, [`super::asset_consent`]), always, or never. "Never", or an answer to join without
+//! them, starts the game with `ROMEVI_ASSETS=never`: it then takes none.
 
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -41,9 +42,10 @@ pub(crate) const NEVER: &str = "never";
 /// What the player allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
+    /// The player is asked before a server's files are downloaded, unless they answered for that
+    /// server already.
+    Ask,
     Always,
-    /// Up to this many MiB a server.
-    UpTo(u64),
     Never,
 }
 

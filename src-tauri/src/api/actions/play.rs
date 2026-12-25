@@ -56,6 +56,10 @@ pub(crate) enum PlayAction {
     /// The player agreed to what the last join asked: that the game another launcher started restarts,
     /// without their other mods if there are any. The join is asked for again.
     HoldModsBack,
+    /// The player's answer to the question before a join downloads a server's files
+    /// (online/asset_prompt.rs): download (once, or kept for the server with `remember`), join
+    /// without them, or cancel the join.
+    AssetsAnswer(crate::online::asset_prompt::Reply),
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json
     /// `single_player`): its options, settings, keys and shader cache as for Join.
@@ -96,12 +100,15 @@ pub(crate) const NEEDS_TELEMETRY_NOTICE: &str =
     msg_str!("Read and accept what ROME VI records on servers first.");
 
 impl App {
+    /// Play on open is done with: no countdown starts a game.
+    fn cancel_autoplay(&mut self) -> Value {
+        self.jobs.autoplay = crate::app::autoplay::Autoplay::Off;
+        Value::Null
+    }
+
     pub(super) fn act_play(&mut self, action: PlayAction, ctx: Ctx) -> Result<Outcome, String> {
         let value = match action {
-            PlayAction::CancelAutoplay => {
-                self.jobs.autoplay = crate::app::autoplay::Autoplay::Off;
-                Value::Null
-            }
+            PlayAction::CancelAutoplay => self.cancel_autoplay(),
             PlayAction::ServerInfo { id } => json!(crate::online::servers::by_id(&id)?),
             PlayAction::JoinServer { id, repo } => self.join_listed(&id, repo.as_deref())?,
             PlayAction::JoinLocal { repo } => {
@@ -110,6 +117,7 @@ impl App {
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
             PlayAction::LeaveServer => self.leave_server()?,
             PlayAction::HoldModsBack => json!(crate::online::attached::agree()),
+            PlayAction::AssetsAnswer(reply) => self.answer_assets(&reply),
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());
