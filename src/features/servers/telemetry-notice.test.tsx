@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, expect, it, vi } from "vitest"
 import { t } from "@/i18n"
-import { joinLan, joinLocal, joinServer } from "./connect-link"
+import { joinAddress, joinLan, joinLocal, joinServer } from "./connect-link"
 import { accept, askTelemetryNotice, NoticeDialog, TelemetryNotice, useTelemetryNotice } from "@/features/shared/telemetry-notice"
 
 const state = vi.hoisted(() => ({
@@ -31,7 +31,7 @@ vi.mock("@/api/play", () => {
     api.joins.push(where)
     return { next: api.accepted ? "started" : "telemetry_notice" }
   }
-  return { joinServer: join("listed"), joinLocal: join("local"), joinLan: join("lan"), getServerInfo: vi.fn() }
+  return { joinServer: join("listed"), joinLocal: join("local"), joinLan: join("lan"), joinAddress: join("address"), getServerInfo: vi.fn() }
 })
 // Portals are not emitted by server rendering: keep the dialog's own parts.
 vi.mock("@/components/ui/dialog", () => ({
@@ -62,6 +62,7 @@ it.each([
   ["listed", () => joinServer("id", "Joining")],
   ["local", () => joinLocal("Joining")],
   ["lan", () => joinLan("192.0.2.4:46060", "Joining")],
+  ["address", () => joinAddress("play.example.com:46060", null, "Joining")],
 ])("a %s join waits for the notice, and goes on once it is accepted", async (where, join) => {
   const joining = join()
   await asked()

@@ -89,10 +89,28 @@ pub(crate) async fn local_server() -> Result<Option<crate::online::local::LocalS
 }
 
 /// The ROME VI servers on the home network and this PC (romevi/lan.rs): what answers within
-/// about half a second, off the window's thread.
+/// about half a second, off the window's thread. Their portal pages come as [`local_server`]'s.
 #[tauri::command]
 pub(crate) async fn lan_servers() -> Result<Vec<crate::online::local::LocalServer>, String> {
-    tauri::async_runtime::spawn_blocking(crate::online::lan::find)
+    tauri::async_runtime::spawn_blocking(crate::online::lan::find_for_list)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Direct connect: what the player's text leads to (online/direct.rs), off the window's thread
+/// and not under the launcher's lock. Nothing is joined and nothing of the player's sent.
+#[tauri::command]
+pub(crate) async fn look_at_address(text: String) -> Result<crate::online::direct::Found, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::online::direct::look(&text))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::core::i18n::localize(&error))
+}
+
+/// The addresses Direct connect joined last, the newest first; they are on this PC only.
+#[tauri::command]
+pub(crate) async fn recent_addresses() -> Result<Vec<crate::online::direct::Recent>, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::direct::recent)
         .await
         .map_err(|error| error.to_string())
 }

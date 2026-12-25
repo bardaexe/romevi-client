@@ -77,10 +77,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const list = (servers: ServerListing[] = []) =>
+const list = (servers: ServerListing[] = [], network: LocalServer[] = []) =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <ServerList servers={servers} at={Date.now()} error={null} busy={false} load={async () => undefined} local={useLocalServer.getState().server} />
+      <ServerList servers={servers} at={Date.now()} error={null} busy={false} load={async () => undefined} local={useLocalServer.getState().server} network={network} />
     </TooltipProvider>,
   )
 
@@ -177,6 +177,18 @@ it("the same server in the portal's list shows once, under On this PC", () => {
   useLocalServer.setState({ server: { ...mine, id: ID } })
   html = list([row, other])
   expect(html).toContain("203.0.113.10")
+})
+
+it("a server on this network with its portal page shows once, there, with its logo and page", () => {
+  const near = { ...listed, address: "192.168.1.20:46060" }
+  const html = list([row, other], [near])
+  const entry = html.slice(html.indexOf("On this network"), html.indexOf("Leonida Freeroam"))
+  expect(entry).toContain('src="https://portal.example/api/v1/public/servers/icon.png"')
+  expect(entry).toContain('aria-label="Vice Roleplay"')
+  expect(entry).toContain("192.168.1.20:46060")
+  expect(html).not.toContain("203.0.113.10")
+  // One whose page is not known hides nothing: what it names itself is only a claim.
+  expect(list([row, other], [{ ...near, page: null }])).toContain("203.0.113.10")
 })
 
 it("the page of the server on this PC shows its portal page, this PC's numbers, and Join", () => {

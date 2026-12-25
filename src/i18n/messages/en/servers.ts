@@ -135,6 +135,34 @@ export default {
     title: "On this network",
     line: "On your home network",
   },
+  /** Direct connect: a server joined by its address or link (direct-connect.tsx). */
+  direct: {
+    title: "Direct connect",
+    text: "Join a server by its address, or paste its link.",
+    field: "Address or link of the server",
+    /** Under the field, while nothing was typed or failed. */
+    port: "localhost, an IP address or a name all work. Without a port, 46060 is used.",
+    leaves: "You leave {from} when you join.",
+    looking: "Looking for the server…",
+    recent: "Joined before",
+    forget: "Forget {address}",
+    /** In "Switching to {name}…" when only the server's link is known. */
+    server: "the server",
+    fingerprint: "Fingerprint",
+    before: "Fingerprint before",
+    now: "Fingerprint now",
+    compare: "To be sure, ask the owner: \"romevi-server server-key\" shows the server's key, which begins with this fingerprint.",
+    joinAnyway: "Join anyway",
+    unknown: {
+      title: "ROME VI can't check who runs this server",
+      text: "It does not name a page on the ROME VI portal. Join only if you got this address from somebody you trust. The launcher remembers the server and warns you if it changes.",
+    },
+    changed: {
+      title: "This server's identity changed",
+      text: "It is not the server you joined at this address before. The owner may have set it up anew, or somebody else is answering there. Ask the owner before you join.",
+      noPortal: "It no longer names its page on the ROME VI portal, so ROME VI can't check who runs it. Ask the owner before you join.",
+    },
+  },
   pickServer: "ROME VI plays online: pick a server and press Join.",
   page: {
     back: "Server list",

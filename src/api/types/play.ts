@@ -36,5 +36,9 @@ export type PlayAction =
   | { type: "join_lan"; address: string; repo?: string | null }
   /** The player's answer to the question before a join. */
   | ({ type: "join_answer" } & JoinReply)
+  /** Starts it into the server just looked at there; `agreed`: the fingerprint the player said yes to. */
+  | { type: "join_address"; address: string; agreed: string | null; repo?: string | null }
+  /** Takes an address off Direct connect's list. */
+  | { type: "forget_address"; address: string }
   /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
   | { type: "play_single_player"; repo: string }

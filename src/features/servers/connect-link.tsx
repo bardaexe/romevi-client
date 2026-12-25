@@ -5,7 +5,7 @@ import { Users } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { onLink, takeLink } from "@/api/links"
-import { getServerInfo, joinLan as sendJoinLan, joinLocal as sendJoinLocal, joinServer as sendJoinServer } from "@/api/play"
+import { getServerInfo, joinAddress as sendJoinAddress, joinLan as sendJoinLan, joinLocal as sendJoinLocal, joinServer as sendJoinServer } from "@/api/play"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
@@ -32,6 +32,11 @@ export async function joinLocal(starting: string): Promise<boolean> {
 /** The same for a server on the home network (join_lan in api/actions/joins.rs). */
 export async function joinLan(address: string, starting: string): Promise<boolean> {
   return startJoin(() => sendJoinLan(address), starting)
+}
+
+/** The same for the server Direct connect found at an address (join_address in api/actions/joins.rs). */
+export async function joinAddress(address: string, agreed: string | null, starting: string): Promise<boolean> {
+  return startJoin(() => sendJoinAddress(address, agreed), starting)
 }
 
 async function startJoin(join: () => Promise<PlayNext>, starting: string): Promise<boolean> {

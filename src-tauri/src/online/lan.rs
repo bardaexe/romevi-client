@@ -193,7 +193,7 @@ fn server(from: IpAddr, found: Found) -> Option<LocalServer> {
     let mut server = super::local::joinable(found.port, found.info)?;
     server.address = SocketAddr::new(from.to_canonical(), found.port).to_string();
     server.key = Some(found.key.to_ascii_lowercase());
-    Some(super::local::with_page(server, None))
+    Some(server)
 }
 
 /// The hosts the question goes to: this PC, the limited broadcast (Windows sends it out of one
@@ -225,8 +225,22 @@ fn targets(subnets: &[Subnet]) -> Vec<SocketAddr> {
         .collect()
 }
 
-/// The servers that answer within [`LISTEN_FOR`]; blocks that long.
+/// The servers on this network to join, each by the portal id it names; blocks for
+/// [`LISTEN_FOR`].
 pub(crate) fn find() -> Vec<LocalServer> {
+    let named = |server| super::local::with_page(server, None);
+    answers().into_iter().map(named).collect()
+}
+
+/// [`find`] for Servers: with their portal pages, as far as they are known
+/// ([`super::local::for_list`]).
+pub(crate) fn find_for_list() -> Vec<LocalServer> {
+    let shown = super::local::for_list;
+    answers().into_iter().map(shown).collect()
+}
+
+/// The servers that answer within [`LISTEN_FOR`], by their local ids; blocks that long.
+pub(super) fn answers() -> Vec<LocalServer> {
     let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else {
         return Vec::new();
     };

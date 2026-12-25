@@ -5,7 +5,7 @@
 // local_server, lan_servers).
 
 import { backend } from "./backend"
-import type { LocalServer, ServerPage } from "./types/online"
+import type { AddressFound, LocalServer, RecentAddress, ServerPage } from "./types/online"
 
 /** A page of the portal's public server list (main.rs public_servers); errors are sentences. */
 export async function publicServers(query: string, offset = 0): Promise<ServerPage> {
@@ -20,4 +20,14 @@ export async function localServer(): Promise<LocalServer | null> {
 /** The ROME VI servers on the home network and this PC (main.rs lan_servers): what answers within about half a second. */
 export async function lanServers(): Promise<LocalServer[]> {
   return (await backend()).lanServers()
+}
+
+/** What an address or link leads to (online/direct.rs): nothing is joined, and nothing of the player's sent. Errors are sentences. */
+export async function lookAtAddress(text: string): Promise<AddressFound> {
+  return (await backend()).lookAtAddress(text)
+}
+
+/** The addresses Direct connect joined last, the newest first. */
+export async function recentAddresses(): Promise<RecentAddress[]> {
+  return (await backend()).recentAddresses()
 }

@@ -79,7 +79,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        game-settings-rules.test.ts, key-capture.ts, key-capture.test.ts,
        launch-options.tsx, shaders-settings.tsx)
      src/features/library/custom-build.ts
-     src/features/servers/ (connect-link.tsx, discord-join.ts, discord-join.test.ts,
+     src/features/servers/ (connect-link.tsx, direct-connect.tsx, direct-connect.test.tsx,
+       direct-connect-dialog.tsx, discord-join.ts, discord-join.test.ts,
        leave-button.tsx, server-list.ts, server-list.test.ts, local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, permissions-prompt.tsx,
        permissions-prompt.test.tsx, permission-row.tsx, server-words.tsx, server-page.tsx, servers-view.tsx,
        switch-dialog.tsx)

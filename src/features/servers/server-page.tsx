@@ -12,7 +12,7 @@ import { Badge, Card, Country, LiveDot, Picture, ServerIcon } from "@/components
 import { formatNumber, intlLocale, useT } from "@/i18n"
 import { PAGE_COLUMN } from "@/lib/layout"
 import { countryName, webLink } from "@/lib/regions"
-import type { ServerJoinable } from "@/lib/types"
+import type { LocalServer, ServerJoinable } from "@/lib/types"
 import { isOverlay } from "@/lib/shell"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
@@ -35,13 +35,15 @@ type Loaded = { id: string; server: ServerJoinable | null; error: string | null 
  *
  * `local`: the page of the server running on this PC when this is it (local-server.ts), with its
  * own players and slots; Join starts the game into this PC, and the portal is not asked again.
+ * `lan`: the same for a server on this network (network.tsx).
  */
-export function ServerPage({ id, local = null }: { id: string; local?: ServerJoinable | null }) {
+export function ServerPage({ id, local = null, lan = null }: { id: string; local?: ServerJoinable | null; lan?: LocalServer | null }) {
   const t = useT()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const isLocal = local !== null
+  const near = local ?? lan?.page ?? null
+  const isNear = near !== null
   useEffect(() => {
-    if (isLocal) return
+    if (isNear) return
     let live = true
     const load = () =>
       getServerInfo(id)
@@ -54,8 +56,8 @@ export function ServerPage({ id, local = null }: { id: string; local?: ServerJoi
       live = false
       window.clearInterval(timer)
     }
-  }, [id, isLocal])
-  const current = local ? { id, server: local, error: null } : loaded?.id === id ? loaded : null
+  }, [id, isNear])
+  const current = near ? { id, server: near, error: null } : loaded?.id === id ? loaded : null
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -73,7 +75,7 @@ export function ServerPage({ id, local = null }: { id: string; local?: ServerJoi
             <Empty title={t("servers.page.notFound.title")} body={current.error ?? t("servers.page.notFound.body")} />
           </Card>
         ) : (
-          <View server={current.server} local={local !== null} />
+          <View server={current.server} local={local !== null} lan={lan?.address} />
         )}
       </div>
     </div>
@@ -90,11 +92,12 @@ function Back() {
   )
 }
 
-/** `local`: the server running on this PC, joined there (join_local). */
-function View({ server, local = false }: { server: ServerJoinable; local?: boolean }) {
+/** `local`: the server running on this PC, joined there (join_local); `lan`: the address of one on this
+ * network, joined there (join_lan). */
+function View({ server, local = false, lan }: { server: ServerJoinable; local?: boolean; lan?: string }) {
   const t = useT()
   const portal = useStore((s) => s.snap?.brand.portal ?? null)
-  const here = useStore((s) => playingHere(s.snap?.play ?? null, local ? null : server.id))
+  const here = useStore((s) => playingHere(s.snap?.play ?? null, local ? null : server.id, lan))
   const country = countryName(server.region)
   const running = server.online && !!server.address && !!server.port
   const full = running && server.max_players ? server.players / server.max_players : 0
@@ -116,7 +119,7 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
           <h1 className="font-display text-title font-semibold tracking-[-0.02em] break-words text-fg">{server.name}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-secondary text-fg-3">
             <span className="inline-flex items-center gap-1.5">
-              <LiveDot live={server.online} /> {local ? t("servers.local.line") : server.online ? t("servers.page.online") : t("servers.page.offline")}
+              <LiveDot live={server.online} /> {local ? t("servers.local.line") : lan ? t("servers.lan.line") : server.online ? t("servers.page.online") : t("servers.page.offline")}
             </span>
             <span>{t("servers.by", { owner: server.owner })}</span>
             {country && <Country code={server.region} />}
@@ -159,7 +162,7 @@ function View({ server, local = false }: { server: ServerJoinable; local?: boole
         <div className="order-first flex flex-col gap-6 @3xl:order-none">
           <Card className="flex flex-col gap-2 p-4">
             {running ? (
-              <JoinButton id={local ? null : server.id} name={server.name} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
+              <JoinButton id={local ? null : server.id} lan={lan} name={server.name} full={server.max_players > 0 && server.players >= server.max_players} size="lg" className="w-full" />
             ) : (
               <Button variant="primary" size="lg" className="w-full" disabled>
                 {t("servers.page.offline")}

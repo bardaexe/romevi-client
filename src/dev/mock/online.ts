@@ -4,7 +4,7 @@
 // The portal in the mock: the server list, the server on this PC and the account.
 
 import type { ProfileField, ProfileShares } from "@/api/types/permissions"
-import type { Account, LocalServer, Remembered, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
+import type { Account, AddressFound, AddressQuestion, LocalServer, RecentAddress, Remembered, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
 import { socialThen } from "./social"
 import { changed, state } from "./state"
 
@@ -86,6 +86,35 @@ export function mockLan(): LocalServer[] {
   return [{ id: "local-7a1c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "192.168.1.20:46060", port: 46060, name: "Living room", mode: "free-roam", players: 2, capacity: 8, page: null }]
 }
 
+/** The addresses Direct connect joined before in the mock (online/direct.rs). */
+let mockRecent: RecentAddress[] = [
+  { address: "26.41.7.112:46060", name: "Friday night" },
+  { address: "play.example.com:46061", name: "Vice Roleplay test" },
+]
+
+export const mockForgetAddress = (address: string) => {
+  mockRecent = mockRecent.filter((known) => known.address !== address)
+}
+
+export function mockJoinedAddress(address: string) {
+  const name = mockRecent.find((known) => known.address === address)?.name ?? "Friday night"
+  mockForgetAddress(address)
+  mockRecent = [{ address, name }, ...mockRecent]
+}
+
+/** Direct connect in the mock: a link names Vice Roleplay; `off…` gives no answer, `new…` a server
+ * nobody vouches for, `other…` one whose key changed; anything else answers. */
+async function mockLook(text: string): Promise<AddressFound> {
+  await waited()
+  const typed = text.replace(/\s|^https?:\/\//g, "")
+  if (typed.includes("/")) return { kind: "listed", id: "1" }
+  const address = typed.includes(":") ? typed : `${typed}:46060`
+  if (typed.startsWith("off")) throw `No answer from ${address} within 5 seconds. If the server runs, the firewall on its PC may block it: Windows has to allow romevi-server there on private and on public networks.`
+  const fingerprint = "3fa9 c1d2 e5b6 a798"
+  const question: AddressQuestion | null = typed.startsWith("new") ? { why: "unknown", fingerprint } : typed.startsWith("other") ? { why: "changed", fingerprint, before: "8877 6655 4433 2211" } : null
+  return { kind: "server", address, name: "Friday night", mode: "free-roam", players: 2, capacity: 8, question }
+}
+
 /** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, account_*, profile_shares). */
 export const online = {
   publicServers: async (query: string, offset: number): Promise<ServerPage> => {
@@ -100,6 +129,8 @@ export const online = {
   }),
   localServer: async (): Promise<LocalServer | null> => mockLocal(),
   lanServers: async (): Promise<LocalServer[]> => mockLan(),
+  lookAtAddress: mockLook,
+  recentAddresses: async (): Promise<RecentAddress[]> => mockRecent,
   // ?link=<id> previews a romevi://connect link that started the launcher; ?join=<id> a Join in Discord.
   takeLink: async (): Promise<ServerLink | null> => {
     const query = new URLSearchParams(location.search)

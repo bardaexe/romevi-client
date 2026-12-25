@@ -20,6 +20,8 @@
 //! - [`links`]: `romevi://` links from the website.
 //! - [`local`]: a server running on this PC, found without the portal.
 //! - [`lan`]: servers on the home network (and this PC, any port), found without the portal.
+//! - [`direct`], [`typed`]: Direct connect: a server joined by the address the player typed.
+//! - [`ways`]: the way to a server known by its portal id: this PC, this network, the portal.
 //! - [`join`]: the game's private pipe, and the joins it asks for.
 //! - [`sign_in`]: joining a server: the portal join ticket, the server sign-in and lease.
 //! - [`switch`]: switching servers while the game runs, on the game's pipe.
@@ -59,6 +61,7 @@ mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod connection;
+pub(crate) mod direct;
 pub(crate) mod goodbye;
 pub(crate) mod guard;
 pub(crate) mod join;
@@ -92,7 +95,9 @@ mod stun;
 pub(crate) mod switch;
 pub(crate) mod tickets;
 pub(crate) mod to_front;
+mod typed;
 pub(crate) mod vouched;
+pub(crate) mod ways;
 pub(crate) mod wishes;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]

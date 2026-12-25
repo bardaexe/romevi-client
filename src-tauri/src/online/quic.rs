@@ -18,8 +18,8 @@
 //! signature made with it, so a server that copied another's certificate without its private key
 //! is refused too. [`Trust::Key`] is the key the ROME VI portal vouches for (its server list and
 //! page, and its join answer); [`Trust::Loopback`] takes any key, only for `127.0.0.1` and `::1`
-//! ("On this PC"), and reports the key it saw. A server elsewhere without a key is never
-//! contacted.
+//! ("On this PC"), and reports the key it saw. A server elsewhere without a key is never joined;
+//! [`Trust::Shown`] only looks at one, for Direct connect to pin the key it shows.
 //!
 //! **Runtime.** quinn runs on a tokio runtime of the launcher's own with one worker thread
 //! (`romevi-quic`); the functions here block the calling thread, as the TCP code before did. One
@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use quinn::{ConnectionError, ReadError, TransportErrorCode, VarInt, WriteError};
+use quinn::{ReadError, VarInt, WriteError};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -51,8 +51,6 @@ pub(crate) const ALPN: &[u8] = b"romevi/1";
 pub(crate) const SERVER_NAME: &str = "romevi.server";
 /// The longest line either side sends (the session protocol's frame limit).
 pub(crate) const FRAME_LIMIT: usize = 8192;
-/// TLS alert `no_application_protocol` as a QUIC error: the server speaks another layout.
-const NO_APPLICATION_PROTOCOL: u8 = 120;
 /// Silence that ends a connection (the server's own limit too).
 const IDLE: Duration = Duration::from_secs(5);
 /// How often QUIC itself tells the server the launcher is there, between requests.
@@ -63,13 +61,6 @@ const KEY_LEN: usize = 32;
 const HEX_DIGITS_PER_BYTE: usize = 2;
 /// How much of a stream is read at a time, in bytes.
 const READ_CHUNK: usize = 4096;
-/// The server's close code: this player is banned.
-const CLOSED_BANNED: u64 = 2;
-/// The server's close code: it is restarting or shutting down.
-const CLOSED_RESTARTING: u64 = 6;
-/// The server's close code: it is full.
-const CLOSED_BUSY: u64 = 7;
-
 /// A server's key: SHA-256 of its certificate's SubjectPublicKeyInfo.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Key([u8; KEY_LEN]);
@@ -129,83 +120,9 @@ pub(crate) enum Trust {
     Key(Key),
     /// Any key, for a loopback address only ("On this PC"); the key seen is reported.
     Loopback,
-}
-
-/// Why a connection could not be made, or ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Failure {
-    /// No answer on UDP within the time given.
-    TimedOut,
-    /// The server's key is not the one pinned, or it could not prove it holds it.
-    Identity,
-    /// The server speaks another ALPN: a newer layout than this launcher knows.
-    Version,
-    /// The server refused the connection (too many connections, or too many from this address).
-    Refused,
-    /// [`Trust::Loopback`] for an address that is not loopback.
-    NotLoopback,
-    /// The server closed the connection with this code (session protocol 17's close codes).
-    Closed(u64),
-    /// A sentence for the player as it is (the server did not answer, or not in time).
-    Said(String),
-    /// Anything else, in English.
-    Other(String),
-}
-
-impl Failure {
-    fn of(error: &ConnectionError) -> Self {
-        match error {
-            ConnectionError::TimedOut => Self::TimedOut,
-            ConnectionError::ConnectionClosed(close)
-                if close.error_code == TransportErrorCode::crypto(NO_APPLICATION_PROTOCOL) =>
-            {
-                Self::Version
-            }
-            ConnectionError::ConnectionClosed(close)
-                if close.error_code == TransportErrorCode::CONNECTION_REFUSED =>
-            {
-                Self::Refused
-            }
-            ConnectionError::VersionMismatch => Self::Version,
-            ConnectionError::ApplicationClosed(close) => Self::Closed(close.error_code.into()),
-            other => Self::Other(other.to_string()),
-        }
-    }
-
-    /// The sentence for the player.
-    pub(crate) fn message(&self, address: SocketAddr) -> String {
-        match self {
-            Self::TimedOut => msg!(
-                "Could not reach the server at {address} (timed out). It may be off, or its UDP port is not open to the internet. Some networks block UDP."
-            ),
-            Self::Identity => identity_mismatch(),
-            Self::Version => {
-                msg_str!("Update the ROME VI launcher to join this server.").to_owned()
-            }
-            Self::Refused | Self::Closed(CLOSED_BUSY) => {
-                msg_str!("The server is busy. Try again in a moment.").to_owned()
-            }
-            Self::Closed(CLOSED_BANNED) => msg_str!("You are banned from this server.").to_owned(),
-            Self::Closed(CLOSED_RESTARTING) => {
-                msg_str!("The server is restarting or shutting down. Try again in a moment.")
-                    .to_owned()
-            }
-            Self::Closed(_) => msg_str!("The server closed the connection.").to_owned(),
-            Self::Said(text) => text.clone(),
-            Self::NotLoopback | Self::Other(_) => {
-                let error = match self {
-                    Self::Other(error) => error.as_str(),
-                    _ => "not a server on this PC",
-                };
-                msg!("Could not reach the server: {error}")
-            }
-        }
-    }
-}
-
-/// What a player sees when a server's key is not the one the portal lists.
-pub(crate) fn identity_mismatch() -> String {
-    msg_str!("This server's identity does not match what the ROME VI portal lists. You were not connected. Try again in a minute; if it stays, tell the server's owner.").to_owned()
+    /// Any key, anywhere, only to look at a server ([`super::direct`]): nothing of the player's
+    /// goes over such a connection. What is joined after it is pinned to the key seen.
+    Shown,
 }
 
 // ---- Runtime and endpoints -----------------------------------------------------------------
@@ -418,6 +335,7 @@ impl Link {
             Trust::Key(key) => Some(key),
             Trust::Loopback if address.ip().is_loopback() => None,
             Trust::Loopback => return Err(Failure::NotLoopback),
+            Trust::Shown => None,
         };
         let endpoint = endpoint(address).map_err(|error| Failure::Other(error.to_string()))?;
         Self::connect_on(&endpoint, address, pinned, timeout)
@@ -482,9 +400,14 @@ impl Link {
         })
     }
 
-    /// The server's key: the one pinned, or the one seen on loopback.
+    /// The server's key: the one pinned, or the one seen.
     pub(crate) fn key(&self) -> Key {
         self.key
+    }
+
+    /// Where the connection goes.
+    pub(crate) fn address(&self) -> SocketAddr {
+        self.address
     }
 
     /// A new stream, whose exchanges each give up after `timeout`.
@@ -594,9 +517,13 @@ impl Line {
 }
 
 mod data;
+mod failure;
+
+pub(crate) use failure::{identity_changed, identity_mismatch, Failure};
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use super::failure::{CLOSED_BANNED, CLOSED_BUSY, CLOSED_RESTARTING};
     use super::*;
     use std::sync::atomic::AtomicUsize;
 

@@ -68,6 +68,8 @@ pub(crate) fn run() {
             crate::api::commands::remembered,
             crate::api::commands::local_server,
             crate::api::commands::lan_servers,
+            crate::api::commands::look_at_address,
+            crate::api::commands::recent_addresses,
             crate::api::commands::social,
             crate::api::commands::account_status,
             crate::api::commands::account_sign_in,

@@ -78,6 +78,17 @@ export function joinAnswer(reply: JoinReply): Promise<null> {
   return act({ area: "play", type: "join_answer", ...reply })
 }
 
+/** Starts the installed channel build into the server `lookAtAddress` just found at `address`; `agreed`: the
+ * fingerprint the player said yes to, where they had to be asked. */
+export function joinAddress(address: string, agreed: string | null, repo?: string | null): Promise<PlayNext> {
+  return act({ area: "play", type: "join_address", address, agreed, repo })
+}
+
+/** Takes an address, and what is known of its server, off Direct connect's list. */
+export function forgetAddress(address: string): Promise<null> {
+  return act({ area: "play", type: "forget_address", address })
+}
+
 /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
 export function playSinglePlayer(repo: string): Promise<PlayNext> {
   return act({ area: "play", type: "play_single_player", repo })

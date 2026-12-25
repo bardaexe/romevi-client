@@ -56,6 +56,8 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
         "clipboard" => told(copy(&handle, argument(&args, "text")?)),
         "lan_servers" => told(commands::lan_servers().await),
         "local_server" => told(commands::local_server().await),
+        "look_at_address" => told(commands::look_at_address(argument(&args, "text")?).await),
+        "recent_addresses" => told(commands::recent_addresses().await),
         "log" => {
             let (from, repo) = (argument(&args, "from")?, argument(&args, "repo")?);
             told(commands::log(from, repo, handle).await)

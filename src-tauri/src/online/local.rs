@@ -59,8 +59,8 @@ const VARIANT_BYTE: usize = 8;
 const NOT_RFC_VARIANT: u8 = 0x7f;
 /// A sign-in key in hex is this many characters.
 const SIGN_IN_KEY_HEX_LEN: usize = 64;
-/// The most server pages kept at once.
-const PAGES_KEPT: usize = 8;
+/// The most server pages kept at once: more than one look at the network finds.
+const PAGES_KEPT: usize = 64;
 
 /// A server on this PC that the game can join, as Servers shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -77,7 +77,7 @@ pub struct LocalServer {
     pub players: u32,
     pub capacity: u32,
     /// Its page on the portal, when it names a portal id that the portal lists: what its owner
-    /// set there, with this server's own players, slots and address (`127.0.0.1`), and online.
+    /// set there, with this server's own players, slots and address, and online.
     pub page: Option<Joinable>,
     /// `ROMEVI_SERVER_WORLD` for it: its portal id's ([`super::servers::world_of`]) or its
     /// sign-in key's ([`world_of_key`]).
@@ -143,11 +143,15 @@ pub(super) fn joinable(port: u16, info: super::join::ServerInfo) -> Option<Local
     })
 }
 
-/// Whether the portal's page for the id a server on this PC names can be that server. This only
-/// catches a contradiction: the portal reaching the server with that id on another port. (Join
-/// checks the server key itself.)
+/// Whether the portal's page for the id a server on this PC or this network names can be that
+/// server. This only catches a contradiction: the portal listing another key for that id, or,
+/// where the key is not known, reaching the server with that id on another port. (Join checks the
+/// server key itself.)
 fn plausible(server: &LocalServer, page: &Joinable) -> bool {
-    !(page.online && page.port.is_some_and(|port| port != server.port))
+    match (&server.key, &page.key) {
+        (Some(shown), Some(listed)) => shown.eq_ignore_ascii_case(listed),
+        _ => !(page.online && page.port.is_some_and(|port| port != server.port)),
+    }
 }
 
 /// The server as Servers shows it and Join starts into it, given the portal's page for the id
@@ -169,7 +173,8 @@ pub(crate) fn with_page(mut server: LocalServer, page: Option<Joinable>) -> Loca
     if let Some(mut page) = page.filter(|page| page.id == server.id) {
         page.players = server.players;
         page.max_players = server.capacity;
-        page.address = Some(Ipv4Addr::LOCALHOST.to_string());
+        let address = server.address.parse::<SocketAddr>().ok();
+        page.address = address.map(|address| address.ip().to_string());
         page.port = Some(server.port);
         page.online = true;
         if !page.name.trim().is_empty() {
@@ -219,7 +224,7 @@ impl Pages {
         if !stale {
             return (pages[id].page.clone(), false);
         }
-        // Only the server on this PC is kept: a handful at most.
+        // Only servers on this PC and this network are kept.
         if pages.len() >= PAGES_KEPT && !pages.contains_key(id) {
             pages.clear();
         }
@@ -260,11 +265,16 @@ pub(crate) fn probe(port: u16) -> Option<LocalServer> {
     joinable(port, info)
 }
 
+/// The first server on this PC that answers on `ports`, by its local id.
+pub(super) fn answers(ports: &[u16]) -> Option<LocalServer> {
+    ports.iter().find_map(|&port| probe(port))
+}
+
 /// The first server on this PC that answers on `ports`, with the portal page kept for the id it
 /// names (none is looked up): what Join starts into. Blocks for at most [`PROBE_TIMEOUT`] a step
 /// per port.
 pub(crate) fn find(ports: &[u16]) -> Option<LocalServer> {
-    let server = ports.iter().find_map(|&port| probe(port))?;
+    let server = answers(ports)?;
     let page = server.claimed.as_deref().and_then(|id| pages().kept(id));
     Some(with_page(server, page))
 }
@@ -272,12 +282,17 @@ pub(crate) fn find(ports: &[u16]) -> Option<LocalServer> {
 /// [`find`] for Servers: a page not kept yet, or kept too long, is looked up on a thread of its
 /// own, so this look never waits for the portal; the next look shows what it found.
 pub(crate) fn find_for_list(ports: &[u16]) -> Option<LocalServer> {
-    let server = ports.iter().find_map(|&port| probe(port))?;
+    answers(ports).map(for_list)
+}
+
+/// `server` as Servers shows it: with its portal page as far as it is known, looked up on a
+/// thread of its own when it is time to.
+pub(super) fn for_list(server: LocalServer) -> LocalServer {
     let page = server
         .claimed
         .clone()
         .and_then(|id| look_up(pages(), &id, Instant::now(), spawn_lookup));
-    Some(with_page(server, page))
+    with_page(server, page)
 }
 
 /// The page kept for `id`; `fetch` starts a lookup when [`Pages::get`] says to.
@@ -528,6 +543,28 @@ mod tests {
         let mut other = portal_page();
         other.id = "0193b3f2-7c1a-7d2e-9f00-000000000000".into();
         assert_eq!(with_page(claiming(Some(ID)), Some(other)).page, None);
+    }
+
+    #[test]
+    fn a_page_with_another_key_is_never_a_network_servers() {
+        let on_network = || LocalServer {
+            address: "192.168.1.20:46060".into(),
+            key: Some(KEY.into()),
+            ..claiming(Some(ID))
+        };
+        let mut page = portal_page();
+        page.online = true;
+        // Its router shows another port outside; the key says it is the same server.
+        page.port = Some(30120);
+        page.key = Some(KEY.to_uppercase());
+        let shown = with_page(on_network(), Some(page.clone()));
+        assert_eq!(shown.id, ID);
+        let address = shown.page.unwrap().address;
+        assert_eq!(address.as_deref(), Some("192.168.1.20"));
+        page.port = Some(46060);
+        page.key = Some(KEY.replace('8', "9"));
+        let shown = with_page(on_network(), Some(page));
+        assert!(shown.page.is_none() && shown.id.starts_with("local-"));
     }
 
     #[test]

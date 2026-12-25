@@ -119,6 +119,7 @@ impl App {
                 PlayAction::Play { .. }
                     | PlayAction::JoinServer { .. }
                     | PlayAction::JoinLocal { .. }
+                    | PlayAction::JoinAddress { .. }
                     | PlayAction::PlaySinglePlayer { .. }
                     | PlayAction::ConfirmPreset { .. }
                     | PlayAction::StartWithSave { .. }
