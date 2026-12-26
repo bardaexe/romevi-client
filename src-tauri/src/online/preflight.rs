@@ -9,8 +9,10 @@
 //! `PUBLIC 1` and the protocol check against the game client build's mark
 //! ([`super::build_protocol`]), the portal's join ticket, `AUTH`, the `LAUNCHER` lease. Then the
 //! server's streamed assets come down on that connection as the player allows
-//! ([`super::asset_download`]), and the lease is given back at once: it only proved the join
-//! works. Any failure of the join is the start's error; only the asset download is tolerated.
+//! ([`super::asset_download`]). The lease of a start is kept until the game joins with its own: the
+//! server knows from it that the player comes, and what became of a game that never got there. A
+//! switch gives it back at once: it only proved the join works. Any failure of the join is the
+//! start's error; only the asset download is tolerated.
 //!
 //! Everything the player is asked is asked here, before the join ([`super::join_prompt`]): whether the
 //! files come down, and what the server wants to be allowed ([`super::wishes`], [`super::permissions`]).
@@ -29,7 +31,7 @@ use super::asset_consent::{Remembered, Survey};
 use super::asset_download::{self, Over, Prepared};
 use super::asset_game;
 use super::assets::Choice;
-use super::join::{Joined, Purpose};
+use super::join::{Joined, Lease, Purpose};
 use super::join_prompt::{Answer, FilesChoice, Question, Said};
 use super::permissions::{self, Choice as Allowed, Permission, PROFILE};
 use super::profile_shares::{self, Mine};
@@ -105,17 +107,20 @@ pub(crate) fn is_server_silent(error: &str) -> bool {
         .any(|words| error.starts_with(words))
 }
 
-/// The preflight, then `start` with what the game starts with; `start` runs only when the join
-/// worked.
+/// The preflight, then `start` with what the game starts with and the lease of the start, which the
+/// game's link keeps; `start` runs only when the join worked.
 pub(crate) fn before_start<T>(
     target: &Target,
     home: &Path,
     assets: Assets,
     player: &mut Player,
-    start: impl FnOnce(Prepared) -> Result<T, String>,
+    start: impl FnOnce(Prepared, Option<Lease>) -> Result<T, String>,
 ) -> Result<T, String> {
-    let prepared = before_switch(target, home, assets, player)?;
-    start(prepared)
+    let (prepared, lease) = visit(target, home, assets, player)?;
+    if let Some(lease) = &lease {
+        lease.game_starts();
+    }
+    start(prepared, lease)
 }
 
 /// The preflight of a switch while the game plays elsewhere ([`super::switch`]): the same
@@ -126,12 +131,23 @@ pub(crate) fn before_switch(
     assets: Assets,
     player: &mut Player,
 ) -> Result<Prepared, String> {
+    // The game joins with a lease of its own, from where it is: this one only proved the join works.
+    visit(target, home, assets, player).map(|(prepared, _)| prepared)
+}
+
+/// The preflight, and the player's visit to the server begun with what they said.
+fn visit(
+    target: &Target,
+    home: &Path,
+    assets: Assets,
+    player: &mut Player,
+) -> Result<(Prepared, Option<Lease>), String> {
     let server = super::sites::key(target.server_id, target.address);
     super::sites::named(server, target.name);
-    let prepared = check(target, &launchers_join(target), home, assets, player)?;
+    let (prepared, lease) = check(target, &launchers_join(target), home, assets, player)?;
     asset_game::begins(server, &prepared.agreed);
     permissions::begins(server, &prepared.this_visit);
-    Ok(prepared)
+    Ok((prepared, lease))
 }
 
 /// What the player said so far on one join.
@@ -148,7 +164,8 @@ struct SoFar {
 
 /// What one join of the launcher's found.
 enum Look {
-    Done(Prepared),
+    /// What the game starts with, and the lease this was found out on.
+    Done(Prepared, Option<Lease>),
     /// The player must say first: nothing was downloaded.
     Ask(Question),
     /// The player pressed Stop while the files came down.
@@ -161,15 +178,15 @@ enum Keep<'a> {
     Files(&'a Survey),
 }
 
-/// The join made and given back, the assets downloaded on its connection: what the game
-/// starts with, or why no join can work.
+/// The join made, the assets downloaded on its connection: what the game starts with, and the
+/// join's lease; or why no join can work.
 pub(crate) fn check(
     target: &Target,
     join: Joiner,
     home: &Path,
     assets: Assets,
     player: &mut Player,
-) -> Result<Prepared, String> {
+) -> Result<(Prepared, Option<Lease>), String> {
     let address = super::join::resolve(target.address)?;
     let key = super::sites::key(target.server_id, target.address);
     let mut assets = assets;
@@ -193,14 +210,17 @@ pub(crate) fn check(
         assets.remembered = super::asset_consent::remembered(key);
         let yes = (so_far.approved.as_ref(), !wishes.is_empty());
         let over = asset_download::over(&joined, &protocol, home, &assets, yes, player);
-        // The lease is given back and the connection closed: the game makes its own join.
+        // The game makes its own join, on a connection of its own. A lease that is not handed on closes
+        // before the player is asked anything.
+        let lease = joined.lease.take();
         drop(joined);
         let files = match over {
             Over::Stopped => return Ok(Look::Stopped),
-            Over::Done(prepared) if wishes.is_empty() => return Ok(Look::Done(prepared)),
+            Over::Done(prepared) if wishes.is_empty() => return Ok(Look::Done(prepared, lease)),
             Over::Done(_) | Over::Held => None,
             Over::Ask(survey) => Some(survey),
         };
+        drop(lease);
         Ok(Look::Ask(Question {
             files,
             wishes,
@@ -252,11 +272,11 @@ fn joins_asking(
     mut look: impl FnMut(&SoFar, &mut Player) -> Result<Look, String>,
     mut keep: impl FnMut(Keep) -> Result<(), String>,
     player: &mut Player,
-) -> Result<Prepared, String> {
+) -> Result<(Prepared, Option<Lease>), String> {
     let mut so_far = SoFar::default();
-    let mut prepared = loop {
+    let (mut prepared, lease) = loop {
         let question = match look(&so_far, player)? {
-            Look::Done(prepared) => break prepared,
+            Look::Done(prepared, lease) => break (prepared, lease),
             Look::Ask(question) => question,
             Look::Stopped => return Err(cancelled()),
         };
@@ -267,9 +287,10 @@ fn joins_asking(
             Answer::Unasked => {
                 so_far.answered.extend(asked);
                 if question.files.is_some() {
-                    break Prepared::without(
+                    let without = Prepared::without(
                         "Streamed assets: not downloaded, as there is no launcher window to ask you in; the game starts without them.".into(),
                     );
+                    break (without, None);
                 }
                 continue;
             }
@@ -285,9 +306,10 @@ fn joins_asking(
         };
         match files.unwrap_or(FilesChoice::Without) {
             FilesChoice::Without => {
-                break Prepared::without(
+                let without = Prepared::without(
                     "Streamed assets: you chose to join without this server's; the game starts without them.".into(),
-                )
+                );
+                break (without, None);
             }
             FilesChoice::Once => so_far.approved = Some(survey),
             FilesChoice::Always => {
@@ -298,7 +320,7 @@ fn joins_asking(
     };
     prepared.this_visit = so_far.this_visit;
     prepared.log.extend(so_far.log);
-    Ok(prepared)
+    Ok((prepared, lease))
 }
 
 impl SoFar {
@@ -431,7 +453,7 @@ mod tests {
             Path::new("unused"),
             assets(),
             &mut asking(&mut |_| panic!("nothing to ask")),
-            |_| {
+            |_, _| {
                 started += 1;
                 Ok(())
             },
@@ -492,7 +514,7 @@ mod tests {
                 .collect();
             let files = (files && so_far.approved != Some(SURVEY)).then_some(SURVEY);
             if files.is_none() && wishes.is_empty() {
-                return Ok(Look::Done(Prepared::default()));
+                return Ok(Look::Done(Prepared::default(), None));
             }
             Ok(Look::Ask(Question {
                 files,
@@ -516,7 +538,7 @@ mod tests {
             }),
         );
         Run {
-            result,
+            result: result.map(|(prepared, _)| prepared),
             joins,
             asked,
             kept,
@@ -625,7 +647,7 @@ mod tests {
             |_| Ok(()),
             &mut asking(&mut |_| panic!("nothing to ask")),
         );
-        assert!(is_cancelled(&result.unwrap_err()));
+        assert!(is_cancelled(&result.map(|_| ()).unwrap_err()));
     }
 
     #[test]

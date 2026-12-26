@@ -563,6 +563,28 @@ pub(crate) fn process_alive(pid: u32) -> bool {
     }
 }
 
+/// Waits until process `pid` ends: its exit code, or none when it cannot be watched.
+pub(crate) fn wait_for_exit(pid: u32) -> Option<u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, WaitForSingleObject, INFINITE,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    };
+    // SAFETY: the handle is checked and closed.
+    unsafe {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let handle = OpenProcess(access, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut code = 0u32;
+        let ended = WaitForSingleObject(handle, INFINITE) == WAIT_OBJECT_0
+            && GetExitCodeProcess(handle, &mut code) != 0;
+        CloseHandle(handle);
+        ended.then_some(code)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::command_line;

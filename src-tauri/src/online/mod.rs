@@ -59,6 +59,7 @@ mod choices;
 pub(crate) mod client;
 pub(crate) mod client_runtimes;
 pub(crate) mod connection;
+pub(crate) mod goodbye;
 pub(crate) mod guard;
 pub(crate) mod join;
 pub(crate) mod join_prompt;

@@ -26,6 +26,7 @@ use serde_json::{json, Value};
 use super::{resolve, Lease, LinkShared};
 use crate::online::captures;
 use crate::online::choices::{voice_enabled, voice_settings};
+use crate::online::goodbye::Why;
 use crate::online::running_captures;
 use crate::online::sites;
 use crate::online::switch::{GameSays, Target};
@@ -297,8 +298,9 @@ pub(super) fn end_old_leases(shared: &LinkShared, target: &Target) {
         .leases
         .lock()
         .map(|mut leases| std::mem::take(&mut *leases));
-    // Each closes as it is dropped, with the list free again.
-    drop(old);
+    // Each closes with the list free again.
+    let old = old.unwrap_or_default().into_values();
+    old.for_each(|lease| lease.close(Some(Why::Switch)));
 }
 
 /// Keeps `lease`, the one the game joins with now. A game holds one at a time: any other is of a
@@ -346,10 +348,12 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
             now.key = Some(joined.link.key().to_string());
         }
     }
-    let token = joined.lease.as_ref().map(|l| l.token.clone());
+    let asked = joined.lease.as_ref().filter(|lease| lease.asked);
+    let token = asked.map(|lease| lease.token.clone());
     if let Some(lease) = joined.lease {
         keep_only(shared, lease)?;
     }
+    shared.game_joined();
     shared.reached.joined.store(true, Ordering::Release);
     let answer = json!({ "name": joined.signed.name, "ticket": joined.signed.ticket,
         "lease": token, "key": joined.link.key().to_string() });

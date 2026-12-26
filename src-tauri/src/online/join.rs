@@ -45,6 +45,7 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 
 use super::connection::{self, Connection};
+use super::goodbye::{Ended, Why, ENDED_WITHIN};
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
 use requests::{handle, GameRequest};
@@ -120,6 +121,10 @@ pub(super) struct LinkShared {
     stop: AtomicBool,
     last_request: AtomicU64,
     pub leases: Mutex<BTreeMap<String, Lease>>,
+    /// The lease of the start, until the game joins.
+    starting: Mutex<Option<Lease>>,
+    /// How the game's process ended.
+    ended: Ended,
     /// Why the game left the server, when it said so before closing.
     pub offline: Mutex<Option<String>>,
     /// Joins the game asks for; tests replace the network.
@@ -153,7 +158,7 @@ impl LinkShared {
     fn lease_lost(&self) -> bool {
         self.leases
             .lock()
-            .map(|leases| leases.values().any(Lease::lost))
+            .map(|leases| leases.values().any(|lease| lease.asked && lease.lost()))
             .unwrap_or(true)
     }
 
@@ -224,10 +229,7 @@ impl LinkControl {
             *target = Target::default();
         }
         self.shared.now_on(&Target::default());
-        let held = self.shared.leases.lock();
-        let held = held.map(|mut leases| std::mem::take(&mut *leases));
-        // Each closes as it is dropped, with the list free again.
-        drop(held);
+        self.shared.close_leases(|| Some(Why::SinglePlayer));
     }
 
     /// The switch queued, and what the game said it can do (none from an older game).
@@ -261,6 +263,7 @@ impl LinkControl {
     }
 }
 
+mod leases;
 mod requests;
 mod visits;
 
@@ -339,6 +342,8 @@ impl GameLink {
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
             leases: Mutex::default(),
+            starting: Mutex::default(),
+            ended: Ended::default(),
             offline: Mutex::default(),
             join,
             telemetry,
@@ -446,9 +451,7 @@ impl Drop for GameLink {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        if let Ok(mut leases) = self.shared.leases.lock() {
-            leases.clear();
-        }
+        self.shared.close_leases(|| self.shared.ended.now());
     }
 }
 
@@ -483,9 +486,7 @@ fn serve(shared: &LinkShared, stream: Box<dyn crate::platform::IpcStream>) {
         }
         // The game is gone (or spoke out of turn): its leases go with it, and its visit.
         shared.visits(None);
-        if let Ok(mut leases) = shared.leases.lock() {
-            leases.clear();
-        }
+        shared.close_leases(|| shared.ended.wait(ENDED_WITHIN));
     } else if first.starts_with("REQUEST ") {
         if let Some(reply) = answer_request(shared, &first) {
             let _ = reader.get_mut().write_all(format!("{reply}\n").as_bytes());
@@ -600,6 +601,8 @@ mod tests {
         address: SocketAddr,
         key_hex: String,
         asked: Arc<Mutex<Vec<String>>>,
+        /// The `start` and `close` requests of the leases, in order.
+        closes: Arc<Mutex<Vec<Value>>>,
     }
 
     fn server_cipher(secret: &StaticSecret, theirs: [u8; KEY_LEN], info: &[u8]) -> LessSafeKey {
@@ -643,6 +646,7 @@ mod tests {
         (secret, public): (&StaticSecret, &str),
         (launcher, old): (bool, bool),
         line: &str,
+        closes: &Mutex<Vec<Value>>,
     ) -> String {
         let fields: Vec<&str> = line.split(' ').collect();
         match fields.as_slice() {
@@ -690,7 +694,14 @@ mod tests {
                         json!({ "sequence": request["sequence"], "ttl_ms": 8000,
                             "players": 2, "capacity": 8, "presence": { "state": "Downtown" } })
                     }
-                    _ => json!({ "closed": true }),
+                    Some("start") => {
+                        closes.lock().unwrap().push(request);
+                        json!({ "starting": true })
+                    }
+                    _ => {
+                        closes.lock().unwrap().push(request);
+                        json!({ "closed": true })
+                    }
                 };
                 let (nonce, sealed) = server_seal(&key, reply.to_string().as_bytes());
                 format!("LEASE {nonce} {sealed}")
@@ -713,12 +724,14 @@ mod tests {
             let secret = StaticSecret::from([5u8; 32]);
             let key_hex = hex(PublicKey::from(&secret).as_bytes());
             let asked = Arc::new(Mutex::new(Vec::new()));
+            let closes: Arc<Mutex<Vec<Value>>> = Arc::default();
             let answerer: Answerer = {
                 let (public, asked) = (key_hex.clone(), asked.clone());
+                let closes = closes.clone();
                 Arc::new(move |line: &str| {
                     let word = line.split(' ').next().unwrap_or_default().to_owned();
                     asked.lock().unwrap().push(word);
-                    Some(answer((&secret, &public), (launcher, old), line))
+                    Some(answer((&secret, &public), (launcher, old), line, &closes))
                 })
             };
             let quic = quic(answerer);
@@ -727,6 +740,7 @@ mod tests {
                 quic,
                 key_hex,
                 asked,
+                closes,
             }
         }
 
@@ -903,6 +917,7 @@ mod tests {
         let pages = Arc::new(Mutex::new(0));
         let keys = Mutex::new(keys);
         let portal = Portal {
+            purpose: Purpose::Game,
             ticket: Box::new({
                 let tickets = tickets.clone();
                 move |audience, server| {
@@ -932,7 +947,6 @@ mod tests {
                 }
             }),
             connect: Portal::launchers(Purpose::Game).connect,
-            purpose: Purpose::Game,
         };
         FakePortal {
             portal,
@@ -1051,9 +1065,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(joined.link.key().to_string(), server.key());
-        assert!(joined.lease.is_none(), "this server wants no lease");
+        assert!(!joined.lease.unwrap().asked, "this server wants no lease");
         assert_eq!(*fake.pages.lock().unwrap(), 1);
-        assert_eq!(server.asked(), ["PUBLIC", "AUTH"]);
+        assert_eq!(server.asked()[..3], ["PUBLIC", "AUTH", "LAUNCHER"]);
 
         // The page still lists the wrong key: nothing is asked of the server, and the player
         // hears why.
@@ -1817,6 +1831,141 @@ mod tests {
             ""
         );
         drop(link);
+    }
+
+    /// A game's link to `server`, whose join is the real one with a fake portal, and what the
+    /// link needs from its environment to be spoken to.
+    fn played(server: &FakeServer) -> GameLink {
+        let address = server.address.to_string();
+        let key = server.key();
+        GameLink::start_with(
+            target(&address, SERVER_ID, Some(&key)),
+            Box::new(move |addr, id, pinned, protocol, _| {
+                let fake = portal(vec![Some(key.clone())], None);
+                join_with(addr, id, pinned, protocol, &fake.portal, quiet())
+            }),
+            Box::new(|_| panic!("no telemetry asked for")),
+            Box::new(|| true),
+        )
+        .unwrap()
+    }
+
+    /// The lease of a start for `server`, as the preflight opens it.
+    fn start_lease(server: &FakeServer) -> Option<Lease> {
+        let mut fake = portal(vec![Some(server.key())], None);
+        fake.portal.purpose = Purpose::Look;
+        let key = server.key();
+        let joined = join_with(
+            server.address,
+            SERVER_ID,
+            Some(&key),
+            None,
+            &fake.portal,
+            quiet(),
+        );
+        let lease = joined.unwrap().lease;
+        lease.as_ref().unwrap().game_starts();
+        lease
+    }
+
+    fn joins(link: &GameLink, server: &FakeServer) -> Value {
+        let address = server.address.to_string();
+        let request = GameRequest::Join {
+            address,
+            protocol: None,
+        };
+        handle(&link.shared, request).expect("joined")
+    }
+
+    /// The first `count` requests that started or closed a lease, once there are as many.
+    fn closed(server: &FakeServer, count: usize) -> Vec<Value> {
+        let until = Instant::now() + LEASE_WAIT_SLACK;
+        loop {
+            let closes = server.closes.lock().unwrap().clone();
+            if closes.len() >= count {
+                return closes;
+            }
+            assert!(Instant::now() < until, "{closes:?}");
+            std::thread::sleep(LEASE_POLL);
+        }
+    }
+
+    #[test]
+    fn the_server_hears_how_the_game_ended_whether_it_asked_for_a_lease_or_not() {
+        let ways = [
+            (Some(0), false, json!({ "op": "close", "why": "quit" })),
+            (Some(1), true, json!({ "op": "close", "why": "quit" })),
+            (
+                Some(-1_073_741_819),
+                false,
+                json!({ "op": "close", "why": "crash", "code": -1_073_741_819 }),
+            ),
+            (None, false, json!({ "op": "close" })),
+        ];
+        for asks in [true, false] {
+            for (code, stopped, close) in &ways {
+                let server = FakeServer::start(asks);
+                let link = played(&server);
+                let joined = joins(&link, &server);
+                // A lease nobody asked for is not the game's business, and none it can lose.
+                assert_eq!(joined["lease"].is_string(), asks, "{joined}");
+                assert_eq!(link.shared.leases.lock().unwrap().len(), 1);
+                link.control().game_ended(*code, *stopped);
+                drop(link);
+                assert_eq!(
+                    &closed(&server, 1)[..],
+                    std::slice::from_ref(close),
+                    "{asks} {code:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_game_closed_for_the_next_start_goes_where_that_one_goes() {
+        let server = FakeServer::start(true);
+        let link = played(&server);
+        joins(&link, &server);
+        link.control().queue_leave(Way::Restart);
+        link.control().game_ended(Some(1), false);
+        drop(link);
+        assert_eq!(closed(&server, 1)[0]["why"], "single-player");
+
+        let link = played(&server);
+        joins(&link, &server);
+        let to = SwitchTo {
+            target: target("203.0.113.9:46060", "", None),
+            world: Default::default(),
+            name: "Other".into(),
+        };
+        link.control().queue_switch(to, Way::Restart);
+        link.control().game_ended(Some(1), false);
+        drop(link);
+        assert_eq!(closed(&server, 2)[1]["why"], "switch");
+    }
+
+    #[test]
+    fn the_lease_of_a_start_ends_as_the_game_joins_or_with_what_became_of_it() {
+        let server = FakeServer::start(true);
+        let link = played(&server);
+        link.keep_start(start_lease(&server));
+        joins(&link, &server);
+        let said = closed(&server, 2);
+        assert_eq!(said[0], json!({ "op": "start" }));
+        assert_eq!(said[1]["why"], "joins");
+        link.control().game_ended(Some(0), false);
+        drop(link);
+        assert_eq!(closed(&server, 3)[2]["why"], "quit");
+
+        // The game ended before it ever joined.
+        let link = played(&server);
+        link.keep_start(start_lease(&server));
+        link.control().game_ended(Some(3), false);
+        drop(link);
+        assert_eq!(
+            closed(&server, 5)[4],
+            json!({ "op": "close", "why": "crash", "code": 3 })
+        );
     }
 
     /// Against a real protocol 17 romevi-server (`cargo test -- --ignored`): `ROMEVI_E2E_SERVER`

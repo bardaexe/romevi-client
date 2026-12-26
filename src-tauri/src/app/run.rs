@@ -145,9 +145,9 @@ pub(crate) fn run_with_output(
     {
         let mut locked = job.lock().unwrap();
         let by_launcher = std::mem::take(&mut locked.process.ended_by_launcher);
-        locked
-            .play
-            .ended(status.as_ref().ok().copied(), by_launcher, peak);
+        let ended = status.as_ref().ok().copied();
+        tell_server(&locked, ended, by_launcher);
+        locked.play.ended(ended, by_launcher, peak);
     }
     if let Some((done, thread)) = harness_watch {
         done.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -185,6 +185,15 @@ pub(crate) fn run_with_output(
     }
     drop(locked);
     Err(format!("{:?} ended with {status}", command.get_program()))
+}
+
+/// The server the game was on hears at once how it ended.
+fn tell_server(job: &Job, status: Option<std::process::ExitStatus>, by_launcher: bool) {
+    if let Some(online) = &job.play.online {
+        let code = status.and_then(|status| status.code()).map(i64::from);
+        let stopped = job.process.stopped || by_launcher;
+        online.control.game_ended(code, stopped);
+    }
 }
 
 /// Starts `command`'s program as administrator, after Windows asks the player (it refused a plain

@@ -451,6 +451,20 @@ pub(crate) fn ends_with(game: u32) -> bool {
     }
 }
 
+/// Waits until process `pid` ends: its exit code. None when it cannot be told (Windows; elsewhere
+/// always, see [`pid_of_program`]).
+pub(crate) fn wait_for_exit(pid: u32) -> Option<i64> {
+    #[cfg(windows)]
+    {
+        super::windows::wait_for_exit(pid).map(i64::from)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 /// Every running process with its program's file name, windowless ones included (Windows;
 /// elsewhere none: a game there runs inside a runner, under the runner's names).
 pub(crate) fn process_names() -> Vec<(u32, String)> {

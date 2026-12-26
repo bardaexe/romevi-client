@@ -31,12 +31,13 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use super::goodbye::{closing, Why};
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
 use super::sealed::Sealed;
 use super::server_info::server_info;
@@ -151,6 +152,13 @@ pub(crate) struct Lease {
     pub token: String,
     /// What the server asks the player's permission for, read for a [`Purpose::Look`].
     pub wishes: Vec<Wish>,
+    /// The server asked for it: the game joins with it, and is off the server without it. One a
+    /// server did not ask for only tells it how the player comes and goes.
+    pub asked: bool,
+    /// What the server is told as it closes.
+    why: Arc<Mutex<Option<Why>>>,
+    /// The server is to be told that the game starts for it.
+    starts: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     lost: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -191,6 +199,15 @@ impl Lease {
         Self::open_with(link, server_key, ticket, Box::new(|_| {}), Purpose::Look)
     }
 
+    /// The lease on a server that asks for none. It brings the launcher nothing (no presence) and the
+    /// game nothing: it is there to tell the server why the game is gone.
+    fn open_unasked(link: &Link, server_key: &str, ticket: &str) -> Result<Self, String> {
+        let quiet = Box::new(|_: Option<&Value>| {});
+        let mut lease = Self::open_with(link, server_key, ticket, quiet, Purpose::Game)?;
+        lease.asked = false;
+        Ok(lease)
+    }
+
     fn open_with(
         link: &Link,
         server_key: &str,
@@ -222,16 +239,25 @@ impl Lease {
         };
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
+        let why: Arc<Mutex<Option<Why>>> = Arc::default();
+        let starts = Arc::new(AtomicBool::new(false));
         let thread = {
             let (stop, lost) = (stop.clone(), lost.clone());
+            let (why, starts) = (why.clone(), starts.clone());
             std::thread::Builder::new()
                 .name("romevi-lease".into())
                 .spawn(move || {
                     let mut sequence = 0u64;
                     let mut waited = Duration::ZERO;
+                    let tell_start = |stream: &mut Line| {
+                        if starts.swap(false, Ordering::AcqRel) {
+                            let _ = lease_call(&sealed, stream, &json!({ "op": "start" }));
+                        }
+                    };
                     while !stop.load(Ordering::Acquire) {
                         std::thread::sleep(LEASE_TICK);
                         waited += LEASE_TICK;
+                        tell_start(&mut stream);
                         if waited < LEASE_PING {
                             continue;
                         }
@@ -248,7 +274,9 @@ impl Lease {
                         }
                     }
                     heard(None);
-                    let _ = lease_call(&sealed, &mut stream, &json!({ "op": "close" }));
+                    tell_start(&mut stream);
+                    let why = *why.lock().unwrap_or_else(PoisonError::into_inner);
+                    let _ = lease_call(&sealed, &mut stream, &closing(why));
                     drop(stream);
                     link.close();
                 })
@@ -257,10 +285,23 @@ impl Lease {
         Ok(Self {
             token,
             wishes,
+            asked: true,
+            why,
+            starts,
             stop,
             lost,
             thread: Some(thread),
         })
+    }
+
+    /// The game starts for this server now: the server hears of the player from here on.
+    pub(super) fn game_starts(&self) {
+        self.starts.store(true, Ordering::Release);
+    }
+
+    /// Closes the lease, telling the server why.
+    pub(super) fn close(self, why: Option<Why>) {
+        *self.why.lock().unwrap_or_else(PoisonError::into_inner) = why;
     }
 
     /// Whether the server stopped answering (or banned the account).
@@ -442,12 +483,14 @@ pub(super) fn join_with(
         }
         super::vouched::tell(server_id, ticket.key.is_some());
         let signed = sign_in(&link, public_key, &ticket.ticket)?;
+        let ticket = &signed.ticket;
         let lease = match (portal.purpose, heard.take()) {
-            (Purpose::Look, _) => Some(Lease::open_to_look(&link, public_key, &signed.ticket)?),
+            (Purpose::Look, _) => Some(Lease::open_to_look(&link, public_key, ticket)?),
             (Purpose::Game, Some(heard)) if info.launcher => {
-                Some(Lease::open(&link, public_key, &signed.ticket, heard)?)
+                Some(Lease::open(&link, public_key, ticket, heard)?)
             }
-            (Purpose::Game, _) => None,
+            // One the server did not ask for is no part of the join: it works without.
+            (Purpose::Game, _) => Lease::open_unasked(&link, public_key, ticket).ok(),
         };
         return Ok(Joined {
             signed,
