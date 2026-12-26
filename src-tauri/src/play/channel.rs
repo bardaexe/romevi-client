@@ -203,9 +203,9 @@ pub(crate) fn lay_build_runtimes(
 
 /// Lays the runtimes `package` lists in its `bin\`: files already right are left alone, the
 /// rest come from the cache shared by every build or from their publishers, each checked
-/// against the SHA-256 the package pins. A runtime that cannot be downloaded, or is not the
-/// pinned file, fails: the game does not run without them. The game must not run (its files
-/// are in use).
+/// against the SHA-256 the package pins. A required runtime that cannot be downloaded, or is not
+/// the pinned file, fails: the game does not run without it. An optional one is left out. The game
+/// must not run (its files are in use).
 fn lay_package_runtimes(job: &Arc<Mutex<Job>>, ctx: &Ctx, package: &Path) -> Result<(), String> {
     let Some((bin, manifest)) = channel_runtimes(package) else {
         return Ok(());
