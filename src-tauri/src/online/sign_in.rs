@@ -96,6 +96,10 @@ fn refusal(word: &str) -> String {
         "audience" | "issuer" | "signature" | "portal-key" => {
             msg_str!("This server could not check your ROME VI sign-in. Try again later.").into()
         }
+        "portal-names" => msg_str!(
+            "This server could not reach the ROME VI portal to learn who you are. Try again in a moment."
+        )
+        .into(),
         "accounts-off" => msg_str!("This server does not take ROME VI accounts.").into(),
         "busy" | "server" => msg_str!("The server is busy. Try again in a moment.").into(),
         other => msg!("The server refused the sign-in ({other})."),
