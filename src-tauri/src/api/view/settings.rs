@@ -47,12 +47,10 @@ pub(crate) struct OnlinePlayView {
 }
 
 /// A server's streamed assets before Play: "ask" (the player is told their size and confirms),
-/// "always" or "never"; the cache keeps at most `cache_gb`. `kept`: the player's kept answers
-/// for servers (online/asset_consent.rs), for Settings › Privacy.
+/// "always" or "never"; the cache keeps at most `cache_gb`.
 #[derive(Serialize)]
 pub(crate) struct ServerAssetsView {
     choice: &'static str,
-    kept: Vec<crate::online::asset_consent::KeptView>,
     cache_gb: u64,
 }
 
@@ -307,7 +305,6 @@ impl App {
                         crate::online::assets::Choice::Never => "never",
                         crate::online::assets::Choice::Ask => "ask",
                     },
-                    kept: crate::online::asset_consent::list(),
                     cache_gb: self.settings.saved.asset_cache_gb(),
                 },
                 voice: self.settings.saved.voice.clone(),

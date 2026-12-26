@@ -1,0 +1,218 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+import { ChevronDown } from "lucide-react"
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+import { joinAnswer } from "@/api/play"
+import type { FilesChoice, JoinPrompt, PermissionChoice, Wish, WishAnswer } from "@/api/types/permissions"
+import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
+import { Spinner } from "@/components/ui/spinner"
+import { formatBytes, formatNumber, useT } from "@/i18n"
+import { wholeMegabytes } from "@/lib/whole-megabytes"
+import { cn } from "@/lib/utils"
+import { useStore } from "@/state/store"
+import { moveRows, PermissionRow } from "./permission-row"
+import { ServerWords } from "./server-words"
+
+/** Join takes no press for this long after the window comes up: a press meant for something else is no answer. */
+export const ARMED_AFTER_MS = 1000
+
+/** The words of each kind that has a row of its own. */
+const ROWS = {
+  microphone: { name: "servers.permissions.microphone", means: "servers.permissions.microphoneMeans", warns: "servers.permissions.recordWarns" },
+  screen: { name: "servers.permissions.screen", means: "servers.permissions.screenMeans", warns: "servers.permissions.recordWarns" },
+  screenshots: { name: "servers.permissions.screenshots", means: "servers.permissions.screenshotsMeans", warns: "servers.permissions.screenshotsWarns" },
+  email: { name: "servers.permissions.email", means: "servers.permissions.emailMeans", warns: "servers.permissions.emailWarns" },
+  about: { name: "servers.permissions.about", means: "servers.permissions.aboutMeans", warns: null },
+  late_files: { name: "servers.permissions.lateFiles", means: "servers.permissions.lateFilesMeans", warns: null },
+} as const
+type RowName = keyof typeof ROWS
+
+/** A wish's name here: its kind, or which one of it. */
+const nameOf = (wish: Wish): string => wish.what ?? wish.kind
+
+/** The answers sent for `wishes`: a no where the player chose nothing, and none for what cannot be given. */
+export function answersFor(prompt: JoinPrompt, chosen: Record<string, PermissionChoice>): WishAnswer[] {
+  return prompt.wishes
+    .filter((wish) => wish.what !== "email" || prompt.email_verified)
+    .map((wish) => ({ kind: wish.kind, ...(wish.what ? { what: wish.what } : {}), choice: chosen[nameOf(wish)] ?? "refuse" }))
+}
+
+/** The one choice `sites` share, or null when they differ. */
+export function sharedChoice(sites: Wish[], chosen: Record<string, PermissionChoice>): PermissionChoice | null {
+  const choices = new Set(sites.map((site) => chosen[nameOf(site)] ?? "refuse"))
+  return choices.size === 1 ? [...choices][0] : null
+}
+
+/**
+ * The one window before a join (src-tauri/src/online/join_prompt.rs): the files to download, and everything
+ * the server asks the player to allow, each on its own. Nothing is chosen as allowed beforehand, and no
+ * button allows everything. While the player plays nothing is asked.
+ */
+export function PermissionsPromptDialog() {
+  const prompt = useStore((s) => s.snap?.job.join_prompt ?? null)
+  if (!prompt) return null
+  return <PermissionsDialog key={prompt.id} prompt={prompt} />
+}
+
+export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
+  const t = useT()
+  const [files, setFiles] = useState<FilesChoice | null>(null)
+  const [chosen, setChosen] = useState<Record<string, PermissionChoice>>({})
+  const [busy, setBusy] = useState(false)
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setArmed(true), ARMED_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const ready = armed && !busy && (prompt.files === null || files !== null)
+  const send = async (cancel: boolean) => {
+    setBusy(true)
+    try {
+      await joinAnswer(cancel ? { id: prompt.id, cancel, files: null, wishes: [] } : { id: prompt.id, cancel, files, wishes: answersFor(prompt, chosen) })
+    } catch (error) {
+      toast.error(t("servers.permissions.failed", { error: String(error) }))
+      setBusy(false)
+    }
+  }
+  const choose = (wishes: Wish[], choice: PermissionChoice) => setChosen((now) => ({ ...now, ...Object.fromEntries(wishes.map((wish) => [nameOf(wish), choice])) }))
+  const rows = prompt.wishes.filter((wish) => nameOf(wish) in ROWS)
+  const sites = prompt.wishes.filter((wish) => wish.kind === "site")
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !busy && void send(true)}
+      className="w-[min(680px,calc(100vw-48px))]"
+      eyebrow={t("servers.permissions.eyebrow")}
+      title={t("servers.permissions.title", { server: prompt.name })}
+      description={prompt.wishes.length > 0 ? t("servers.permissions.lead") : undefined}
+      footer={
+        <>
+          <Button variant="primary" disabled={!ready} onClick={() => void send(false)}>
+            {busy && <Spinner />}
+            {t("servers.permissions.join")}
+          </Button>
+          {prompt.files !== null && files === null && <span className="text-secondary text-fg-3">{t("servers.permissions.filesFirst")}</span>}
+          <Button variant="ghost" className="me-auto" disabled={busy} onClick={() => void send(true)}>{t("servers.permissions.cancel")}</Button>
+        </>
+      }
+    >
+      <div
+        className="divide-y divide-line"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.ctrlKey && ready) void send(false)
+          else moveRows(event)
+        }}
+      >
+        {prompt.files && <FilesRow files={prompt.files} value={files} onChange={setFiles} />}
+        {rows.map((wish, index) => (
+          <WishRow key={nameOf(wish)} wish={wish} prompt={prompt} first={!prompt.files && index === 0} value={chosen[nameOf(wish)] ?? "refuse"} onChange={(choice) => choose([wish], choice)} />
+        ))}
+        {sites.length > 0 && <SitesRow sites={sites} chosen={chosen} first={!prompt.files && rows.length === 0} onChange={choose} />}
+      </div>
+    </Dialog>
+  )
+}
+
+/** One line of sizes: the label, then the value. */
+function SizeLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-0.5">
+      <span>{label}</span>
+      <span className="font-medium text-fg tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+/** The files of this join. Nothing is chosen beforehand, and Join waits for it. */
+function FilesRow({ files, value, onChange }: { files: NonNullable<JoinPrompt["files"]>; value: FilesChoice | null; onChange(choice: FilesChoice): void }) {
+  const t = useT()
+  const options = [
+    { value: "without", label: t("servers.permissions.filesWithout") },
+    { value: "once", label: t("servers.permissions.filesOnce") },
+    { value: "always", label: t("servers.permissions.filesAlways") },
+  ] as const
+  const tooBig = files.free_bytes !== null && files.free_bytes < files.download_bytes
+  return (
+    <PermissionRow
+      first
+      name={t("servers.permissions.files")}
+      means={
+        <>
+          <SizeLine label={t("servers.permissions.filesDownload")} value={t("servers.permissions.filesSize", { size: formatBytes(files.download_bytes), files: formatNumber(files.files) })} />
+          <SizeLine label={t("servers.permissions.filesTotal")} value={formatBytes(files.total_bytes)} />
+          {files.free_bytes !== null && <SizeLine label={t("servers.permissions.filesFree")} value={formatBytes(files.free_bytes)} />}
+        </>
+      }
+      warns={tooBig ? t("servers.permissions.filesNoRoom") : undefined}
+      value={value}
+      options={options}
+      onChange={onChange}
+    >
+      <p className="mt-1 text-caption text-fg-3">{t("servers.permissions.filesMeans")}</p>
+    </PermissionRow>
+  )
+}
+
+function useChoices(kind: Wish["kind"]): readonly { value: PermissionChoice; label: string }[] {
+  const t = useT()
+  const refuse = { value: "refuse", label: t("servers.permissions.refuse") } as const
+  const visit = { value: "visit", label: t("servers.permissions.visit") } as const
+  const allow = { value: "allow", label: t("servers.permissions.allow") } as const
+  // The portal keeps a yes to a profile field, and what a server got cannot be taken back.
+  return kind === "profile" ? [refuse, allow] : [refuse, visit, allow]
+}
+
+function WishRow({ wish, prompt, value, first, onChange }: { wish: Wish; prompt: JoinPrompt; value: PermissionChoice; first: boolean; onChange(choice: PermissionChoice): void }) {
+  const t = useT()
+  const name = nameOf(wish) as RowName
+  const words = ROWS[name]
+  const means = name === "late_files" ? t("servers.permissions.lateFilesMeans", { limit: wholeMegabytes(prompt.late_files_limit) }) : t(words.means as Exclude<typeof words.means, "servers.permissions.lateFilesMeans">)
+  return (
+    <PermissionRow
+      first={first}
+      name={t(words.name)}
+      means={means}
+      warns={words.warns ? t(words.warns) : undefined}
+      value={value}
+      options={useChoices(wish.kind)}
+      onChange={onChange}
+      instead={name === "email" && !prompt.email_verified ? t("servers.permissions.emailUnconfirmed") : undefined}
+    >
+      <ServerWords wish={wish} />
+    </PermissionRow>
+  )
+}
+
+/** The sites on the web, one choice for all of them; opened, each has its own. */
+function SitesRow({ sites, chosen, first, onChange }: { sites: Wish[]; chosen: Record<string, PermissionChoice>; first: boolean; onChange(wishes: Wish[], choice: PermissionChoice): void }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const choices = useChoices("site")
+  return (
+    <>
+      <PermissionRow
+        first={first}
+        name={t("servers.permissions.sites", { count: sites.length })}
+        means={t("servers.permissions.sitesMeans")}
+        value={sharedChoice(sites, chosen)}
+        options={choices}
+        onChange={(choice) => onChange(sites, choice)}
+      >
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-2 flex cursor-pointer items-center gap-1 text-secondary text-fg-2 hover:text-fg">
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+          {open ? t("servers.permissions.sitesHide") : t("servers.permissions.sitesShow")}
+        </button>
+      </PermissionRow>
+      {open && sites.map((site) => (
+        <PermissionRow key={site.what} name={(site.what ?? "").replace("https://", "")} means={null} value={chosen[nameOf(site)] ?? "refuse"} options={choices} onChange={(choice) => onChange([site], choice)}>
+          <ServerWords wish={site} />
+        </PermissionRow>
+      ))}
+    </>
+  )
+}

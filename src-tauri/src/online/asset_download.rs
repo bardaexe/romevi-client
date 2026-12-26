@@ -4,13 +4,14 @@
 //! Before the game starts into a server: its streamed assets into the game's cache, as the
 //! player allows ([`super::assets`], [`super::asset_consent`]), on the connection of the
 //! launcher's own join ([`super::preflight`]). When the player must be asked first, the join
-//! stops at what it found ([`Over::Ask`]) and the preflight asks. Nothing else here stops Play:
+//! stops at what it found ([`Over::Ask`]) and the preflight asks ([`super::join_prompt`]). Nothing else here stops Play:
 //! a server that streams none, an older server, or a download that fails leaves the rest to the
 //! game, which downloads what it still lacks itself (unless the player said no).
 
 use super::asset_consent::{self, Decision, Survey};
-use super::assets::{self, Cache, Listed, Source, CONSENT_ENV, MIB, NEVER};
+use super::assets::{self, Cache, Listed, Source, MIB};
 use super::join::Joined;
+use super::permissions::Permission;
 use super::preflight::{Assets, Player};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -24,16 +25,17 @@ const GIB: u64 = 1024 * MIB;
 /// What the game starts with, and what the player is told.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Prepared {
-    pub env: Vec<(&'static str, String)>,
     pub log: Vec<String>,
     /// What holds for the game's own downloads on this server ([`super::asset_game`]).
     pub agreed: Agreed,
+    /// What the server may do on this visit only ([`super::permissions`]).
+    pub this_visit: BTreeSet<Permission>,
 }
 
 /// How the player's answer went into the game's start or switch.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Agreed {
-    /// The sizes a yes on this join was given for.
+    /// The files the launcher was to download, when they may come.
     pub approved: Option<Survey>,
     /// The bytes the launcher downloaded of them.
     pub received: u64,
@@ -42,15 +44,15 @@ pub(crate) struct Agreed {
 }
 
 impl Prepared {
-    /// The game starts without the server's files (`ROMEVI_ASSETS=never`); `line` says why.
+    /// The game starts without the server's files; `line` says why.
     pub(crate) fn without(line: String) -> Self {
         Self {
-            env: vec![(CONSENT_ENV, NEVER.into())],
             log: vec![line],
             agreed: Agreed {
                 without: true,
                 ..Agreed::default()
             },
+            this_visit: BTreeSet::new(),
         }
     }
 }
@@ -61,19 +63,22 @@ pub(crate) enum Over {
     Done(Prepared),
     /// The player must say first: nothing was downloaded.
     Ask(Survey),
+    /// They may come down, but something else is asked first: nothing was downloaded.
+    Held,
     /// The player pressed Stop while the files came down.
     Stopped,
 }
 
 /// The server's assets into the cache under `home`, on the connection of the preflight's join
 /// (`joined`), asked at session protocol `protocol`: `allowed` is what the player allows and the
-/// most the cache may keep, `approved_now` the sizes a yes on this join was given for.
+/// most the cache may keep, `approved_now` the sizes a yes on this join was given for. With `hold`
+/// nothing comes down yet.
 pub(crate) fn over(
     joined: &Joined,
     protocol: &str,
     home: &Path,
     allowed: &Assets,
-    approved_now: Option<&Survey>,
+    (approved_now, hold): (Option<&Survey>, bool),
     player: &mut Player,
 ) -> Over {
     if allowed.choice == assets::Choice::Never {
@@ -91,7 +96,8 @@ pub(crate) fn over(
             )))
         }
     };
-    settle(&mut line, &files, home, allowed, approved_now, player)
+    let yes = (approved_now, hold);
+    settle(&mut line, &files, home, allowed, yes, player)
 }
 
 /// What the player is told, and nothing else.
@@ -134,7 +140,7 @@ fn settle(
     files: &[Listed],
     home: &Path,
     allowed: &Assets,
-    approved_now: Option<&Survey>,
+    (approved_now, hold): (Option<&Survey>, bool),
     player: &mut Player,
 ) -> Over {
     if files.is_empty() {
@@ -148,6 +154,7 @@ fn settle(
             "Streamed assets: you said not to download this server's; the game starts without them."
                 .into(),
         )),
+        Decision::Download if hold && survey.missing > 0 => Over::Held,
         Decision::Download => fetch(source, &cache, files, &survey, allowed.cache_gb, player),
     }
 }
@@ -179,7 +186,8 @@ fn fetch(
             return Over::Stopped;
         }
         if let Err(error) = result {
-            return Over::Done(prepared(format!("Streamed assets: {error}"), received));
+            let line = format!("Streamed assets: {error}");
+            return Over::Done(prepared(line, survey, received));
         }
     }
     let keep: BTreeSet<String> = files.iter().map(|file| file.hash.clone()).collect();
@@ -195,13 +203,15 @@ fn fetch(
             freed / MIB
         ));
     }
-    Over::Done(prepared(said, received))
+    Over::Done(prepared(said, survey, received))
 }
 
-/// What the player is told once the launcher downloaded `received` bytes.
-fn prepared(line: String, received: u64) -> Prepared {
+/// What the player is told once the launcher downloaded `received` bytes of `survey`: the game may load
+/// the rest.
+fn prepared(line: String, survey: &Survey, received: u64) -> Prepared {
     Prepared {
         agreed: Agreed {
+            approved: Some(*survey),
             received,
             ..Agreed::default()
         },
@@ -287,7 +297,14 @@ mod tests {
             stopped: &|| false,
         };
         let approved_now = approved_now.as_ref();
-        settle(fake, files, home, &allowed, approved_now, &mut player)
+        settle(
+            fake,
+            files,
+            home,
+            &allowed,
+            (approved_now, false),
+            &mut player,
+        )
     }
 
     #[test]
@@ -311,7 +328,7 @@ mod tests {
             Some(sizes),
         );
         assert!(
-            matches!(over, Over::Done(ref p) if p.env.is_empty() && p.agreed.received == 16),
+            matches!(over, Over::Done(ref p) if p.agreed.received == 16),
             "{over:?}"
         );
         assert_eq!(fake.asked, 2);
@@ -333,14 +350,14 @@ mod tests {
         let Over::Done(prepared) = over else {
             panic!("asked")
         };
-        assert_eq!(prepared.env, [(CONSENT_ENV, NEVER.to_owned())]);
+        assert!(prepared.agreed.without);
         assert_eq!(fake.asked, 0);
         let yes = Some(Remembered {
             allow: true,
             approved_bytes: 6,
         });
         let over = settled(&mut fake, &files, &home, allowed(Choice::Ask, yes), None);
-        assert!(matches!(over, Over::Done(ref p) if p.env.is_empty()));
+        assert!(matches!(over, Over::Done(ref p) if !p.agreed.without));
         assert_eq!(fake.asked, 1);
         let _ = std::fs::remove_dir_all(&home);
     }
@@ -360,6 +377,22 @@ mod tests {
         assert_eq!(fake.asked, 1);
         let none = settled(&mut fake, &[], &home, allowed(Choice::Ask, None), None);
         assert_eq!(none, Over::Done(Prepared::default()));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn files_that_may_come_wait_while_something_else_is_asked() {
+        let home = home("held");
+        let (mut fake, files) = server(&[b"a file"]);
+        let always = allowed(Choice::Always, None);
+        let mut player = Player {
+            ask: &mut |_| panic!("the preflight asks"),
+            progress: &mut |_, _| {},
+            stopped: &|| false,
+        };
+        let held = settle(&mut fake, &files, &home, &always, (None, true), &mut player);
+        assert_eq!(held, Over::Held);
+        assert_eq!(fake.asked, 0);
         let _ = std::fs::remove_dir_all(&home);
     }
 

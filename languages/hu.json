@@ -1590,13 +1590,7 @@
         "screenshotHint": "Mintaneveket jelenít meg, az elérési utakat, jegyzeteket és naplókat pedig elrejti, így megoszthatod a launcherről készült képeket.",
         "discord": "Mutassa a Discordon, mivel játszom",
         "discordHint": "A Discord-profilod mutatja, hogy a launcher nyitva van, vagy hogy melyik buildet játszod és mióta. Az általad hozzáadott build egyéni buildként jelenik meg. Csak az ezen a gépen futó Discord-alkalmazás kapja meg.",
-        "othersHidden": "Képernyőkép módban a többi beállítás rejtve van.",
-        "assets": "Szerverek fájljai",
-        "assetsHint": "Mielőtt egy szerver fájljait letöltené, a launcher megmondja a méretüket, és megkérdez. A válaszaid ezen a gépen maradnak, egyetlen szerver sem tudja meg őket. Az „Elfelejtés” visszavon egyet: a következő csatlakozáskor újra megkérdezünk.",
-        "assetsNone": "Még nincs",
-        "assetsAllowed": "Engedélyezve eddig: {size}",
-        "assetsRefused": "Csatlakozás nélkülük",
-        "assetsForget": "Elfelejtés"
+        "othersHidden": "Képernyőkép módban a többi beállítás rejtve van."
       },
       "gameFiles": {
         "title": "Játékfájlok",
@@ -1988,6 +1982,25 @@
         "ask": "Kérdezzen",
         "always": "Mindig",
         "never": "Soha"
+      },
+      "permissions": {
+        "title": "Mit tehetnek a szerverek",
+        "hint": "A csatlakozás előtti válaszaid. A változtatás azonnal érvényes, játék közben is.",
+        "none": "Még egyetlen szervernek sincs válasza.",
+        "running": "Most futó felvételek",
+        "runningMicrophone": "{server} {since} óta rögzíti a mikrofonodat",
+        "runningScreen": "{server} {since} óta rögzíti a játékod képét és hangját",
+        "runningNone": "Egyetlen szerver sem rögzít.",
+        "end": "Leállítás",
+        "visit": "Ez a látogatás",
+        "takeBack": "Visszavonás",
+        "forget": "Szerver elfelejtése",
+        "files": "Kérdés nélkül, legfeljebb {size}",
+        "lastScreenshot": "Utolsó képernyőkép: {when}",
+        "noScreenshot": "Még nem készített",
+        "lateFiles": "{used} / {limit} ebben a látogatásban",
+        "onPortal": "A portálon van tárolva. Amit a szerver megkapott, azt nem lehet visszavenni.",
+        "portalDown": "A profilod válaszait nem sikerült beolvasni a portálról."
       }
     },
     "shell": {
@@ -2171,25 +2184,6 @@
         "title": "Ezen a gépen",
         "line": "Ezen a gépen fut"
       },
-      "profile": {
-        "eyebrow": "A játékban is megjelenik",
-        "title": "Megosztod a ROME VI-profilodat?",
-        "asks": "A(z) <b>{server}</b> ezeket szeretné látni:",
-        "fields": {
-          "avatar": "A képed",
-          "username": "A felhasználóneved",
-          "nickname": "A beceneved",
-          "email": "Az e-mail-címed",
-          "about": "Rólad"
-        },
-        "emailWarning": "Az e-mail-címeddel a szerver tulajdonosa a játékon kívül is kapcsolatba léphet veled. Csak olyan szerverrel oszd meg, amelyben megbízol.",
-        "neverAsk": "Ennél a szervernél ne kérdezze többé",
-        "later": "Ezt bármikor megváltoztathatod a ROME VI portálon.",
-        "timeLeft": "Még {seconds} mp",
-        "share": "Megosztás",
-        "refuse": "Nem osztom meg",
-        "failed": "A válaszod nem jutott el a ROME VI portálra: {error}"
-      },
       "otherMods": {
         "title": "Más modok is vannak a játékban",
         "text": "A szervereken a ROME VI az egyetlen mod. A játék ezek nélkül újraindulhat:",
@@ -2218,24 +2212,55 @@
       "connecting": "Csatlakozás",
       "lost": "Kapcsolat megszakadt",
       "lostHere": "A játékod elvesztette a kapcsolatot ezzel a szerverrel: {name}, és próbál visszatérni.",
-      "assets": {
-        "title": "Letöltöd a szerver fájljait?",
-        "download": "Letöltendő",
-        "downloadValue": "{size} (fájlok: {files})",
-        "total": "A szerver összes fájlja",
-        "what": "Textúrák, modellek és térképfájlok. Minden fájlt ellenőrzünk, mielőtt a játék használja, és egyetlen szerver sem küldhet programot.",
-        "once": "Engedélyezés egyszer",
-        "remember": "Engedélyezés ennél a szervernél",
-        "notNow": "Most nem",
+      "permissions": {
         "eyebrow": "Mielőtt csatlakozol",
-        "eyebrowGame": "A játékban is látszik",
-        "free": "Szabad hely ezen a meghajtón",
-        "noRoom": "Ezen a meghajtón nincs elég hely. Szabadíts fel helyet, vagy csatlakozz nélkülük.",
-        "choices": "Az „Engedélyezés ennél a szervernél” újabb kérdés nélkül tölt le, amíg a fájlok nem lesznek többen. Nélkülük a játék sajátjait látod ott, ahol a szerver a magáét használja.",
-        "without": "Csatlakozás nélkülük",
+        "title": "{server} a következőket kéri",
+        "lead": "Csatlakozhatsz anélkül is, hogy ezek közül bármit engedélyeznél. Minden választ később megváltoztathatsz a Beállítások › Általános › Adatvédelem részben.",
+        "serverSays": "A szerver ezt mondja",
+        "more": {
+          "one": "és még {count} erőforrás",
+          "other": "és még {count} erőforrás"
+        },
+        "refuse": "Nem engedélyezem",
+        "visit": "Csak most",
+        "allow": "Engedélyezés ennél a szervernél",
         "cancel": "Mégse",
+        "join": "Csatlakozás",
         "failed": "A válaszod nem jutott el a launcherhez: {error}",
-        "server": "<b>{server}</b> saját fájlokat küld a játékodnak."
+        "files": "A fájljainak letöltése",
+        "filesDownload": "Letöltendő",
+        "filesSize": "{size} (fájlok: {files})",
+        "filesTotal": "A szerver összes fájlja",
+        "filesFree": "Szabad hely ezen a meghajtón",
+        "filesMeans": "Textúrák, modellek és térképfájlok. Minden fájlt ellenőrzünk, mielőtt a játék használja, és egyetlen szerver sem küldhet programot. Nélkülük a játék sajátjait látod ott, ahol a szerver a magáét használja.",
+        "filesNoRoom": "Ezen a meghajtón nincs elég hely. Szabadíts fel helyet, vagy csatlakozz nélkülük.",
+        "filesWithout": "Csatlakozás nélkülük",
+        "filesOnce": "Letöltés most",
+        "filesAlways": "Mindig letölt ennél a szervernél",
+        "filesFirst": "Előbb válaszd ki, mi legyen a fájlokkal.",
+        "microphone": "A mikrofonod rögzítése",
+        "microphoneMeans": "A szerver rögzítheti, amit a mikrofonod hall, amíg ott játszol, és a hangod rajta lehet más játékosok játékának felvételein.",
+        "screen": "A játékod képének és hangjának rögzítése",
+        "screenMeans": "A szerver rögzítheti, amit a játékod mutat és lejátszik, amíg ott játszol.",
+        "recordWarns": "A játékban semmi sem jelzi, hogy rögzít. A launcher listázza, és ott leállíthatod.",
+        "screenshots": "Képernyőképek készítése a játékodról",
+        "screenshotsMeans": "A szerver képeket készíthet a játékodról, amíg ott játszol.",
+        "screenshotsWarns": "A játékban semmi sem jelzi. A launcher megmutatja, mikor készített utoljára a szerver.",
+        "email": "Az e-mail-címed",
+        "emailMeans": "A portál odaadja a szervernek a megerősített e-mail-címedet.",
+        "emailWarns": "Ezzel a szerver tulajdonosa a játékon kívül is elér téged. Amit a szerver megkapott, azt nem lehet visszavenni.",
+        "emailUnconfirmed": "Előbb erősítsd meg az e-mail-címedet a portálon.",
+        "about": "A „Rólam” szöveged",
+        "aboutMeans": "A portál odaadja a szervernek, amit magadról írtál.",
+        "lateFiles": "Fájlok letöltése játék közben",
+        "lateFilesMeans": "A fájlokat, amelyeket a szerver játék közben ad hozzá, azonnal letölti, látogatásonként legfeljebb {limit} méretig. Egyébként a következő csatlakozásodig várnak.",
+        "sites": {
+          "one": "Weboldalak ({count})",
+          "other": "Weboldalak ({count})"
+        },
+        "sitesMeans": "A szerver oldalai és rádiója elérhetik ezeket a weboldalakat. Minden oldal látja az IP-címedet és azt, amit az oldalak küldenek neki.",
+        "sitesShow": "Oldalak megjelenítése",
+        "sitesHide": "Oldalak elrejtése"
       }
     },
     "club": {
@@ -2779,17 +2804,10 @@
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Túl sokáig tartott. Lehet, hogy a játék még a shadereit készíti elő. Próbáld újra egy kicsit később.",
     "The part of ROME VI that draws this page closed unexpectedly.": "A ROME VI azon része, amely ezt az oldalt rajzolja, váratlanul bezárult.",
     "Try again": "Próbáld újra",
-    "Download this server's files?": "Letöltöd a szerver fájljait?",
-    "{server} streams its own files to your game.": "{server} saját fájlokat küld a játékodnak.",
-    "To download": "Letöltendő",
-    "{size} (files: {files})": "{size} (fájlok: {files})",
-    "This server's files in all": "A szerver összes fájlja",
-    "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs.": "Textúrák, modellek és térképfájlok. Minden fájlt ellenőrzünk, mielőtt a játék használja, és egyetlen szerver sem küldhet programot.",
-    "Allow once": "Engedélyezés egyszer",
-    "Allow for this server": "Engedélyezés ennél a szervernél",
-    "Not now": "Most nem",
-    "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy.": "Most nem: ahol a szerver saját dolgokat használ, a játék sajátjait látod, amíg újra nem csatlakozol. Egy választ a launcher beállításaiban, az Általános, Adatvédelem résznél felejthetsz el.",
     "Waiting for your answer": "Várakozás a válaszodra",
-    "Downloading the server's assets ({size})": "A szerver fájljainak letöltése ({size})"
+    "Downloading the server's assets ({size})": "A szerver fájljainak letöltése ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Ez a szerver a ROME VI egy másik verzióját futtatja, és ezzel a launcherrel nem lehet csatlakozni hozzá.",
+    "The ROME VI portal does not know this server.": "A ROME VI portál nem ismeri ezt a szervert.",
+    "That is not a permission.": "Ez nem engedély."
   }
 }

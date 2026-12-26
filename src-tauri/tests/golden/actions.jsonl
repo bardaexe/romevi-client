@@ -28,7 +28,7 @@
 {"area":"play","type":"leave_server"}
 {"area":"play","type":"hold_mods_back"}
 {"area":"play","type":"join_lan","address":"192.168.1.20:46060","repo":null}
-{"area":"play","type":"assets_answer","id":"assets-1","answer":"download","remember":false}
+{"area":"play","type":"join_answer","id":"join-1","cancel":false,"files":"once","wishes":[{"kind":"microphone","choice":"visit"},{"kind":"profile","what":"email","choice":"refuse"}]}
 {"area":"play","type":"play_single_player","repo":"x"}
 {"area":"play","type":"confirm_preset","repo":"x","index":null}
 {"area":"play","type":"start_with_save","repo":"x","choice":{"kind":"copy","path":"x"}}
@@ -67,10 +67,10 @@
 {"area":"settings","type":"set_discord_presence","value":false}
 {"area":"settings","type":"set_discord_server","value":false}
 {"area":"settings","type":"accept_telemetry_notice"}
-{"area":"settings","type":"forget_site","server":"0193b7d2-aaaa-7000-8000-000000000001","site":"https://cdn.example.com"}
-{"area":"settings","type":"forget_assets","server":"0193b7d2-aaaa-7000-8000-000000000001"}
+{"area":"settings","type":"change_permission","server":"0193b7d2-aaaa-7000-8000-000000000001","kind":"site","what":"https://cdn.example.com","allow":false}
+{"area":"settings","type":"forget_server","server":"0193b7d2-aaaa-7000-8000-000000000001"}
 {"area":"settings","type":"end_capture","server":"0193b7d2-aaaa-7000-8000-000000000001","id":4}
-{"area":"settings","type":"forget_capture","server":"0193b7d2-aaaa-7000-8000-000000000001","kind":"screenshots"}
+{"area":"settings","type":"take_permission_back","server":"0193b7d2-aaaa-7000-8000-000000000001","kind":"microphone"}
 {"area":"bench","type":"set_never_ask_share","value":false}
 {"area":"settings","type":"acknowledge","id":"x"}
 {"area":"library","type":"trust_project","repo":"x"}

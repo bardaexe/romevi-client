@@ -56,10 +56,9 @@ pub(crate) enum PlayAction {
     /// The player agreed to what the last join asked: that the game another launcher started restarts,
     /// without their other mods if there are any. The join is asked for again.
     HoldModsBack,
-    /// The player's answer to the question before a join downloads a server's files
-    /// (online/asset_prompt.rs): download (once, or kept for the server with `remember`), join
-    /// without them, or cancel the join.
-    AssetsAnswer(crate::online::asset_prompt::Reply),
+    /// The player's answer to the question before a join (online/join_prompt.rs): the files, what the
+    /// server may do, or no join.
+    JoinAnswer(crate::online::join_prompt::Reply),
     /// Developer mode: starts the installed channel build `repo` as the plain game, without the
     /// framework, a server or the online mode, where its package offers that (features.json
     /// `single_player`): its options, settings, keys and shader cache as for Join.
@@ -117,7 +116,7 @@ impl App {
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
             PlayAction::LeaveServer => self.leave_server()?,
             PlayAction::HoldModsBack => json!(crate::online::attached::agree()),
-            PlayAction::AssetsAnswer(reply) => self.answer_assets(&reply),
+            PlayAction::JoinAnswer(reply) => self.answer_join(reply),
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
                     return Err(msg_str!("Turn on Developer mode first.").into());

@@ -140,6 +140,7 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
     let protocol = crate::online::build_protocol::of_package(&plan.package);
     let target = preflight::Target {
         address: &to.address,
+        name: crate::play::asset_ask::name_of(to),
         server_id: to.portal_id(),
         key: to.key.as_deref(),
         punch: to.punch.as_deref(),
@@ -161,8 +162,8 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         remembered: crate::play::asset_ask::remembered(to),
         ..plan.assets
     };
-    let mut ask = |survey: &crate::online::asset_consent::Survey| {
-        crate::play::asset_ask::ask(job, ctx, to, &home, survey, false)
+    let mut ask = |question: &crate::online::join_prompt::Question| {
+        crate::play::asset_ask::ask(job, ctx, to, &home, question, false)
     };
     let mut player = preflight::Player {
         ask: &mut ask,

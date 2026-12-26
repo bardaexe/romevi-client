@@ -12,13 +12,15 @@
 //! ([`super::asset_download`]), and the lease is given back at once: it only proved the join
 //! works. Any failure of the join is the start's error; only the asset download is tolerated.
 //!
-//! When the player must be asked before the files come down ([`super::asset_prompt`]), the
-//! lease is given back first (it would run out while the player reads), and a "Download and
-//! join" joins again: two short joins rather than one held open.
+//! Everything the player is asked is asked here, before the join ([`super::join_prompt`]): whether the
+//! files come down, and what the server wants to be allowed ([`super::wishes`], [`super::permissions`]).
+//! The lease is given back first (it would run out while the player reads), and their answer joins again:
+//! two short joins rather than one held open. Nothing is downloaded on a join that has to ask.
 //!
 //! The portal's join ticket is asked every time and never kept: while the portal cannot be
 //! reached, no server can be joined ([`portal_down`]).
 
+use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -26,15 +28,20 @@ use std::path::Path;
 use super::asset_consent::{Remembered, Survey};
 use super::asset_download::{self, Over, Prepared};
 use super::asset_game;
-use super::asset_prompt::Answer;
 use super::assets::Choice;
-use super::join::Joined;
+use super::join::{Joined, Purpose};
+use super::join_prompt::{Answer, FilesChoice, Question, Said};
+use super::permissions::{self, Choice as Allowed, Permission, PROFILE};
+use super::profile_shares::{self, Mine};
+use super::wishes::Wish;
 
 /// The server a start goes to: where it is, the id the portal knows it by, its key, the STUN
 /// servers when the launcher punches through its router ([`super::punch`]), and the session
 /// protocol the game client build speaks when its mark says.
 pub(crate) struct Target<'a> {
     pub address: &'a str,
+    /// Its name as the launcher knows it.
+    pub name: &'a str,
     pub server_id: &'a str,
     pub key: Option<&'a str>,
     pub punch: Option<&'a [String]>,
@@ -52,8 +59,8 @@ pub(crate) struct Assets {
 
 /// What a preflight has of the player while it runs (tests answer themselves).
 pub(crate) struct Player<'a> {
-    /// Asks about a server's files.
-    pub ask: &'a mut dyn FnMut(&Survey) -> Answer,
+    /// Asks about a server's files and what it wants to be allowed.
+    pub ask: &'a mut dyn FnMut(&Question) -> Answer,
     /// Hears the asset bytes here and their total.
     pub progress: &'a mut dyn FnMut(u64, u64),
     /// Whether they pressed Stop, or there is nobody left to do this for.
@@ -112,18 +119,46 @@ pub(crate) fn before_start<T>(
 }
 
 /// The preflight of a switch while the game plays elsewhere ([`super::switch`]): the same
-/// checks, the game told nothing until they passed. What the player said about the server's files
-/// holds for what the game asks for there itself.
+/// checks, the game told nothing until they passed. What the player said holds for the visit that begins.
 pub(crate) fn before_switch(
     target: &Target,
     home: &Path,
     assets: Assets,
     player: &mut Player,
 ) -> Result<Prepared, String> {
-    let prepared = check(target, &launchers_join(target), home, assets, player)?;
     let server = super::sites::key(target.server_id, target.address);
+    super::sites::named(server, target.name);
+    let prepared = check(target, &launchers_join(target), home, assets, player)?;
     asset_game::begins(server, &prepared.agreed);
+    permissions::begins(server, &prepared.this_visit);
     Ok(prepared)
+}
+
+/// What the player said so far on one join.
+#[derive(Default)]
+struct SoFar {
+    /// The files they let come down.
+    approved: Option<Survey>,
+    /// The wishes they answered, or could not be asked about.
+    answered: BTreeSet<Permission>,
+    /// What they allowed for this visit only.
+    this_visit: BTreeSet<Permission>,
+    log: Vec<String>,
+}
+
+/// What one join of the launcher's found.
+enum Look {
+    Done(Prepared),
+    /// The player must say first: nothing was downloaded.
+    Ask(Question),
+    /// The player pressed Stop while the files came down.
+    Stopped,
+}
+
+/// An answer to keep for the server.
+enum Keep<'a> {
+    Wish(&'a Permission, bool),
+    Files(&'a Survey),
 }
 
 /// The join made and given back, the assets downloaded on its connection: what the game
@@ -136,53 +171,163 @@ pub(crate) fn check(
     player: &mut Player,
 ) -> Result<Prepared, String> {
     let address = super::join::resolve(target.address)?;
-    let visit = |approved_now: Option<&Survey>, player: &mut Player| {
-        let joined = join(address, target.server_id, target.key, target.protocol)?;
+    let key = super::sites::key(target.server_id, target.address);
+    let mut assets = assets;
+    // The portal is asked about profile fields once, and only for a server that wants some.
+    let mut shares: Option<Option<Mine>> = None;
+    let look = |so_far: &SoFar, player: &mut Player| {
+        let mut joined = join(address, target.server_id, target.key, target.protocol)?;
+        let wishes = joined.lease.as_mut().map(|l| std::mem::take(&mut l.wishes));
+        let wishes = wishes.unwrap_or_default();
+        if wishes.iter().any(|wish| wish.permission.kind == PROFILE) {
+            shares.get_or_insert_with(|| profile_shares::mine().ok());
+        }
+        let mine = shares.as_ref().and_then(Option::as_ref);
+        let answered = |permission: &Permission| {
+            so_far.answered.contains(permission) || permissions::kept(key, permission).is_some()
+        };
+        let wishes = to_ask(wishes, key, mine, &answered);
         // After the check the build's protocol and the server's are the same; an unknown build
         // asks at the server's.
         let protocol = target.protocol.unwrap_or(&joined.protocol).to_owned();
-        let over = asset_download::over(&joined, &protocol, home, &assets, approved_now, player);
+        assets.remembered = super::asset_consent::remembered(key);
+        let yes = (so_far.approved.as_ref(), !wishes.is_empty());
+        let over = asset_download::over(&joined, &protocol, home, &assets, yes, player);
         // The lease is given back and the connection closed: the game makes its own join.
         drop(joined);
-        Ok(over)
+        let files = match over {
+            Over::Stopped => return Ok(Look::Stopped),
+            Over::Done(prepared) if wishes.is_empty() => return Ok(Look::Done(prepared)),
+            Over::Done(_) | Over::Held => None,
+            Over::Ask(survey) => Some(survey),
+        };
+        Ok(Look::Ask(Question {
+            files,
+            wishes,
+            email_verified: mine.is_some_and(|mine| mine.email_verified),
+        }))
     };
-    joins_asking(visit, player)
+    let keep = |answer: Keep| match answer {
+        Keep::Wish(permission, allow) => permissions::keep(key, permission, allow),
+        Keep::Files(survey) => {
+            super::asset_consent::remember(key, target.name, true, survey.total);
+            Ok(())
+        }
+    };
+    joins_asking(look, keep, player)
 }
 
-/// Joins with `visit` until the player's answer settles the server's files: a join that must
-/// ask gives its lease back, asks, and on a yes joins again with it.
+/// The `wishes` of server `key` the player is to be asked about: those without an answer. Profile fields
+/// only with the portal's word (`mine`), which holds their answers; and an email address nobody can get, as
+/// it is not confirmed, is no reason to ask by itself.
+fn to_ask(
+    mut wishes: Vec<Wish>,
+    key: &str,
+    mine: Option<&Mine>,
+    answered: &dyn Fn(&Permission) -> bool,
+) -> Vec<Wish> {
+    wishes.retain(|wish| {
+        let permission = &wish.permission;
+        let on_the_portal = permission.kind != PROFILE
+            || permission
+                .what
+                .as_deref()
+                .zip(mine)
+                .is_some_and(|(field, mine)| !mine.answered(key, field));
+        on_the_portal && !answered(permission)
+    });
+    let verified = mine.is_some_and(|mine| mine.email_verified);
+    let cannot_be_given =
+        |wish: &Wish| !verified && wish.permission.what.as_deref() == Some(permissions::EMAIL);
+    if wishes.iter().all(cannot_be_given) {
+        wishes.clear();
+    }
+    wishes
+}
+
+/// Joins with `look` until there is nothing left to ask: a join that must ask gives its lease back,
+/// asks for as long as the player takes, and joins again with what they said. What the server wants or
+/// streams by then is looked at anew.
 fn joins_asking(
-    mut visit: impl FnMut(Option<&Survey>, &mut Player) -> Result<Over, String>,
+    mut look: impl FnMut(&SoFar, &mut Player) -> Result<Look, String>,
+    mut keep: impl FnMut(Keep) -> Result<(), String>,
     player: &mut Player,
 ) -> Result<Prepared, String> {
-    let mut approved_now = None;
-    loop {
-        let survey = match visit(approved_now.as_ref(), player)? {
-            Over::Done(mut prepared) => {
-                prepared.agreed.approved = approved_now;
-                return Ok(prepared);
-            }
-            Over::Ask(survey) => survey,
-            Over::Stopped => return Err(cancelled()),
+    let mut so_far = SoFar::default();
+    let mut prepared = loop {
+        let question = match look(&so_far, player)? {
+            Look::Done(prepared) => break prepared,
+            Look::Ask(question) => question,
+            Look::Stopped => return Err(cancelled()),
         };
-        match (player.ask)(&survey) {
-            Answer::Download => approved_now = Some(survey),
-            Answer::Without => {
-                return Ok(Prepared::without(
-                    "Streamed assets: you chose to join without this server's; the game starts without them.".into(),
-                ))
-            }
-            Answer::Unasked => {
-                return Ok(Prepared::without(
-                    "Streamed assets: not downloaded, as there is no launcher window to ask you in; the game starts without them.".into(),
-                ))
-            }
+        let asked = question.wishes.iter().map(|wish| wish.permission.clone());
+        let (files, said) = match (player.ask)(&question) {
+            Answer::Join { files, wishes } => (files, wishes),
             Answer::Cancel => return Err(cancelled()),
+            Answer::Unasked => {
+                so_far.answered.extend(asked);
+                if question.files.is_some() {
+                    break Prepared::without(
+                        "Streamed assets: not downloaded, as there is no launcher window to ask you in; the game starts without them.".into(),
+                    );
+                }
+                continue;
+            }
+        };
+        let asked: BTreeSet<Permission> = asked.collect();
+        for said in said.iter().filter(|said| asked.contains(&said.permission)) {
+            so_far.hears(said, &mut keep);
+        }
+        // One without an answer is refused on this visit, and asked about again at the next join.
+        so_far.answered.extend(asked);
+        let Some(survey) = question.files else {
+            continue;
+        };
+        match files.unwrap_or(FilesChoice::Without) {
+            FilesChoice::Without => {
+                break Prepared::without(
+                    "Streamed assets: you chose to join without this server's; the game starts without them.".into(),
+                )
+            }
+            FilesChoice::Once => so_far.approved = Some(survey),
+            FilesChoice::Always => {
+                so_far.approved = Some(survey);
+                keep(Keep::Files(&survey))?;
+            }
+        }
+    };
+    prepared.this_visit = so_far.this_visit;
+    prepared.log.extend(so_far.log);
+    Ok(prepared)
+}
+
+impl SoFar {
+    /// The player's answer to one wish.
+    fn hears(&mut self, said: &Said, keep: &mut impl FnMut(Keep) -> Result<(), String>) {
+        let permission = &said.permission;
+        let allow = match said.choice {
+            // The portal keeps a yes to a profile field, and what a server got cannot be taken back.
+            Allowed::Visit if permission.kind == PROFILE => return,
+            Allowed::Visit => {
+                self.this_visit.insert(permission.clone());
+                return;
+            }
+            Allowed::Allow => true,
+            Allowed::Refuse => false,
+        };
+        if let Err(error) = keep(Keep::Wish(permission, allow)) {
+            self.log.push(format!(
+                "Your answer about {} was not kept: {error}",
+                permission.kind
+            ));
+            if allow && permission.kind != PROFILE {
+                self.this_visit.insert(permission.clone());
+            }
         }
     }
 }
 
-/// The player cancelled the join at the question about the server's files.
+/// The player cancelled the join at the question before it.
 pub(crate) fn cancelled() -> String {
     msg_str!("The join was cancelled.").into()
 }
@@ -198,8 +343,10 @@ fn launchers_join(
 ) -> impl Fn(SocketAddr, &str, Option<&str>, Option<&str>) -> Result<Joined, String> {
     let stun = target.punch.map(<[String]>::to_vec);
     move |address, server_id, key, protocol| match &stun {
-        Some(stun) => super::punch::join_punched(address, server_id, key, protocol, stun),
-        None => super::join::join(address, server_id, key, protocol),
+        Some(stun) => {
+            super::punch::join_punched(address, server_id, key, protocol, stun, Purpose::Look)
+        }
+        None => super::join::join(address, server_id, key, protocol, Purpose::Look),
     }
 }
 
@@ -210,6 +357,7 @@ mod tests {
     fn target(address: &str) -> Target<'_> {
         Target {
             address,
+            name: "Leaf City",
             server_id: "0193b3f2-7c1a-7d2e-9f00-1234567890ab",
             key: None,
             punch: None,
@@ -226,7 +374,7 @@ mod tests {
     }
 
     /// A player who only answers, with `ask`.
-    fn asking<'a>(ask: &'a mut dyn FnMut(&Survey) -> Answer) -> Player<'a> {
+    fn asking<'a>(ask: &'a mut dyn FnMut(&Question) -> Answer) -> Player<'a> {
         Player {
             ask,
             progress: Box::leak(Box::new(|_, _| {})),
@@ -308,84 +456,211 @@ mod tests {
         total: 2300,
     };
 
-    /// Runs the joins against a server whose files need asking until a join brings a yes for
-    /// them, the player answering `answer`: the result, the joins made, the questions asked and
-    /// the yes each join carried.
-    fn joins(
-        answer: Answer,
-    ) -> (
-        Result<Prepared, String>,
-        usize,
-        Vec<Survey>,
-        Vec<Option<Survey>>,
-    ) {
-        let carried = std::cell::RefCell::new(Vec::new());
-        let visit = |approved_now: Option<&Survey>, _: &mut Player| {
-            carried.borrow_mut().push(approved_now.copied());
-            Ok(match approved_now {
-                Some(yes) if *yes == SURVEY => Over::Done(Prepared::default()),
-                _ => Over::Ask(SURVEY),
-            })
+    fn wish(kind: &str, what: Option<&str>) -> Wish {
+        Wish {
+            permission: Permission::of(kind, what).unwrap(),
+            reasons: Vec::new(),
+            more: 0,
+        }
+    }
+
+    fn said(kind: &str, what: Option<&str>, choice: Allowed) -> Said {
+        Said {
+            permission: Permission::of(kind, what).unwrap(),
+            choice,
+        }
+    }
+
+    /// What one run of the joins came to.
+    struct Run {
+        result: Result<Prepared, String>,
+        joins: usize,
+        asked: Vec<Question>,
+        kept: Vec<String>,
+    }
+
+    /// Runs the joins against a server that wants the `wishes` not answered yet, and whose files (with
+    /// `files`) need a yes; the player answers `answer` each time.
+    fn run(files: bool, wishes: &[Wish], answer: &Answer) -> Run {
+        let (mut joins, mut asked, mut kept) = (0, Vec::new(), Vec::new());
+        let look = |so_far: &SoFar, _: &mut Player| {
+            joins += 1;
+            let wishes: Vec<Wish> = wishes
+                .iter()
+                .filter(|wish| !so_far.answered.contains(&wish.permission))
+                .cloned()
+                .collect();
+            let files = (files && so_far.approved != Some(SURVEY)).then_some(SURVEY);
+            if files.is_none() && wishes.is_empty() {
+                return Ok(Look::Done(Prepared::default()));
+            }
+            Ok(Look::Ask(Question {
+                files,
+                wishes,
+                email_verified: true,
+            }))
         };
-        let mut asked = Vec::new();
+        let keep = |answer: Keep| {
+            kept.push(match answer {
+                Keep::Wish(permission, allow) => format!("{} {allow}", permission.kind),
+                Keep::Files(survey) => format!("files {}", survey.total),
+            });
+            Ok(())
+        };
         let result = joins_asking(
-            visit,
-            &mut asking(&mut |survey| {
-                asked.push(*survey);
-                answer
+            look,
+            keep,
+            &mut asking(&mut |question| {
+                asked.push(question.clone());
+                answer.clone()
             }),
         );
-        let carried = carried.into_inner();
-        (result, carried.len(), asked, carried)
+        Run {
+            result,
+            joins,
+            asked,
+            kept,
+        }
+    }
+
+    fn join_with(files: Option<FilesChoice>, wishes: Vec<Said>) -> Answer {
+        Answer::Join { files, wishes }
     }
 
     #[test]
-    fn download_and_join_asks_once_and_joins_again_with_the_yes() {
-        let (result, joined, asked, carried) = joins(Answer::Download);
-        // The yes goes with the game: what the launcher could not download, it may.
-        assert_eq!(result.unwrap().agreed.approved, Some(SURVEY));
-        assert_eq!((joined, asked), (2, vec![SURVEY]));
-        assert_eq!(carried, [None, Some(SURVEY)]);
-    }
-
-    #[test]
-    fn join_without_them_starts_the_game_taking_none() {
-        for answer in [Answer::Without, Answer::Unasked] {
-            let (result, joined, asked, _) = joins(answer);
-            let prepared = result.unwrap();
-            assert_eq!(prepared.env, [("ROMEVI_ASSETS", "never".to_owned())]);
-            assert_eq!(prepared.log.len(), 1);
-            assert!(prepared.agreed.without, "the game does not ask again");
-            assert_eq!((joined, asked.len()), (1, 1), "no second join");
+    fn a_yes_to_the_files_asks_once_and_joins_again() {
+        for (choice, kept) in [
+            (FilesChoice::Once, vec![]),
+            (FilesChoice::Always, vec!["files 2300".to_owned()]),
+        ] {
+            let run = run(true, &[], &join_with(Some(choice), Vec::new()));
+            assert!(run.result.is_ok());
+            assert_eq!((run.joins, run.asked.len()), (2, 1));
+            assert_eq!(run.asked[0].files, Some(SURVEY));
+            assert_eq!(run.kept, kept);
         }
     }
 
     #[test]
-    fn cancel_ends_the_join_and_starts_nothing() {
-        let (result, joined, _, _) = joins(Answer::Cancel);
-        assert!(is_cancelled(&result.unwrap_err()));
-        assert_eq!(joined, 1);
+    fn joining_without_the_files_starts_the_game_taking_none() {
+        for answer in [
+            join_with(Some(FilesChoice::Without), Vec::new()),
+            join_with(None, Vec::new()),
+            Answer::Unasked,
+        ] {
+            let run = run(true, &[], &answer);
+            let prepared = run.result.unwrap();
+            assert!(prepared.agreed.without, "the game takes none either");
+            assert_eq!((run.joins, run.asked.len()), (1, 1), "no second join");
+        }
+    }
+
+    #[test]
+    fn everything_is_asked_at_once_and_each_answer_goes_where_it_belongs() {
+        let wishes = [
+            wish("microphone", None),
+            wish("screen", None),
+            wish("screenshots", None),
+            wish("profile", Some("email")),
+        ];
+        let answers = vec![
+            said("microphone", None, Allowed::Visit),
+            said("screen", None, Allowed::Refuse),
+            said("profile", Some("email"), Allowed::Visit),
+            // One the server never asked for allows nothing.
+            said("late_files", None, Allowed::Allow),
+        ];
+        let run = run(true, &wishes, &join_with(Some(FilesChoice::Once), answers));
+        assert_eq!(run.asked.len(), 1, "one window");
+        assert_eq!(run.asked[0].wishes.len(), 4);
+        assert_eq!(
+            run.kept,
+            ["screen false"],
+            "a no is kept, a visit's yes is not"
+        );
+        let allowed = run.result.unwrap().this_visit;
+        assert_eq!(allowed.len(), 1);
+        assert_eq!(allowed.first().unwrap().kind, "microphone");
+    }
+
+    #[test]
+    fn a_no_to_everything_joins_all_the_same() {
+        let no = vec![said("microphone", None, Allowed::Refuse)];
+        let run = run(false, &[wish("microphone", None)], &join_with(None, no));
+        let prepared = run.result.unwrap();
+        assert!(prepared.this_visit.is_empty() && !prepared.agreed.without);
+        assert_eq!(run.kept, ["microphone false"]);
+    }
+
+    #[test]
+    fn without_a_window_a_wish_is_refused_for_the_visit_and_not_kept() {
+        let run = run(false, &[wish("screen", None)], &Answer::Unasked);
+        assert!(run.result.unwrap().this_visit.is_empty());
+        assert!(run.kept.is_empty());
+    }
+
+    #[test]
+    fn a_yes_that_cannot_be_kept_holds_for_this_visit() {
+        let mut so_far = SoFar::default();
+        let mut keep = |_: Keep| Err("no room".to_owned());
+        so_far.hears(&said("microphone", None, Allowed::Allow), &mut keep);
+        so_far.hears(&said("screen", None, Allowed::Refuse), &mut keep);
+        so_far.hears(&said("profile", Some("about"), Allowed::Allow), &mut keep);
+        assert_eq!(so_far.this_visit.len(), 1);
+        assert_eq!(so_far.log.len(), 3);
+    }
+
+    #[test]
+    fn cancel_ends_the_join_and_keeps_nothing() {
+        let run = run(true, &[wish("microphone", None)], &Answer::Cancel);
+        assert!(is_cancelled(&run.result.unwrap_err()));
+        assert_eq!(run.joins, 1);
+        assert!(run.kept.is_empty());
     }
 
     #[test]
     fn stop_during_the_download_ends_the_join() {
         let result = joins_asking(
-            |_, _| Ok(Over::Stopped),
+            |_, _| Ok(Look::Stopped),
+            |_| Ok(()),
             &mut asking(&mut |_| panic!("nothing to ask")),
         );
         assert!(is_cancelled(&result.unwrap_err()));
     }
 
     #[test]
-    fn a_join_that_needs_no_answer_asks_nothing() {
-        let mut joined = 0;
-        let result = joins_asking(
-            |_, _| {
-                joined += 1;
-                Ok(Over::Done(Prepared::default()))
-            },
-            &mut asking(&mut |_| panic!("nothing to ask")),
-        );
-        assert_eq!((result, joined), (Ok(Prepared::default()), 1));
+    fn a_join_with_nothing_new_asks_nothing() {
+        let run = run(false, &[], &Answer::Cancel);
+        assert_eq!(run.result, Ok(Prepared::default()));
+        assert_eq!((run.joins, run.asked.len()), (1, 0));
+    }
+
+    #[test]
+    fn only_wishes_without_an_answer_are_asked_and_profile_fields_with_the_portals_word() {
+        let wishes = || {
+            vec![
+                wish("microphone", None),
+                wish("screen", None),
+                wish("profile", Some("email")),
+                wish("profile", Some("about")),
+            ]
+        };
+        let answered = |permission: &Permission| permission.kind == "microphone";
+        let kinds = |wishes: Vec<Wish>| -> Vec<String> {
+            let name = |wish: Wish| wish.permission.what.unwrap_or(wish.permission.kind);
+            wishes.into_iter().map(name).collect()
+        };
+        let mine: Mine = serde_json::from_value(serde_json::json!({ "email_verified": true,
+            "servers": [{ "server_id": "srv", "fields": { "about": "refused" } }] }))
+        .unwrap();
+        let ask = |mine| kinds(to_ask(wishes(), "srv", mine, &answered));
+        assert_eq!(ask(Some(&mine)), ["screen", "email"]);
+        assert_eq!(ask(None), ["screen"], "the portal could not be reached");
+        // An address that is not confirmed: shown among others, never asked about alone.
+        let unconfirmed = Mine::default();
+        let email = || vec![wish("profile", Some("email"))];
+        let nobody = |_: &Permission| false;
+        assert!(to_ask(email(), "srv", Some(&unconfirmed), &nobody).is_empty());
+        assert_eq!(to_ask(email(), "srv", Some(&mine), &nobody).len(), 1);
     }
 }

@@ -1590,13 +1590,7 @@
         "screenshotHint": "Zeigt Beispielnamen und blendet Pfade, Notizen und Logs aus, damit du Bilder des Launchers teilen kannst.",
         "discord": "Auf Discord zeigen, was ich spiele",
         "discordHint": "Dein Discord-Profil zeigt, dass der Launcher offen ist, oder welchen Build du spielst und wie lange schon. Ein Build, den du selbst hinzugefügt hast, erscheint als eigener Build. Nur die Discord-App auf diesem PC erfährt davon.",
-        "othersHidden": "Die übrigen Einstellungen sind im Screenshot-Modus ausgeblendet.",
-        "assets": "Dateien der Server",
-        "assetsHint": "Bevor ein Beitritt die Dateien eines Servers herunterlädt, nennt der Launcher ihre Größe und fragt dich. Deine Antworten bleiben auf diesem PC, kein Server erfährt sie. „Vergessen“ nimmt eine zurück: Beim nächsten Beitritt wirst du wieder gefragt.",
-        "assetsNone": "Noch keine",
-        "assetsAllowed": "Erlaubt bis {size}",
-        "assetsRefused": "Beitritt ohne sie",
-        "assetsForget": "Vergessen"
+        "othersHidden": "Die übrigen Einstellungen sind im Screenshot-Modus ausgeblendet."
       },
       "gameFiles": {
         "title": "Spieldateien",
@@ -1988,6 +1982,25 @@
         "ask": "Fragen",
         "always": "Immer",
         "never": "Nie"
+      },
+      "permissions": {
+        "title": "Was Server dürfen",
+        "hint": "Deine Antworten von vor dem Beitritt. Eine Änderung gilt sofort, auch während du spielst.",
+        "none": "Noch kein Server hat eine Antwort.",
+        "running": "Aufnahmen, die jetzt laufen",
+        "runningMicrophone": "{server} nimmt dein Mikrofon seit {since} auf",
+        "runningScreen": "{server} nimmt Bild und Ton deines Spiels seit {since} auf",
+        "runningNone": "Kein Server nimmt auf.",
+        "end": "Beenden",
+        "visit": "Dieser Besuch",
+        "takeBack": "Zurücknehmen",
+        "forget": "Diesen Server vergessen",
+        "files": "Ohne Nachfrage, bis zu {size}",
+        "lastScreenshot": "Letzter Screenshot: {when}",
+        "noScreenshot": "Noch nie einen gemacht",
+        "lateFiles": "{used} von {limit} in diesem Besuch",
+        "onPortal": "Im Portal gespeichert. Was der Server bekommen hat, lässt sich nicht zurücknehmen.",
+        "portalDown": "Deine Antworten im Profil konnten nicht aus dem Portal gelesen werden."
       }
     },
     "shell": {
@@ -2171,25 +2184,6 @@
         "title": "Auf diesem PC",
         "line": "Läuft auf diesem PC"
       },
-      "profile": {
-        "eyebrow": "Wird auch im Spiel angezeigt",
-        "title": "Dein ROME-VI-Profil teilen?",
-        "asks": "<b>{server}</b> möchte sehen:",
-        "fields": {
-          "avatar": "Dein Bild",
-          "username": "Dein Benutzername",
-          "nickname": "Dein Spitzname",
-          "email": "Deine E-Mail-Adresse",
-          "about": "Über dich"
-        },
-        "emailWarning": "Mit deiner E-Mail-Adresse kann dich der Betreiber des Servers außerhalb des Spiels kontaktieren. Teile sie nur mit einem Server, dem du vertraust.",
-        "neverAsk": "Für diesen Server nicht mehr fragen",
-        "later": "Du kannst das jederzeit im ROME-VI-Portal ändern.",
-        "timeLeft": "Noch {seconds} s",
-        "share": "Teilen",
-        "refuse": "Nicht teilen",
-        "failed": "Deine Antwort hat das ROME-VI-Portal nicht erreicht: {error}"
-      },
       "otherMods": {
         "title": "Andere Mods sind im Spiel",
         "text": "Auf Servern ist ROME VI die einzige Mod. Das Spiel kann ohne diese hier neu starten:",
@@ -2218,24 +2212,55 @@
       "connecting": "Verbinden",
       "lost": "Verbindung verloren",
       "lostHere": "Dein Spiel hat die Verbindung zu {name} verloren und versucht, wieder auf den Server zu kommen.",
-      "assets": {
-        "title": "Dateien dieses Servers herunterladen?",
-        "download": "Herunterzuladen",
-        "downloadValue": "{size} (Dateien: {files})",
-        "total": "Alle Dateien dieses Servers",
-        "what": "Es sind Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und kein Server kann Programme schicken.",
-        "once": "Einmal erlauben",
-        "remember": "Für diesen Server erlauben",
-        "notNow": "Nicht jetzt",
+      "permissions": {
         "eyebrow": "Bevor du beitrittst",
-        "eyebrowGame": "Wird auch im Spiel gezeigt",
-        "free": "Frei auf diesem Laufwerk",
-        "noRoom": "Auf diesem Laufwerk ist nicht genug Platz dafür. Schaffe Platz oder tritt ohne sie bei.",
-        "choices": "„Für diesen Server erlauben“ lädt ohne neue Frage herunter, bis die Dateien des Servers mehr werden. Ohne sie siehst du die Sachen des Spiels dort, wo der Server eigene nutzt.",
-        "without": "Ohne sie beitreten",
+        "title": "{server} bittet um Folgendes",
+        "lead": "Du kannst beitreten, ohne etwas davon zu erlauben. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
+        "serverSays": "Der Server sagt",
+        "more": {
+          "one": "und {count} weitere Ressource",
+          "other": "und {count} weitere Ressourcen"
+        },
+        "refuse": "Nicht erlauben",
+        "visit": "Nur dieses Mal",
+        "allow": "Für diesen Server erlauben",
         "cancel": "Abbrechen",
+        "join": "Beitreten",
         "failed": "Deine Antwort hat den Launcher nicht erreicht: {error}",
-        "server": "<b>{server}</b> überträgt eigene Dateien an dein Spiel."
+        "files": "Seine Dateien herunterladen",
+        "filesDownload": "Herunterzuladen",
+        "filesSize": "{size} (Dateien: {files})",
+        "filesTotal": "Alle Dateien dieses Servers",
+        "filesFree": "Frei auf diesem Laufwerk",
+        "filesMeans": "Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und kein Server kann Programme schicken. Ohne sie siehst du die Sachen des Spiels dort, wo der Server eigene nutzt.",
+        "filesNoRoom": "Auf diesem Laufwerk ist nicht genug Platz dafür. Schaffe Platz oder tritt ohne sie bei.",
+        "filesWithout": "Ohne sie beitreten",
+        "filesOnce": "Diesmal herunterladen",
+        "filesAlways": "Immer für diesen Server herunterladen",
+        "filesFirst": "Wähle zuerst, was mit den Dateien geschehen soll.",
+        "microphone": "Dein Mikrofon aufnehmen",
+        "microphoneMeans": "Der Server kann aufnehmen, was dein Mikrofon hört, während du dort spielst, und deine Stimme kann in Aufnahmen der Spiele anderer Spieler sein.",
+        "screen": "Bild und Ton deines Spiels aufnehmen",
+        "screenMeans": "Der Server kann aufnehmen, was dein Spiel zeigt und abspielt, während du dort spielst.",
+        "recordWarns": "Im Spiel zeigt nichts an, dass aufgenommen wird. Der Launcher listet es auf, und du kannst es dort beenden.",
+        "screenshots": "Screenshots deines Spiels machen",
+        "screenshotsMeans": "Der Server kann Bilder deines Spiels machen, während du dort spielst.",
+        "screenshotsWarns": "Im Spiel zeigt nichts es an. Der Launcher zeigt, wann zuletzt eines gemacht wurde.",
+        "email": "Deine E-Mail-Adresse",
+        "emailMeans": "Das Portal gibt dem Server deine bestätigte E-Mail-Adresse.",
+        "emailWarns": "Damit kann der Besitzer des Servers dich außerhalb des Spiels erreichen. Was der Server bekommen hat, lässt sich nicht zurücknehmen.",
+        "emailUnconfirmed": "Bestätige zuerst deine E-Mail-Adresse im Portal.",
+        "about": "Dein Über-mich-Text",
+        "aboutMeans": "Das Portal gibt dem Server, was du über dich geschrieben hast.",
+        "lateFiles": "Dateien während des Spiels herunterladen",
+        "lateFilesMeans": "Dateien, die der Server während des Spiels hinzufügt, werden sofort heruntergeladen, bis zu {limit} pro Besuch. Sonst warten sie bis zu deinem nächsten Beitritt.",
+        "sites": {
+          "one": "Websites ({count})",
+          "other": "Websites ({count})"
+        },
+        "sitesMeans": "Die Seiten und das Radio des Servers dürfen diese Websites erreichen. Jede Website sieht deine IP-Adresse und was die Seiten ihr senden.",
+        "sitesShow": "Websites anzeigen",
+        "sitesHide": "Websites ausblenden"
       }
     },
     "club": {
@@ -2779,17 +2804,10 @@
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Es hat zu lange gedauert. Das Spiel bereitet vielleicht noch seine Shader vor. Versuche es gleich noch einmal.",
     "The part of ROME VI that draws this page closed unexpectedly.": "Der Teil von ROME VI, der diese Seite zeichnet, wurde unerwartet beendet.",
     "Try again": "Erneut versuchen",
-    "Download this server's files?": "Dateien dieses Servers herunterladen?",
-    "{server} streams its own files to your game.": "{server} überträgt eigene Dateien an dein Spiel.",
-    "To download": "Herunterzuladen",
-    "{size} (files: {files})": "{size} (Dateien: {files})",
-    "This server's files in all": "Alle Dateien dieses Servers",
-    "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs.": "Es sind Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und kein Server kann Programme schicken.",
-    "Allow once": "Einmal erlauben",
-    "Allow for this server": "Für diesen Server erlauben",
-    "Not now": "Nicht jetzt",
-    "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy.": "Nicht jetzt: Du siehst die Sachen des Spiels dort, wo der Server eigene nutzt, bis du wieder beitrittst. Eine Antwort kannst du im Launcher unter Einstellungen, Allgemein, Datenschutz vergessen lassen.",
-    "Waiting for your answer": "Wartet auf deine Antwort",
-    "Downloading the server's assets ({size})": "Dateien des Servers werden heruntergeladen ({size})"
+    "Waiting for your answer": "Warte auf deine Antwort",
+    "Downloading the server's assets ({size})": "Dateien des Servers werden heruntergeladen ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Dieser Server läuft mit einer anderen Version von ROME VI, und mit diesem Launcher kann man ihm nicht beitreten.",
+    "The ROME VI portal does not know this server.": "Das ROME-VI-Portal kennt diesen Server nicht.",
+    "That is not a permission.": "Das ist keine Berechtigung."
   }
 }

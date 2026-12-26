@@ -14,7 +14,6 @@ use crate::core::dirs::target_dir;
 use crate::core::dirs::workspace;
 use crate::core::notify::Ctx;
 use crate::fix::fixers::cache::run_cache;
-use crate::online::asset_download::Prepared;
 use crate::online::join::GameLink;
 use crate::platform::hide_window;
 use crate::play::follow::PlayLogFollower;
@@ -288,7 +287,7 @@ pub(crate) fn play_channel(
     let beside = Beside::of(seat, start_guard(job, ctx, project, &package, launch));
     let with_us = game_start::has_romevi(server.as_ref());
     let overlay = with_us.then(|| crate::online::overlay::Playing::from(package.clone()));
-    let (link, assets) = start_link(job, ctx, &package, server.as_ref(), launch, with_us)?;
+    let link = start_link(job, ctx, &package, server.as_ref(), launch, with_us)?;
     let mut command = game_start::command(&GameStart {
         package: &package,
         server: server.as_ref(),
@@ -296,7 +295,6 @@ pub(crate) fn play_channel(
         link: &link,
         cache: cache.as_deref(),
     });
-    command.envs(assets.env);
     let state = project_state(&project.repo);
     let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
     let record = start_record::begin(&state, &mut command, say);
@@ -475,12 +473,9 @@ fn start_link(
     server: Option<&OnlineServer>,
     launch: &Launch,
     with_us: bool,
-) -> Result<(GameLink, Prepared), String> {
+) -> Result<GameLink, String> {
     let Some(server) = server else {
-        return Ok((
-            game_start::single_player_link(with_us)?,
-            Prepared::default(),
-        ));
+        return game_start::single_player_link(with_us);
     };
     stage(job, ctx, msg_str!("Checking the server"));
     let protocol = crate::online::build_protocol::of_package(package);
@@ -491,14 +486,15 @@ fn start_link(
     let home = package_home(package);
     let target = crate::online::preflight::Target {
         address: &server.address,
+        name: crate::play::asset_ask::name_of(server),
         server_id: server.portal_id(),
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
     };
     let allowed = crate::play::asset_ask::allowed(&launch.online, server);
-    let mut ask = |survey: &crate::online::asset_consent::Survey| {
-        crate::play::asset_ask::ask(job, ctx, server, &home, survey, true)
+    let mut ask = |question: &crate::online::join_prompt::Question| {
+        crate::play::asset_ask::ask(job, ctx, server, &home, question, true)
     };
     let mut progress = crate::play::asset_ask::progress(job, ctx);
     let mut player = crate::online::preflight::Player {
@@ -508,12 +504,8 @@ fn start_link(
     };
     let started =
         crate::online::preflight::before_start(&target, &home, allowed, &mut player, |assets| {
-            job.lock()
-                .unwrap()
-                .state
-                .log
-                .extend(assets.log.iter().cloned());
-            Ok((server.game_link()?, assets))
+            job.lock().unwrap().state.log.extend(assets.log);
+            server.game_link()
         });
     job.lock().unwrap().process.stoppable = false;
     started

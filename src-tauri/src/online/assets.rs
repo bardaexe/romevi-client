@@ -16,7 +16,7 @@
 //!
 //! What the player allows (Settings › Storage): ask (the default: the player is told the size and
 //! confirms, [`super::asset_consent`]), always, or never. "Never", or an answer to join without
-//! them, starts the game with `ROMEVI_ASSETS=never`: it then takes none.
+//! them, holds for the game too, which asks before it takes any ([`super::asset_game`]).
 
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -36,9 +36,6 @@ const HASH_DIGITS: usize = 64;
 const SHARD_DIGITS: usize = 2;
 /// Bytes in a MiB.
 pub(crate) const MIB: u64 = 1024 * 1024;
-/// The variable the game reads the player's choice from, and its word for "none".
-pub(crate) const CONSENT_ENV: &str = "ROMEVI_ASSETS";
-pub(crate) const NEVER: &str = "never";
 
 /// What the player allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

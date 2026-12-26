@@ -11,10 +11,10 @@ use crate::app::App;
 use crate::play::server::OnlineServer;
 
 impl App {
-    /// The player's answer to the question before a join downloads a server's files: the
-    /// waiting join goes on with it (online/asset_prompt.rs).
-    pub(crate) fn answer_assets(&self, reply: &crate::online::asset_prompt::Reply) -> Value {
-        crate::online::asset_prompt::answer(&reply.id, reply.answer, reply.remember);
+    /// The player's answer to the question before a join: the waiting join goes on with it
+    /// (online/join_prompt.rs).
+    pub(crate) fn answer_join(&self, reply: crate::online::join_prompt::Reply) -> Value {
+        crate::online::join_prompt::answer(reply);
         Value::Null
     }
 

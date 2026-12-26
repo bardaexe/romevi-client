@@ -1,14 +1,14 @@
 // Copyright (c) the VILauncher and Mandyhub authors (NOTICE.md). Changed by the ROME VI contributors, 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The question about a server's files, asked for a join of a job (a start or a switch): the
-//! job waits at its own stage, and Stop ends the wait ([`crate::online::asset_prompt`]).
+//! The question before a join, asked for a job (a start or a switch): the job waits at its own stage, and
+//! Stop ends the wait ([`crate::online::join_prompt`]).
 
 use crate::core::notify::Ctx;
 use crate::job::progress::Phase;
 use crate::job::JobParts;
-use crate::online::asset_consent::{self, Remembered, Survey};
-use crate::online::asset_prompt::{self, Answer, Server};
+use crate::online::asset_consent::{self, Remembered};
+use crate::online::join_prompt::{self, Answer, Question};
 use crate::online::preflight::Assets;
 use crate::play::plan::OnlinePlay;
 use crate::play::OnlineServer;
@@ -65,7 +65,7 @@ pub(crate) fn remembered(server: &OnlineServer) -> Option<Remembered> {
 
 /// The server's name as the launcher knows it: the portal's listing, else its address (never a
 /// name the server gave itself).
-fn name_of(server: &OnlineServer) -> &str {
+pub(crate) fn name_of(server: &OnlineServer) -> &str {
     if server.listed.is_some() {
         &server.name
     } else {
@@ -85,22 +85,18 @@ pub(crate) fn stopped<J: JobParts>(job: &Mutex<J>) -> bool {
     job.lock().unwrap().process().stopped
 }
 
-/// Asks the player about `survey` for `server`, for the game another launcher started: it has no
+/// Asks the player about `question` for `server`, for the game another launcher started: it has no
 /// job here. `gone`: that game closed.
 pub(crate) fn ask_beside(
     server: &OnlineServer,
     home: &Path,
-    survey: &Survey,
+    question: &Question,
     gone: &dyn Fn() -> bool,
 ) -> Answer {
-    let prompt = Server {
-        key: key_of(server),
-        name: name_of(server),
-    };
-    asset_prompt::ask(&prompt, survey, free_bytes(home), gone)
+    join_prompt::ask(name_of(server), question, free_bytes(home), gone)
 }
 
-/// Asks the player about `survey` for `server` while `job` waits at "Waiting for your answer",
+/// Asks the player about `question` for `server` while `job` waits at "Waiting for your answer",
 /// stoppable; its stage comes back after. With `stop_on_cancel` (a start), a Cancel ends the job
 /// as stopped rather than failed.
 pub(crate) fn ask<J: JobParts>(
@@ -108,7 +104,7 @@ pub(crate) fn ask<J: JobParts>(
     ctx: &Ctx,
     server: &OnlineServer,
     home: &Path,
-    survey: &Survey,
+    question: &Question,
     stop_on_cancel: bool,
 ) -> Answer {
     let (before, was_stoppable) = {
@@ -116,21 +112,26 @@ pub(crate) fn ask<J: JobParts>(
         let state = locked.state();
         let before =
             std::mem::replace(&mut state.stage, msg_str!("Waiting for your answer").into());
-        state.log.push(format!(
-            "Streamed assets: {} to download ({} files, {} in all); asking you first.",
-            crate::online::asset_download::size_text(survey.missing),
-            survey.files,
-            crate::online::asset_download::size_text(survey.total),
-        ));
+        if let Some(files) = &question.files {
+            state.log.push(format!(
+                "Streamed assets: {} to download ({} files, {} in all); asking you first.",
+                crate::online::asset_download::size_text(files.missing),
+                files.files,
+                crate::online::asset_download::size_text(files.total),
+            ));
+        }
+        for wish in &question.wishes {
+            let what = wish.permission.what.as_deref().unwrap_or_default();
+            let line = format!("The server asks for: {} {what}", wish.permission.kind);
+            state.log.push(line.trim_end().to_owned());
+        }
         let process = locked.process();
         (before, std::mem::replace(&mut process.stoppable, true))
     };
     ctx.request_repaint();
-    let prompt = Server {
-        key: key_of(server),
-        name: name_of(server),
-    };
-    let answer = asset_prompt::ask(&prompt, survey, free_bytes(home), &|| stopped(job));
+    let answer = join_prompt::ask(name_of(server), question, free_bytes(home), &|| {
+        stopped(job)
+    });
     {
         let mut locked = job.lock().unwrap();
         locked.state().stage = before;

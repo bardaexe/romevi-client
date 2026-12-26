@@ -7,17 +7,10 @@
 //! the switch's `switch` and `switch-state`
 //! ([`crate::online::switch`]).
 //!
-//! `site-consent` and `site-answer` carry the player's answers about the server's pages reaching
-//! sites on the web: the game asks what is decided every few seconds and sends each answer given
-//! on its prompt, one site at a time ([`crate::online::sites`]).
-//!
-//! `assets-consent` and `assets-answer` carry the player's answer about the server's files that
-//! arrive while the game plays ([`crate::online::asset_game`]).
-//!
-//! `capture-consent` and `capture-answer` do the same for a server taking screenshots of the player's
-//! game and recording their microphone ([`crate::online::captures`]), one kind at a time;
-//! `capture-taken` says that the server just took one. `capture-running` tells the recordings that run,
-//! and its answer which are listed and which the player ended ([`crate::online::running_captures`]).
+//! `permissions` tells the game what its server may do now, as the player answered before the join
+//! ([`crate::online::permissions`]), and `assets-consent` whether it may take the server's files
+//! ([`crate::online::asset_game`]). Neither ever asks the player. `capture-taken` says that the server just
+//! took a screenshot, `capture-running` which recordings run ([`crate::online::running_captures`]).
 //!
 //! A request that names no server belongs to one all the same. A `join` and its `punch` go to the
 //! link's target, which a queued switch replaces at once. Telemetry tokens and the answers about
@@ -102,30 +95,10 @@ pub(super) enum GameRequest {
     Offline {
         reason: String,
     },
-    /// The profile prompt the player is asked now, with its words.
-    ProfilePrompt,
-    /// The player's answer to a profile prompt, given in the game.
-    ProfileAnswer(crate::online::profiles::Answer),
-    /// What the player decided about this server's pages reaching sites on the web (sites.rs).
-    SiteConsent,
-    /// The player's answer about one site, given in the game.
-    SiteAnswer {
-        site: String,
-        allow: bool,
-    },
-    /// Whether the game may download the server's files it lacks now (asset_game.rs).
+    /// What the server the game is on may do now (permissions.rs), asked every two seconds.
+    Permissions,
+    /// Whether the game may take the server's files it lacks now (asset_game.rs).
     AssetsConsent(crate::online::asset_game::Question),
-    /// The player's answer about the server's files, given in the game.
-    AssetsAnswer(crate::online::asset_game::GameAnswer),
-    /// What the player decided about this server's screenshots and recordings (captures.rs).
-    CaptureConsent,
-    /// The player's answer about one kind of capture, given in the game.
-    CaptureAnswer {
-        kind: String,
-        allow: bool,
-        #[serde(default)]
-        never_ask: bool,
-    },
     /// Every recording of the player that runs now (running_captures.rs); none when the last ended.
     CaptureRunning {
         running: Vec<running_captures::Told>,
@@ -206,50 +179,24 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             crate::online::punch::punch(&target.server_id, outside)?;
             Ok(Value::Null)
         }
-        GameRequest::SiteConsent => Ok(sites::answers(&site_key(shared))),
-        GameRequest::SiteAnswer { site, allow } => sites::answer(&site_key(shared), &site, allow)
-            .map(|()| Value::Null)
-            .map_err(Refusal::from),
         GameRequest::Social(ask) => crate::online::overlay::answer(ask).map_err(Refusal::from),
         GameRequest::SelfCheck(found) => {
             crate::online::attached::found(found);
             Ok(Value::Null)
         }
+        GameRequest::Permissions => {
+            let (key, name) = playing_on(shared);
+            Ok(crate::online::permissions::for_the_game(&key, &name))
+        }
         GameRequest::AssetsConsent(question) => {
-            let (key, name) = assets_server(shared);
-            let server = crate::online::asset_prompt::Server {
-                key: &key,
-                name: &name,
-            };
-            Ok(crate::online::asset_game::consent(&server, &question))
+            let (key, name) = playing_on(shared);
+            Ok(crate::online::asset_game::consent(&key, &name, &question))
         }
-        GameRequest::AssetsAnswer(answer) => {
-            let (key, name) = assets_server(shared);
-            let server = crate::online::asset_prompt::Server {
-                key: &key,
-                name: &name,
-            };
-            crate::online::asset_game::answer(&server, &answer);
-            Ok(Value::Null)
-        }
-        GameRequest::CaptureConsent => Ok(captures::answers(&site_key(shared))),
-        GameRequest::CaptureAnswer {
-            kind,
-            allow,
-            never_ask,
-        } => captures::answer(&site_key(shared), &kind, allow, never_ask)
-            .map(|()| Value::Null)
-            .map_err(Refusal::from),
         GameRequest::CaptureRunning { running } => {
             Ok(running_captures::told(&site_key(shared), &running))
         }
         GameRequest::CaptureTaken => {
             captures::took_screenshot(&site_key(shared));
-            Ok(Value::Null)
-        }
-        GameRequest::ProfilePrompt => Ok((shared.prompts.prompt)()),
-        GameRequest::ProfileAnswer(answer) => {
-            (shared.prompts.answer)(&answer)?;
             Ok(Value::Null)
         }
         GameRequest::Offline { reason } => {
@@ -310,9 +257,9 @@ fn site_key(shared: &LinkShared) -> String {
     sites::key(&on.server_id, &on.server).to_owned()
 }
 
-/// The server the game plays on, for its files: the key its answers are kept under and its name
-/// as the launcher knows it.
-fn assets_server(shared: &LinkShared) -> (String, String) {
+/// The server the game plays on: the key the player's answers are kept under and its name as the launcher
+/// knows it.
+fn playing_on(shared: &LinkShared) -> (String, String) {
     let key = site_key(shared);
     // One without a portal page is named by its address: any other name is the server's own word.
     let listed = !shared.playing().server_id.is_empty();
@@ -442,41 +389,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_games_capture_requests_are_read() {
-        let ask: GameRequest = serde_json::from_value(json!({ "op": "capture-consent" })).unwrap();
-        assert!(matches!(ask, GameRequest::CaptureConsent));
-        let answer = json!({ "op": "capture-answer", "kind": "screenshots", "allow": false,
-            "never_ask": true });
-        let GameRequest::CaptureAnswer {
-            kind,
-            allow,
-            never_ask,
-        } = serde_json::from_value(answer).unwrap()
-        else {
-            panic!("not a capture answer");
-        };
-        assert_eq!(
-            (kind.as_str(), allow, never_ask),
-            ("screenshots", false, true)
-        );
-        let taken = serde_json::from_value(json!({ "op": "capture-taken" })).unwrap();
+    fn the_games_requests_about_permissions_are_read() {
+        let read = |request: Value| -> GameRequest { serde_json::from_value(request).unwrap() };
+        let ask = read(json!({ "op": "permissions" }));
+        assert!(matches!(ask, GameRequest::Permissions));
+        let taken = read(json!({ "op": "capture-taken" }));
         assert!(matches!(taken, GameRequest::CaptureTaken));
-        let running = json!({ "op": "capture-running",
-            "running": [{ "id": 4, "kind": "microphone", "seconds": 2 }] });
-        let GameRequest::CaptureRunning { running } = serde_json::from_value(running).unwrap()
-        else {
+        let running = read(json!({ "op": "capture-running",
+            "running": [{ "id": 4, "kind": "microphone", "seconds": 2 }] }));
+        let GameRequest::CaptureRunning { running } = running else {
             panic!("not the recordings that run");
         };
         assert_eq!((running[0].id, running[0].seconds), (4, 2));
-        // `never_ask` may be left out.
-        let short = json!({ "op": "capture-answer", "kind": "microphone", "allow": true });
-        let read: GameRequest = serde_json::from_value(short).unwrap();
-        assert!(matches!(
-            read,
-            GameRequest::CaptureAnswer {
-                never_ask: false,
-                ..
-            }
-        ));
+        let files = read(
+            json!({ "op": "assets-consent", "total": 9, "missing": 2, "files": 1,
+            "loaded": 3 }),
+        );
+        assert!(matches!(files, GameRequest::AssetsConsent(_)));
     }
 }

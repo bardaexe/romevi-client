@@ -157,7 +157,7 @@ pub(crate) struct Saved {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) pages_strict_handles_off: bool,
     /// A server's streamed assets before Play (Settings › Storage): `always`, `never`, or empty:
-    /// ask, with their size, before a server's are downloaded (online/asset_prompt.rs).
+    /// ask, with their size, before a server's are downloaded (online/join_prompt.rs).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) server_assets: String,
     /// The size limit of the earlier "Up to a size" choice, in MB: kept in the file, no longer

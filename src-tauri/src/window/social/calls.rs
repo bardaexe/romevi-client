@@ -50,7 +50,7 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
         "account_status" => told(commands::account_status().await),
         "act" => {
             let action = argument(&args, "action")?;
-            told(crate::window::commands::act(action, handle).await)
+            told(crate::window::commands::act_from(action, handle, true).await)
         }
         "build_activity_feed" => told(commands::build_activity_feed(argument(&args, "id")?).await),
         "clipboard" => told(copy(&handle, argument(&args, "text")?)),
@@ -60,7 +60,11 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             let (from, repo) = (argument(&args, "from")?, argument(&args, "repo")?);
             told(commands::log(from, repo, handle).await)
         }
-        "profile_answer" => told(commands::profile_answer(argument(&args, "answer")?).await),
+        "profile_share" => {
+            let (server, field) = (argument(&args, "server")?, argument(&args, "field")?);
+            told(commands::profile_share(server, field, argument(&args, "allow")?).await)
+        }
+        "profile_shares" => told(commands::profile_shares().await),
         "project_update_notes" => {
             let repo = argument(&args, "repo")?;
             told(commands::project_update_notes(repo, handle.state::<Shared>()).await)

@@ -1,24 +1,29 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! A game on a server asks before it downloads files that arrive while it plays (a resource with
-//! files starts or changes): `assets-consent` on its pipe, with the sizes, answered
-//! `{decision: "allow" | "refuse" | "ask", name}` from the player's choice (Settings › Storage)
-//! and their kept answer for the server ([`super::asset_consent`]). While the decision is "ask",
-//! the window shows the question too ([`super::asset_prompt`]) and the answer carries the words
-//! for the game's own page, in the player's language (`text`). The game's answer comes back as
-//! `assets-answer`, kept as the window's would be; an answer in the window reaches the game at
-//! its next ask. The first answer, from either, settles both.
+//! A server's files once the game is there. Before the first byte of a list whose files it lacks, the game
+//! asks on its pipe whether it may take them (`assets-consent`, with the sizes), answered
+//! `{decision: "allow" | "refuse", name}`. The player is never asked here, only before the join
+//! ([`super::permissions`]):
+//!
+//! - what the launcher could not download of the files of the join, the game may;
+//! - files that came later only when the player allows this server that (`late_files`), and at most
+//!   [`LATE_FILES_PER_VISIT`] on one visit. The others wait for the next join, which asks with their size.
+//!
+//! The player's setting for every server (Settings › Storage: always, or never) goes before both.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use super::asset_consent::{self, Decision, Remembered, Survey};
+use super::asset_consent::{self, Decision};
 use super::asset_download::Agreed;
-use super::asset_prompt::{self, Server};
-use super::assets::Choice;
+use super::assets::{Choice, MIB};
+use super::permissions::{self, Permission, LATE_FILES};
+
+/// The most bytes of files that may come while the player plays, on one visit.
+pub(crate) const LATE_FILES_PER_VISIT: u64 = 512 * MIB;
 
 /// The player's choice for servers' files, from the saved settings at start and at each change.
 static CHOICE: Mutex<Choice> = Mutex::new(Choice::Ask);
@@ -32,74 +37,42 @@ fn choice() -> Choice {
     *CHOICE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// What the game asks: the bytes of every file the server streams now, the bytes it lacks, in how
-/// many files, and the bytes it loaded already since it came to the server.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+/// What the game asks: the bytes of every file the server streams now, the bytes it lacks, and the bytes
+/// it loaded already since it came to the server.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub(crate) struct Question {
     pub total: u64,
     pub missing: u64,
     #[serde(default)]
-    pub files: usize,
-    #[serde(default)]
     pub loaded: u64,
 }
 
-impl Question {
-    fn survey(&self) -> Survey {
-        Survey {
-            files: self.files,
-            missing: self.missing,
-            total: self.total,
-        }
-    }
-}
-
-/// The game's answer, given on its own page.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-pub(crate) struct GameAnswer {
-    pub allow: bool,
-    /// "Allow for this server": kept.
-    #[serde(default)]
-    pub remember: bool,
-    /// The bytes in all the answer was given for.
-    pub total: u64,
-}
-
-/// A yes of this visit: up to how many bytes may come from the server since the join, while its files
-/// in all weigh no more than `total`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Yes {
-    until: u64,
-    total: u64,
-}
-
-/// What the player said about one server's files on this visit, from the join on.
+/// One visit to a server, from the join on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Visit {
-    /// The bytes the launcher downloaded before the game came.
-    received: u64,
-    yes: Option<Yes>,
-    /// "Join without them" or "Not now": not asked again until the next join.
-    no: bool,
-    /// What the game asked last.
-    asked: Option<Question>,
+    /// What the launcher left of the files of the join, and what they weigh in all.
+    left: u64,
+    total: u64,
+    /// "Join without them": the game takes nothing it does not have.
+    without: bool,
+    /// What the game said last that it loaded.
+    loaded: u64,
 }
 
 impl Visit {
-    /// The bytes from the server on this visit once `question`'s are here too.
-    fn sum(&self, question: &Question) -> u64 {
-        self.received
-            .saturating_add(question.loaded)
-            .saturating_add(question.missing)
+    fn of(agreed: &Agreed) -> Self {
+        let approved = agreed.approved.unwrap_or_default();
+        Self {
+            left: approved.missing.saturating_sub(agreed.received),
+            total: approved.total,
+            without: agreed.without,
+            loaded: 0,
+        }
     }
 
-    /// The player answered `question`.
-    fn answered(&mut self, question: &Question, allow: bool) {
-        self.no = !allow;
-        self.yes = allow.then(|| Yes {
-            until: self.sum(question),
-            total: question.total,
-        });
+    /// The bytes of files that were not the join's, once `loaded` came.
+    fn late(&self, loaded: u64) -> u64 {
+        loaded.saturating_sub(self.left)
     }
 }
 
@@ -109,276 +82,177 @@ static VISITS: Mutex<BTreeMap<String, Visit>> = Mutex::new(BTreeMap::new());
 /// The most visits kept: any more are of games long gone.
 const MAX_VISITS: usize = 16;
 
-fn visit<T>(server: &str, work: impl FnOnce(&mut Visit) -> T) -> T {
-    let mut visits = VISITS.lock().unwrap_or_else(|e| e.into_inner());
-    if !visits.contains_key(server) && visits.len() >= MAX_VISITS {
-        visits.clear();
-    }
-    work(visits.entry(server.to_owned()).or_default())
+fn visits() -> std::sync::MutexGuard<'static, BTreeMap<String, Visit>> {
+    VISITS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A game goes to server `key` now: what the player said on the way holds there.
 pub(super) fn begins(key: &str, agreed: &Agreed) {
-    visit(key, |visit| {
-        *visit = Visit {
-            received: agreed.received,
-            yes: agreed.approved.map(|approved| Yes {
-                until: approved.missing,
-                total: approved.total,
-            }),
-            no: agreed.without,
-            asked: None,
-        }
-    });
+    let mut visits = visits();
+    if visits.len() >= MAX_VISITS {
+        visits.clear();
+    }
+    visits.insert(key.to_owned(), Visit::of(agreed));
 }
 
-/// The word the game acts on.
+/// The game left server `key`.
+pub(super) fn ends(key: &str) {
+    visits().remove(key);
+}
+
+/// The bytes of late files that came on this visit; none without one.
+pub(super) fn late_files_used(key: &str) -> Option<u64> {
+    visits().get(key).map(|visit| visit.late(visit.loaded))
+}
+
+fn takes_late_files(key: &str) -> bool {
+    match choice() {
+        Choice::Never => false,
+        Choice::Always => true,
+        Choice::Ask => Permission::of(LATE_FILES, None)
+            .is_some_and(|late_files| permissions::allowed(key, &late_files)),
+    }
+}
+
+/// What the game may do with the files of `question` ([the module's rules](self)); `late`: the player
+/// allows this server files while they play.
+fn may_take(
+    choice: Choice,
+    refused_for_good: bool,
+    late: bool,
+    visit: &Visit,
+    question: &Question,
+) -> bool {
+    let sum = question.loaded.saturating_add(question.missing);
+    match choice {
+        Choice::Never => false,
+        Choice::Always => true,
+        Choice::Ask if refused_for_good => false,
+        Choice::Ask if question.missing == 0 => true,
+        Choice::Ask if question.total <= visit.total && sum <= visit.left => true,
+        Choice::Ask => !visit.without && late && visit.late(sum) <= LATE_FILES_PER_VISIT,
+    }
+}
+
+/// The answer to `assets-consent` from the game on the server `key`, named `name`.
+pub(crate) fn consent(key: &str, name: &str, question: &Question) -> Value {
+    let refused_for_good = asset_consent::remembered(key).is_some_and(|kept| !kept.allow);
+    let late = takes_late_files(key);
+    let visit = {
+        let mut visits = visits();
+        let visit = visits.entry(key.to_owned()).or_default();
+        visit.loaded = question.loaded;
+        *visit
+    };
+    let may = may_take(choice(), refused_for_good, late, &visit, question);
+    let decision = if may {
+        Decision::Download
+    } else {
+        Decision::Without
+    };
+    json!({ "decision": word(decision), "name": name })
+}
+
+/// The word the game acts on. It is never told to ask.
 fn word(decision: Decision) -> &'static str {
     match decision {
         Decision::Download => "allow",
-        Decision::Without => "refuse",
-        Decision::Ask => "ask",
+        Decision::Without | Decision::Ask => "refuse",
     }
-}
-
-/// What the game is told: by the player's choice, their kept answer and what they said on this
-/// `visit`. A yes covers what was agreed to and no more: a server that keeps changing its files does
-/// not get another download out of it.
-fn decide(
-    choice: Choice,
-    kept: Option<Remembered>,
-    visit: &Visit,
-    question: &Question,
-) -> Decision {
-    let sum = visit.sum(question);
-    let covers = |yes: Yes| question.total <= yes.total && sum <= yes.until;
-    let standing = kept.filter(|kept| kept.allow).map(|kept| Yes {
-        until: kept.approved_bytes,
-        total: kept.approved_bytes,
-    });
-    match choice {
-        Choice::Never => Decision::Without,
-        Choice::Always => Decision::Download,
-        Choice::Ask if kept.is_some_and(|kept| !kept.allow) => Decision::Without,
-        Choice::Ask if question.missing == 0 => Decision::Download,
-        Choice::Ask if visit.yes.is_some_and(covers) || standing.is_some_and(covers) => {
-            Decision::Download
-        }
-        Choice::Ask if visit.no => Decision::Without,
-        Choice::Ask => Decision::Ask,
-    }
-}
-
-/// The answer to `assets-consent` from the game on server `server`.
-pub(crate) fn consent(server: &Server, question: &Question) -> Value {
-    let decided = asset_prompt::take_decided(server.key);
-    let kept = asset_consent::remembered(server.key);
-    let decision = visit(server.key, |visit| {
-        // For the files the window showed: the server may have others by now.
-        if let Some((asked, decided)) = visit.asked.zip(decided) {
-            if asked.survey() == decided.survey {
-                visit.answered(&asked, decided.allow);
-            }
-        }
-        visit.asked = Some(*question);
-        decide(choice(), kept, visit, question)
-    });
-    let mut answer = json!({ "decision": word(decision), "name": server.name });
-    if decision == Decision::Ask {
-        asset_prompt::show_for_game(server, &question.survey(), None);
-        answer["text"] = game_text();
-    } else {
-        asset_prompt::close_for_game();
-    }
-    answer
-}
-
-/// The game's answer (`assets-answer`) for server `server`: kept when the player chose so, and
-/// the window's question closes.
-pub(crate) fn answer(server: &Server, answer: &GameAnswer) {
-    visit(server.key, |visit| {
-        if let Some(asked) = visit.asked.filter(|asked| asked.total == answer.total) {
-            visit.answered(&asked, answer.allow);
-        }
-    });
-    if answer.remember {
-        asset_consent::remember(server.key, server.name, answer.allow, answer.total);
-    }
-    asset_prompt::close_for_game();
-}
-
-/// The game page's words. `{server}`, `{size}` and `{files}` stay for the page to fill.
-fn game_text() -> Value {
-    use crate::core::i18n::localize;
-    json!({
-        "title": localize(msg_str!("Download this server's files?")),
-        "asks": localize(&msg!("{server} streams its own files to your game.", server = "{server}")),
-        "download": localize(msg_str!("To download")),
-        "files": localize(&msg!("{size} (files: {files})", size = "{size}", files = "{files}")),
-        "total": localize(msg_str!("This server's files in all")),
-        "what": localize(msg_str!(
-            "They are textures, models and map files. Every file is checked before the game uses it, and no server can send programs."
-        )),
-        "once": localize(msg_str!("Allow once")),
-        "remember": localize(msg_str!("Allow for this server")),
-        "not_now": localize(msg_str!("Not now")),
-        "later": localize(msg_str!(
-            "Not now: you see the game's own things where the server uses its own, until you join again. You can forget an answer in the launcher's Settings, General, Privacy."
-        )),
-        "rtl": crate::core::i18n::current().is_some_and(|pack| pack.rtl),
-    })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::asset_consent::Survey;
     use super::*;
 
-    const QUESTION: Question = Question {
-        total: 2000,
-        missing: 500,
+    const JOIN: Survey = Survey {
         files: 3,
-        loaded: 0,
+        missing: 500,
+        total: 2000,
     };
 
-    /// The decision with "Ask", `kept` and `visit`.
-    fn asked(kept: Option<Remembered>, visit: &Visit, question: &Question) -> Decision {
-        decide(Choice::Ask, kept, visit, question)
-    }
-
-    fn kept(allow: bool, approved_bytes: u64) -> Option<Remembered> {
-        Some(Remembered {
-            allow,
-            approved_bytes,
+    fn visit(approved: Option<Survey>, received: u64, without: bool) -> Visit {
+        Visit::of(&Agreed {
+            approved,
+            received,
+            without,
         })
     }
 
+    fn question(total: u64, missing: u64, loaded: u64) -> Question {
+        Question {
+            total,
+            missing,
+            loaded,
+        }
+    }
+
+    fn asked(late: bool, visit: &Visit, question: &Question) -> bool {
+        may_take(Choice::Ask, false, late, visit, question)
+    }
+
     #[test]
-    fn the_game_is_told_the_players_standing_choices() {
-        let new = Visit::default();
-        let standing = |choice| decide(choice, None, &new, &QUESTION);
-        assert_eq!(standing(Choice::Always), Decision::Download);
-        assert_eq!(standing(Choice::Never), Decision::Without);
-        assert_eq!(standing(Choice::Ask), Decision::Ask);
-        let nothing_missing = Question {
-            missing: 0,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &new, &nothing_missing), Decision::Download);
-        assert_eq!(asked(kept(true, 2000), &new, &QUESTION), Decision::Download);
-        assert_eq!(asked(kept(false, 0), &new, &QUESTION), Decision::Without);
-        assert_eq!(
-            asked(kept(false, 0), &new, &nothing_missing),
-            Decision::Without,
+    fn the_players_setting_for_every_server_goes_first() {
+        let (none, files) = (Visit::default(), question(2000, 500, 0));
+        assert!(may_take(Choice::Always, true, false, &none, &files));
+        assert!(!may_take(Choice::Never, false, true, &none, &files));
+        assert!(!may_take(Choice::Ask, true, true, &none, &files));
+        assert!(
+            !may_take(Choice::Ask, true, true, &none, &question(2000, 0, 0)),
             "none of the server's, those already here included"
         );
+        assert!(asked(false, &none, &question(2000, 0, 0)), "all is here");
     }
 
     #[test]
-    fn an_answer_covers_what_was_asked_and_no_more() {
-        let mut visit = Visit::default();
-        visit.answered(&QUESTION, true);
-        assert_eq!(asked(None, &visit, &QUESTION), Decision::Download);
-        // The connection broke halfway: the rest needs no other answer.
-        let rest = Question {
-            missing: 300,
-            loaded: 200,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &visit, &rest), Decision::Download);
-        // All of it came, and the server has other files of the same weight.
-        let others = Question {
-            loaded: 500,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &visit, &others), Decision::Ask);
-        // More files in all, though less to download.
-        let more = Question {
-            total: 2001,
-            missing: 1,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &visit, &more), Decision::Ask);
-    }
-
-    #[test]
-    fn a_kept_yes_is_no_endless_download_either() {
-        let visit = Visit {
-            received: 1500,
-            ..Visit::default()
-        };
-        let yes = kept(true, 2000);
-        assert_eq!(asked(yes, &visit, &QUESTION), Decision::Download);
-        let again = Question {
-            loaded: 500,
-            ..QUESTION
-        };
-        assert_eq!(asked(yes, &visit, &again), Decision::Ask);
-    }
-
-    #[test]
-    fn not_now_holds_until_the_next_join() {
-        let mut visit = Visit::default();
-        visit.answered(&QUESTION, false);
-        let more = Question {
-            total: 9000,
-            missing: 7000,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &visit, &QUESTION), Decision::Without);
-        assert_eq!(asked(None, &visit, &more), Decision::Without);
-        assert_eq!(
-            decide(Choice::Always, None, &visit, &QUESTION),
-            Decision::Download,
-            "the player's setting is newer"
+    fn what_the_launcher_left_of_the_join_the_game_may_load_and_no_more() {
+        // The launcher got 200 of 500 bytes, then the line broke.
+        let half = visit(Some(JOIN), 200, false);
+        assert!(asked(false, &half, &question(2000, 300, 0)));
+        assert!(
+            asked(false, &half, &question(2000, 100, 200)),
+            "a second break"
         );
+        assert!(!asked(false, &half, &question(2000, 500, 0)), "other files");
+        assert!(!asked(false, &half, &question(2000, 300, 300)), "again");
+        assert!(!asked(false, &half, &question(2001, 1, 0)), "more in all");
     }
 
     #[test]
-    fn what_was_said_on_the_way_holds_on_the_server() {
-        let approved = QUESTION.survey();
-        let of = |agreed: Agreed| {
-            begins("on-the-way", &agreed);
-            visit("on-the-way", |visit| *visit)
-        };
-        // The launcher got 200 of 500 bytes, then the line broke: the game may load the rest.
-        let once = of(Agreed {
-            approved: Some(approved),
-            received: 200,
-            without: false,
-        });
-        let rest = Question {
-            missing: 300,
-            ..QUESTION
-        };
-        assert_eq!(asked(None, &once, &rest), Decision::Download);
-        assert_eq!(asked(None, &once, &QUESTION), Decision::Ask);
-        let without = of(Agreed {
-            without: true,
-            ..Agreed::default()
-        });
-        assert_eq!(asked(None, &without, &QUESTION), Decision::Without);
-        assert_eq!(of(Agreed::default()), Visit::default(), "a new join");
+    fn late_files_come_only_with_a_yes_and_up_to_the_limit() {
+        let whole = visit(Some(JOIN), 500, false);
+        let late = |missing, loaded| question(u64::MAX, missing, loaded);
+        assert!(!asked(false, &whole, &late(1, 0)));
+        assert!(asked(true, &whole, &late(LATE_FILES_PER_VISIT, 0)));
+        assert!(!asked(true, &whole, &late(LATE_FILES_PER_VISIT + 1, 0)));
+        assert!(!asked(true, &whole, &late(1, LATE_FILES_PER_VISIT)));
+        // What was left of the join does not count against it.
+        let half = visit(Some(JOIN), 200, false);
+        assert!(asked(true, &half, &late(LATE_FILES_PER_VISIT, 300)));
     }
 
     #[test]
-    fn the_words_the_game_acts_on() {
-        assert_eq!(word(Decision::Download), "allow");
-        assert_eq!(word(Decision::Without), "refuse");
-        assert_eq!(word(Decision::Ask), "ask");
+    fn a_join_without_the_files_stays_without_them() {
+        let without = visit(None, 0, true);
+        assert!(!asked(true, &without, &question(2000, 500, 0)));
     }
 
     #[test]
-    fn the_games_page_gets_every_word_it_shows() {
-        let text = game_text();
-        for key in [
-            "title", "asks", "download", "files", "total", "what", "once", "remember", "not_now",
-            "later",
-        ] {
-            assert!(
-                text[key].as_str().is_some_and(|words| !words.is_empty()),
-                "{key}"
-            );
-        }
-        assert!(text["asks"].as_str().unwrap().contains("{server}"));
+    fn a_visit_tells_what_came_late_and_is_gone_when_it_ends() {
+        let key = "late-files-counted";
+        assert_eq!(late_files_used(key), None);
+        begins(
+            key,
+            &Agreed {
+                approved: Some(JOIN),
+                received: 200,
+                without: false,
+            },
+        );
+        visits().get_mut(key).unwrap().loaded = 1300;
+        assert_eq!(late_files_used(key), Some(1000));
+        ends(key);
+        assert_eq!(late_files_used(key), None);
     }
 }

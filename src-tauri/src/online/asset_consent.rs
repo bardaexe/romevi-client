@@ -5,12 +5,12 @@
 //! them.
 //!
 //! Before a join downloads a server's files the player is told their size and confirms
-//! ([`super::asset_prompt`]). With "Allow for this server" the answer is kept
+//! ([`super::join_prompt`]). With "Always download for this server" the answer is kept
 //! here, in `asset-consent.json` beside the settings, on the player's PC only: no server, page or
 //! portal is told it or can give it. A yes is kept with the size it was given for: while the
 //! server's files in all are not larger, later joins download without asking; when they grow,
 //! the player is asked again. A no keeps the game from taking the server's files at all
-//! (`ROMEVI_ASSETS=never`) until it is forgotten. Settings › General › Privacy lists the answers,
+//! until it is forgotten. Settings › General › Privacy lists the answers,
 //! and **Forget** takes one back ([`forget`]).
 //!
 //! A server is known as its pages' sites are ([`super::sites::key`]): its portal id, or its
@@ -76,7 +76,7 @@ pub(crate) struct Survey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Decision {
     Download,
-    /// The game starts without them (`ROMEVI_ASSETS=never`).
+    /// The game takes none of them.
     Without,
     /// The player is asked first.
     Ask,
@@ -158,7 +158,7 @@ pub(crate) fn remembered(key: &str) -> Option<Remembered> {
     })
 }
 
-/// "Allow for this server": keeps `allow` for server `key` named `name`, a yes for
+/// "Always download for this server": keeps `allow` for server `key` named `name`, a yes for
 /// `total` bytes.
 pub(crate) fn remember(key: &str, name: &str, allow: bool, total: u64) {
     with(|servers| ((), record(servers, key, name, allow, total)));

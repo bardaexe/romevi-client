@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use super::join::{join_with, lease_heard, Joined, Portal};
+use super::join::{join_with, lease_heard, Joined, Portal, Purpose};
 use super::quic::{Failure, Link, Trust};
 
 /// How long after the portal took the punch the connection starts: the server's knock is on its
@@ -96,8 +96,9 @@ pub(crate) fn join_punched(
     pinned: Option<&str>,
     protocol: Option<&str>,
     stun: &[String],
+    purpose: Purpose,
 ) -> Result<Joined, String> {
-    let mut portal = Portal::launchers();
+    let mut portal = Portal::launchers(purpose);
     let (id, stun) = (server_id.to_owned(), stun.to_vec());
     portal.connect = Box::new(move |address, trust| connect_punched(address, trust, &id, &stun));
     join_with(address, server_id, pinned, protocol, &portal, lease_heard())

@@ -121,6 +121,7 @@ impl Beside {
         let protocol = crate::online::build_protocol::of_package(&game.version);
         let target = preflight::Target {
             address: &server.address,
+            name: asset_ask::name_of(server),
             server_id: server.portal_id(),
             key: server.key.as_deref(),
             punch: server.punch.as_deref(),
@@ -134,7 +135,7 @@ impl Beside {
         // Until the game closes for the restart the player may close it: then nobody goes anywhere.
         let gone = || !attached::game().is_some_and(|(_, pid)| crate::platform::process_alive(pid));
         let mut player = preflight::Player {
-            ask: &mut |survey| asset_ask::ask_beside(server, &framework, survey, &gone),
+            ask: &mut |question| asset_ask::ask_beside(server, &framework, question, &gone),
             progress: &mut |_, _| {},
             stopped: &gone,
         };

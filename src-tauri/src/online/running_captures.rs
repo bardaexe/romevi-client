@@ -141,7 +141,7 @@ pub(crate) fn told(key: &str, running: &[Told]) -> Value {
     }
     drop(list);
     if changed {
-        super::profiles::tell_window();
+        super::to_front::tell_window();
     }
     answer
 }
@@ -156,7 +156,7 @@ fn watch() {
         list.watched = !empty;
         drop(list);
         if gone {
-            super::profiles::tell_window();
+            super::to_front::tell_window();
         }
         if empty {
             return;

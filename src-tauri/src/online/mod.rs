@@ -28,14 +28,14 @@
 //!   mod: how it asks for a launcher, what is known of it, and where that ROME VI is.
 //! - [`mod_feed`]: new versions of that ROME VI from the portal, and its repair.
 //! - [`overlay`]: the overlay in the game, as the game asks for it.
-//! - [`profiles`]: a server asks for some of the player's profile; the prompt, here and in the
-//!   game.
+//! - [`to_front`]: the launcher's window in front while a join waits for the player.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
 //! - [`link_progress`]: how far a game got on its pipe, for the launcher's start record.
 //! - [`assets`], [`asset_download`]: a server's streamed assets, downloaded into the game's cache
 //!   before the game starts, as the player allows; [`asset_consent`] the player's kept answers,
-//!   [`asset_prompt`] the question with the files' size before a join downloads them,
-//!   [`asset_game`] the same question from a game already on the server.
+//!   [`asset_game`] what the game may take once it is there.
+//! - [`permissions`]: what the player allows a server, asked before the join; [`wishes`] what the server
+//!   asks for, [`join_prompt`] the one question about it all, [`profile_shares`] the answers the portal keeps.
 //! - [`remembered`]: the last known server list, friends and messages, shown before the portal
 //!   answers.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
@@ -49,7 +49,6 @@ pub(crate) mod account;
 pub(crate) mod asset_consent;
 pub(crate) mod asset_download;
 pub(crate) mod asset_game;
-pub(crate) mod asset_prompt;
 pub(crate) mod assets;
 pub(crate) mod attach;
 pub(crate) mod attached;
@@ -62,6 +61,7 @@ pub(crate) mod client_runtimes;
 pub(crate) mod connection;
 pub(crate) mod guard;
 pub(crate) mod join;
+pub(crate) mod join_prompt;
 mod kept;
 mod keylog;
 pub(crate) mod lan;
@@ -73,9 +73,10 @@ pub(crate) mod mod_feed;
 pub(crate) mod mod_home;
 pub(crate) mod overlay;
 pub(crate) mod pc_check;
+pub(crate) mod permissions;
 pub(crate) mod portal_reach;
 pub(crate) mod preflight;
-pub(crate) mod profiles;
+pub(crate) mod profile_shares;
 pub(crate) mod punch;
 pub(crate) mod quic;
 pub(crate) mod remembered;
@@ -89,7 +90,9 @@ pub(crate) mod social;
 mod stun;
 pub(crate) mod switch;
 pub(crate) mod tickets;
+pub(crate) mod to_front;
 pub(crate) mod vouched;
+pub(crate) mod wishes;
 // Installing from a feed (downloads, serials) and the launcher's own feed come next.
 #[allow(dead_code)]
 pub(crate) mod feed;

@@ -12,6 +12,7 @@ use crate::core::dirs::default_workspace;
 use crate::core::dirs::set_cache_dir;
 use crate::core::dirs::set_saves_dir;
 use crate::core::notify::Ctx;
+use crate::online::permissions::Permission;
 use crate::settings::saved::NOTICE_VERSION;
 use crate::settings::saved::TELEMETRY_NOTICE_VERSION;
 use serde::Deserialize;
@@ -44,22 +45,25 @@ pub(crate) enum SettingsAction {
     },
     /// The player accepted the notice on what ROME VI records on servers.
     AcceptTelemetryNotice,
-    /// Settings › Privacy: forget the answer about `site` for a server's pages (every answer for
-    /// that server with none); the game asks the player again (romevi/sites.rs).
-    ForgetSite {
+    /// Settings › Privacy: whether a server may do `kind` (`what`: which site), from now on
+    /// (online/permissions.rs). A game playing there hears it within seconds.
+    ChangePermission {
         server: String,
-        site: Option<String>,
+        kind: String,
+        #[serde(default)]
+        what: Option<String>,
+        allow: bool,
     },
-    /// Settings › Privacy: forget the player's kept answer about a server's files; the next join
-    /// asks again (online/asset_consent.rs).
-    ForgetAssets {
+    /// Settings › Privacy: what was allowed for this visit only is allowed no more.
+    TakePermissionBack {
         server: String,
+        kind: String,
+        #[serde(default)]
+        what: Option<String>,
     },
-    /// Settings › Privacy: forget the answer about `kind` of capture for a server (every answer
-    /// for that server with none); the game asks the player again (online/captures.rs).
-    ForgetCapture {
+    /// Settings › Privacy: every answer about a server goes, and its next join asks.
+    ForgetServer {
         server: String,
-        kind: Option<String>,
     },
     /// Settings › Privacy: end recording `id` of the player that server `server` makes now.
     EndCapture {
@@ -279,14 +283,14 @@ impl App {
     /// The settings actions handled by subject: Settings › Privacy's, else the language's.
     fn act_by_subject(&mut self, action: SettingsAction) -> Result<Value, String> {
         if action.is_privacy() {
-            Ok(self.act_privacy(action))
+            self.act_privacy(action)
         } else {
             self.act_language(action)
         }
     }
 
     /// Settings › Privacy: what the player shares and with whom.
-    fn act_privacy(&mut self, action: SettingsAction) -> Value {
+    fn act_privacy(&mut self, action: SettingsAction) -> Result<Value, String> {
         match action {
             SettingsAction::SetDiscordPresence { value } => {
                 self.settings.saved.discord_off = !value;
@@ -300,16 +304,22 @@ impl App {
                 self.settings.saved.telemetry_notice_accepted = TELEMETRY_NOTICE_VERSION;
                 crate::online::join::set_telemetry_notice(true);
             }
-            SettingsAction::ForgetSite { server, site } => {
-                // A game playing now hears it at its next ask, within seconds.
-                crate::online::sites::forget(&server, site.as_deref());
+            SettingsAction::ForgetServer { server } => {
+                crate::online::permissions::forget(&server);
             }
-            SettingsAction::ForgetAssets { server } => {
-                crate::online::asset_consent::forget(&server);
+            SettingsAction::TakePermissionBack { server, kind, what } => {
+                if let Some(permission) = Permission::of(&kind, what.as_deref()) {
+                    crate::online::permissions::take_back(&server, &permission);
+                }
             }
-            SettingsAction::ForgetCapture { server, kind } => {
-                // A game playing now hears it at its next ask, and ends a recording.
-                crate::online::captures::forget(&server, kind.as_deref());
+            SettingsAction::ChangePermission {
+                server,
+                kind,
+                what,
+                allow,
+            } => {
+                let what = what.as_deref();
+                crate::online::permissions::change(&server, &kind, what, allow)?;
             }
             SettingsAction::EndCapture { server, id } => {
                 crate::online::running_captures::end(&server, id);
@@ -317,7 +327,7 @@ impl App {
             // Only the privacy actions come here.
             _ => {}
         }
-        Value::Null
+        Ok(Value::Null)
     }
 
     /// The window's language: the player's choice, the packs and the system's languages.
@@ -403,9 +413,9 @@ impl SettingsAction {
             SettingsAction::SetDiscordPresence { .. }
                 | SettingsAction::SetDiscordServer { .. }
                 | SettingsAction::AcceptTelemetryNotice
-                | SettingsAction::ForgetSite { .. }
-                | SettingsAction::ForgetAssets { .. }
-                | SettingsAction::ForgetCapture { .. }
+                | SettingsAction::ChangePermission { .. }
+                | SettingsAction::TakePermissionBack { .. }
+                | SettingsAction::ForgetServer { .. }
                 | SettingsAction::EndCapture { .. }
         )
     }

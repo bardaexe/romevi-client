@@ -78,6 +78,20 @@ pub(crate) enum Action {
     System(SystemAction),
 }
 
+impl Action {
+    /// Whether it asks to join a server.
+    pub(crate) fn joins(&self) -> bool {
+        matches!(
+            self,
+            Self::Play(
+                PlayAction::JoinServer { .. }
+                    | PlayAction::JoinLocal { .. }
+                    | PlayAction::JoinLan { .. }
+            )
+        )
+    }
+}
+
 /// What an action may ask of the window itself.
 pub(crate) enum Outcome {
     Value(Value),

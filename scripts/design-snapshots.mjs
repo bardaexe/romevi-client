@@ -220,8 +220,15 @@ const SHOTS = [
     wait: 800,
   },
   // A server asks for some of the player's profile: the prompt over Servers.
-  { name: "servers-profile-prompt", platforms: ["windows"], query: "profileask=1", run: `(await store()).setView("servers")`, wait: 800 },
-  { name: "servers-assets-prompt", platforms: ["windows"], query: "assetsPrompt=1", run: `(await store()).setView("servers")`, wait: 800 },
+  { name: "servers-permissions-one", platforms: ["windows"], query: "permissionsPrompt=1", run: `(await store()).setView("servers")`, wait: 1800 },
+  { name: "servers-permissions-many", platforms: ["windows"], query: "permissionsPrompt=many", run: `(await store()).setView("servers")`, wait: 1800 },
+  {
+    name: "settings-permissions",
+    platforms: ["windows"],
+    query: "recording=1",
+    run: `(await store()).setView("settings"); await new Promise((r) => setTimeout(r, 1200)); [...document.querySelectorAll("h3, div")].findLast((h) => h.textContent === "What servers may do")?.scrollIntoView()`,
+    wait: 900,
+  },
   // A server's page (server-page.tsx): a row of the list opens it.
   {
     name: "servers-page",

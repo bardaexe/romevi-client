@@ -4,8 +4,10 @@
 // The mock launcher's state: the URL's switches, the sample projects, what the player set, and
 // the listeners told when it changes.
 
+import type { JoinPrompt, RunningCapture } from "@/api/types/permissions"
+import { joinPrompt, SAMPLE_PERMISSIONS, SAMPLE_SHARES } from "./permissions"
 import { isLocale } from "@/i18n/locales"
-import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ProfileField, ReshadeLook, ResponsibilityId, RunningCapture, ServerCaptures, ServerConnection, Snapshot } from "@/lib/types"
+import type { AgentEvent, Graphics, JobProgress, MacRunnerChoice, ReshadeLook, ResponsibilityId, ServerConnection, Snapshot } from "@/lib/types"
 import { MOCK_HARNESS_VERDICTS } from "./data/developer"
 import { MOCK_NO_LOADER } from "./vicemods"
 
@@ -113,14 +115,8 @@ export const state = {
   warm: false,
   playOnOpen: !!params.get("autoplay"),
   autoplay: (params.get("autoplay") ? SAMPLE[MAIN_SAMPLE]?.repo ?? null : null) as string | null,
-  // A server's profile prompt (romevi/profiles.rs): two minutes from when the mock opened.
-  profilePrompt: (params.get("profileask")
-    ? { id: "0193b7d2-aaaa-7000-8000-000000000001", server: "Vice Roleplay", fields: ["avatar", "nickname", "email", "screenshots"], email_verified: true, until: Date.now() + 120_000 }
-    : null) as null | { id: string; server: string; fields: ProfileField[]; email_verified: boolean; until: number },
-  // A join waiting for the player's answer about a server's files (online/asset_prompt.rs).
-  assetsPrompt: (params.get("assetsPrompt")
-    ? { id: "assets-1", server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104, in_game: params.get("assetsPrompt") === "game" }
-    : null) as Snapshot["job"]["assets_prompt"],
+  // A join waiting for the player's answer (online/join_prompt.rs): ?permissionsPrompt=1, files, many, late.
+  joinPrompt: joinPrompt(params.get("permissionsPrompt")) as JoinPrompt | null,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
   saveProtection: false,
@@ -139,14 +135,9 @@ export const state = {
   discordServer: true,
   // ?records=0: the notice on what ROME VI records on servers is not accepted yet.
   telemetryNotice: params.get("records") !== "0",
-  // The player's answers about servers' pages reaching sites on the web (romevi/sites.rs).
-  siteConsent: [
-    { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["https://cdn.example.com"], refused: ["https://tracker.example.net"] },
-  ] as { server: string; name: string; allowed: string[]; refused: string[] }[],
-  // The player's answers about servers taking screenshots (romevi/captures.rs).
-  captureConsent: [
-    { server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allowed: ["screenshots"], refused: [], never_ask: [], last_screenshot: 1798200000 },
-  ] as ServerCaptures[],
+  // The player's answers for servers (online/permissions.rs), and what the portal keeps (profile_shares.rs).
+  serverPermissions: SAMPLE_PERMISSIONS,
+  profileShares: SAMPLE_SHARES,
   // The recordings that run now (romevi/running_captures.rs).
   capturesRunning: (params.has("recording")
     ? [{ server: "0193b7d2-aaaa-7000-8000-000000000001", id: 4, name: "Vice Roleplay", kind: "microphone", since: Math.floor(Date.now() / 1000) - 75 }]
@@ -155,11 +146,9 @@ export const state = {
   quitHotkey: "Alt+F4",
   pagesStrictHandles: true,
   overlay: { key: 36, key_name: "Home", pad: true, compact: params.has("compact") },
-  // `kept`: the player's kept answers about servers' files (online/asset_consent.rs).
   serverAssets: {
     choice: "ask" as "ask" | "always" | "never",
     cache_gb: 20,
-    kept: [{ server: "0193b7d2-aaaa-7000-8000-000000000001", name: "Vice Roleplay", allow: true, approved_bytes: 2_469_606_195 }],
   },
   voice: {
     enabled: true,
