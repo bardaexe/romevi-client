@@ -411,7 +411,7 @@ fn finish_stage(
         }
         Err(error) => {
             locked.state.failed = true;
-            locked.state.stage = failed_stage(kind, updating);
+            locked.state.stage = failed_stage(kind, updating, &error);
             locked.state.log.push(format!("ERROR: {error}"));
         }
     }
@@ -452,9 +452,13 @@ fn done_stage(kind: &Kind, updating: bool, project: &Project) -> String {
     }
 }
 
-/// The stage a job that failed ends on.
-fn failed_stage(kind: &Kind, updating: bool) -> String {
+/// The stage a job that failed with `error` ends on. A start says why right there: a server that does not
+/// answer is nothing to look up in a log.
+fn failed_stage(kind: &Kind, updating: bool, error: &str) -> String {
     match kind {
+        Kind::Play(_) if !error.trim().is_empty() => {
+            error.trim().lines().next().unwrap_or_default().to_owned()
+        }
         Kind::Install if updating => {
             msg_str!("Update failed: the old version is still installed (see the log)").into()
         }
@@ -527,5 +531,20 @@ fn refresh_installs(project: &Project, kind: &Kind, context: &JobContext) {
             state.activity =
                 crate::projects::build_activity::BuildActivity::read(&target_dir(&project.repo));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_that_failed_says_why_and_other_jobs_name_the_log() {
+        let silent = "Could not reach the server at 192.0.2.1:46060 (timed out).\nmore";
+        let play = Kind::Play(crate::saves::LaunchSave::Continue);
+        let said = failed_stage(&play, false, silent);
+        assert_eq!(said, silent.lines().next().unwrap());
+        assert_eq!(failed_stage(&play, false, " "), "Failed");
+        assert!(failed_stage(&Kind::Fix, false, silent).contains("log"));
     }
 }
