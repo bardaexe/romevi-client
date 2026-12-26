@@ -5,8 +5,8 @@ import { useT } from "@/i18n"
 import type { AntiCheatState } from "@/lib/types"
 import { useStore } from "@/state/store"
 
-/** The states in which protected servers can't be joined: said on the server list. */
-const SAID: AntiCheatState[] = ["none", "off", "offline", "refused", "outdated", "stopped"]
+/** The states in which something keeps the anti-cheat from running: said on the server list. Not "none": a launcher that comes without it has nothing to tell the player. */
+const SAID: AntiCheatState[] = ["off", "offline", "refused", "outdated", "stopped"]
 
 /** How the anti-cheat is, and the sentence that says so. */
 export function useAntiCheat() {
@@ -15,7 +15,7 @@ export function useAntiCheat() {
   return { state, text: t(`servers.antiCheat.${state}`) }
 }
 
-/** The line over the server list while protected servers can't be joined. */
+/** The line over the server list while something keeps the anti-cheat from running. */
 export function AntiCheatNotice() {
   const { state, text } = useAntiCheat()
   const known = useStore((s) => s.snap !== null)

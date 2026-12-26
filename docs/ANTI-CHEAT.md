@@ -11,8 +11,8 @@ closes, when the launcher closes, or when the Play is over.
 ## With and without it
 
 The game starts either way; which servers take a player without it is the portal's and the server's to
-say. The launcher runs without it, and says so on the server list, in Settings › About and in the
-start's log:
+say. The launcher runs without it, and says so in the start's log and, where it has a key for it, on the
+server list and in Settings › About:
 
 - in a launcher without a key for it (`GUARD_KEYS` in `src-tauri/src/core/brand.rs`), as every launcher
   built from this source is;

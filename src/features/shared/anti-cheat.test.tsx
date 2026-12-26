@@ -18,9 +18,9 @@ function line(anti_cheat?: AntiCheatState) {
 
 beforeAll(() => setLocale("en"))
 
-it("says plainly that there is none, also for a launcher that says nothing", () => {
-  expect(line("none")).toContain("This launcher comes without the anti-cheat.")
-  expect(line()).toBe(line("none"))
+it("says nothing in a launcher that comes without it", () => {
+  expect(line("none")).toBe("")
+  expect(line()).toBe("")
 })
 
 it("is quiet while the anti-cheat is there and well", () => {

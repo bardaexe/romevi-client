@@ -26,7 +26,7 @@ export function AboutSection() {
         <Button size="sm" variant="ghost" onClick={() => openLink(brand.site)}><ExternalLink /> {brand.site_label}</Button>
       </Row>
       <Row label={t("settings.about.launcherOrigin")} hint={t("settings.about.launcherLicense")} />
-      <Row label={t("servers.antiCheat.title")} hint={antiCheat.text} />
+      {antiCheat.state !== "none" && <Row label={t("servers.antiCheat.title")} hint={antiCheat.text} />}
       <PcCheckRow />
       <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
         <Button size="sm" variant="ghost" onClick={() => useStore.getState().open({ kind: "licenses" })}>{t("common.read")}</Button>
