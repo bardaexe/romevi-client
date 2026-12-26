@@ -17,6 +17,7 @@
 - Join checks the server, your sign-in and the portal before the game starts.
 - The server list, friends and messages show at once and no longer jump while they load.
 - When the game stops, the launcher names the cause more often.
+- A server hears at once when you quit or your game crashed, and frees your slot.
 
 **Fixed**
 - "On this network" finds servers on other PCs of your home network or VPN.
