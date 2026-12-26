@@ -417,4 +417,16 @@ mod tests {
         assert_eq!(shown(Some(Stage::Cleared)), "Joining B");
         assert_eq!(shown(Some(Stage::Joining)), "Joining B");
     }
+
+    #[test]
+    fn a_refused_join_is_told_in_the_games_words_or_in_a_plain_sentence() {
+        let full = "The server is full.";
+        assert_eq!(words_of(Some(full.into())), full);
+        for silent in [None, Some(" ".to_owned())] {
+            assert_eq!(
+                words_of(silent),
+                "The game could not join the server. Try again."
+            );
+        }
+    }
 }

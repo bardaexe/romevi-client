@@ -222,8 +222,7 @@ impl LinkControl {
     }
 
     /// The game is in single player: its link joins nothing now, and what it held of the server
-    /// is given back. Used by a game that leaves without closing, which none does yet.
-    #[allow(dead_code)]
+    /// is given back. Used when a join from its story came to nothing, or it left without closing.
     pub(crate) fn on_no_server(&self) {
         if let Ok(mut target) = self.shared.target.lock() {
             *target = Target::default();

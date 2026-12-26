@@ -335,4 +335,26 @@ mod tests {
             next
         );
     }
+
+    #[test]
+    fn a_game_in_its_story_says_what_it_can_and_a_refused_join_leaves_it_there() {
+        let says: GameSays = serde_json::from_value(json!({ "op": "switch", "protocol": "42",
+            "in_place": false, "why": "mission", "in_world": false, "started_alone": true }))
+        .unwrap();
+        assert!(says.started_alone && !says.in_place);
+        assert_eq!(says.why.as_deref(), Some("mission"));
+        let silent: GameSays = serde_json::from_value(json!({ "op": "switch" })).unwrap();
+        assert!(!silent.started_alone && !silent.in_place);
+
+        let mut switching = Switching::default();
+        let id = switching.queue(to("B"), Way::InPlace);
+        let full = Some("The server is full.".to_owned());
+        switching.told(id, "refused", full.clone()).unwrap();
+        let pending = switching.pending.as_ref().unwrap();
+        assert_eq!(
+            (pending.stage, &pending.reason),
+            (Some(Stage::Refused), &full)
+        );
+        assert_eq!(switching.left_for(), None, "never on that server");
+    }
 }

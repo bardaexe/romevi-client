@@ -239,9 +239,7 @@ impl Lease {
                 lease_call(&sealed, &mut stream, &ask)
             }),
         };
-        let needs_start = reply["needs_start"]
-            .as_array()
-            .is_some_and(|whys| !whys.is_empty());
+        let needs_start = needs_start(&reply);
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
         let why: Arc<Mutex<Option<Why>>> = Arc::default();
@@ -314,6 +312,14 @@ impl Lease {
     pub(crate) fn lost(&self) -> bool {
         self.lost.load(Ordering::Acquire)
     }
+}
+
+/// Whether the server that answered an opened lease has something a game takes in only while it starts:
+/// it lists what (`needs_start`), often nothing.
+fn needs_start(reply: &Value) -> bool {
+    reply["needs_start"]
+        .as_array()
+        .is_some_and(|whys| !whys.is_empty())
 }
 
 impl Drop for Lease {
@@ -531,5 +537,12 @@ mod tests {
         // names an id the portal does not vouch for is refused, whatever the player says.
         assert!(on("203.0.113.7", true, false));
         assert!(!on("203.0.113.7", true, true));
+    }
+
+    #[test]
+    fn a_server_needs_a_starting_game_only_when_it_says_what_for() {
+        assert!(needs_start(&json!({ "needs_start": ["type-files"] })));
+        assert!(!needs_start(&json!({ "needs_start": [] })));
+        assert!(!needs_start(&json!({ "lease": "token" })));
     }
 }

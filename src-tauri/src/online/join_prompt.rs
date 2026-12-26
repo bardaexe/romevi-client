@@ -256,4 +256,17 @@ mod tests {
         assert_eq!(wishes[1].permission.what.as_deref(), Some("email"));
         assert_eq!(wishes[1].choice, Choice::Refuse);
     }
+
+    #[test]
+    fn the_window_hears_that_the_game_restarts_for_the_server() {
+        let restarts = |restart| {
+            let question = Question {
+                restart,
+                ..Question::default()
+            };
+            view_of("Leaf City", &question, None).restart
+        };
+        assert!(restarts(true));
+        assert!(!restarts(false));
+    }
 }
