@@ -17,6 +17,18 @@ pub(crate) async fn act(
     action: Action,
     handle: tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
+    act_from(action, handle, false).await
+}
+
+/// [`act`], for the window or for Home (`home`): a join from Home asks its question there.
+pub(crate) async fn act_from(
+    action: Action,
+    handle: tauri::AppHandle,
+    home: bool,
+) -> Result<serde_json::Value, String> {
+    if action.joins() {
+        crate::online::to_front::join_from(home);
+    }
     off_window(handle, move |state, handle| act_now(action, state, handle)).await
 }
 

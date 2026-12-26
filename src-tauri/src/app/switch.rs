@@ -140,6 +140,7 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
     let protocol = crate::online::build_protocol::of_package(&plan.package);
     let target = preflight::Target {
         address: &to.address,
+        name: crate::play::asset_ask::name_of(to),
         server_id: to.portal_id(),
         key: to.key.as_deref(),
         punch: to.punch.as_deref(),
@@ -157,12 +158,25 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
             ctx.request_repaint();
         }
     };
-    let prepared = preflight::before_switch(&target, &home, plan.assets, &mut progress)?;
+    let assets = Assets {
+        remembered: crate::play::asset_ask::remembered(to),
+        ..plan.assets
+    };
+    let mut ask = |question: &crate::online::join_prompt::Question| {
+        crate::play::asset_ask::ask(job, ctx, to, &home, question, false)
+    };
+    let mut player = preflight::Player {
+        ask: &mut ask,
+        progress: &mut progress,
+        stopped: &|| crate::play::asset_ask::stopped(job),
+    };
+    let prepared = preflight::before_switch(&target, &home, assets, &mut player)?;
     job.lock().unwrap().state.log.extend(prepared.log);
     Ok(())
 }
 
-/// The switch was refused before the game heard of it: the game stays where it is.
+/// The switch was refused, or cancelled by the player, before the game heard of it: the game stays
+/// where it is.
 fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
     {
         let mut locked = job.lock().unwrap();
@@ -171,7 +185,11 @@ fn refused(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, error: String) {
         let Some(online) = locked.play.online.as_mut() else {
             return;
         };
-        online.refused(error);
+        if preflight::is_cancelled(&error) {
+            online.going = None;
+        } else {
+            online.refused(error);
+        }
         // In single player nothing of ours runs beside the game.
         if online.left {
             locked.play.guard.put(None);

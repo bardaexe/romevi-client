@@ -5,10 +5,11 @@
 // overlay's program in the game (social-link.ts), the browser mock (src/dev/mock.ts) outside both.
 // Which one is chosen once; every function in src/api goes through `backend()` or `act`.
 
-import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProfileAnswer, ProjectVersions, Remembered, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
+import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProjectVersions, Remembered, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
 import { inGame } from "@/lib/shell"
 import { invokeFromOverlay, onOverlayChange } from "./social-link"
 import type { BarInfo } from "./types/ingame-bar"
+import type { ProfileField, ProfileShares } from "./types/permissions"
 
 /** True inside the Tauri window; false in a plain browser (development, with a mock launcher). */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
@@ -38,7 +39,8 @@ export interface Backend {
   accountStatus(): Promise<Account | null>
   accountSignIn(): Promise<Account>
   accountSignOut(): Promise<void>
-  profileAnswer(answer: ProfileAnswer): Promise<void>
+  profileShares(): Promise<ProfileShares>
+  profileShare(server: string, field: ProfileField, allow: boolean): Promise<void>
   benchSend(payload: string): Promise<BenchSent>
   projectUpdateNotes(repo: string): Promise<UpdateNotes>
   projectVersions(repo: string): Promise<ProjectVersions>
@@ -90,7 +92,8 @@ const commands = ({ invoke, listen }: Way): Backend => ({
   accountStatus: () => invoke("account_status"),
   accountSignIn: () => invoke("account_sign_in"),
   accountSignOut: async () => void (await invoke("account_sign_out")),
-  profileAnswer: async (answer) => void (await invoke("profile_answer", { answer })),
+  profileShares: () => invoke("profile_shares"),
+  profileShare: async (server, field, allow) => void (await invoke("profile_share", { server, field, allow })),
   benchSend: (payload) => invoke("bench_send", { payload }),
   projectUpdateNotes: (repo) => invoke("project_update_notes", { repo }),
   projectVersions: (repo) => invoke("project_versions", { repo }),

@@ -1977,6 +1977,30 @@
         "clearCache": "Shader önbelleğini temizle ({size})",
         "previousCleared": "Önceki derleme temizlendi",
         "cacheCleared": "Shader önbelleği temizlendi"
+      },
+      "serverAssets": {
+        "ask": "Sor",
+        "always": "Her zaman",
+        "never": "Asla"
+      },
+      "permissions": {
+        "title": "Sunucular neler yapabilir",
+        "hint": "Katılmadan önce verdiğin yanıtlar. Bir değişiklik hemen geçerli olur, oynarken de.",
+        "none": "Henüz hiçbir sunucunun yanıtı yok.",
+        "running": "Şu an süren kayıtlar",
+        "runningMicrophone": "{server}, {since} tarihinden beri mikrofonunu kaydediyor",
+        "runningScreen": "{server}, {since} tarihinden beri oyunundaki görüntüyü ve sesi kaydediyor",
+        "runningNone": "Hiçbir sunucu kayıt yapmıyor.",
+        "end": "Bitir",
+        "visit": "Bu ziyaret",
+        "takeBack": "Geri al",
+        "forget": "Bu sunucuyu unut",
+        "files": "Sormadan, en fazla {size}",
+        "lastScreenshot": "Son ekran görüntüsü: {when}",
+        "noScreenshot": "Hiç almadı",
+        "lateFiles": "Bu ziyarette {limit} içinden {used}",
+        "onPortal": "Portalda tutuluyor. Sunucunun aldığı geri alınamaz.",
+        "portalDown": "Profilindeki yanıtlar portaldan okunamadı."
       }
     },
     "shell": {
@@ -2160,28 +2184,59 @@
         "title": "Bu bilgisayarda",
         "line": "Bu bilgisayarda çalışıyor"
       },
-      "profile": {
-        "eyebrow": "Oyunda da gösterilir",
-        "title": "ROME VI profilini paylaşmak ister misin?",
-        "asks": "<b>{server}</b> şunları görmek istiyor:",
-        "fields": {
-          "avatar": "Resmin",
-          "username": "Kullanıcı adın",
-          "nickname": "Takma adın",
-          "email": "E-posta adresin",
-          "about": "Hakkında"
-        },
-        "emailWarning": "E-posta adresin, sunucunun sahibinin seninle oyun dışında iletişim kurmasını sağlar. Onu yalnızca güvendiğin bir sunucuyla paylaş.",
-        "neverAsk": "Bu sunucu için bir daha sorma",
-        "later": "Bunu istediğin zaman ROME VI portalından değiştirebilirsin.",
-        "timeLeft": "{seconds} sn kaldı",
-        "share": "Paylaş",
-        "refuse": "Paylaşma",
-        "failed": "Yanıtın ROME VI portalına ulaşmadı: {error}"
-      },
       "connecting": "Bağlanıyor",
       "lost": "Bağlantı kesildi",
-      "lostHere": "Oyunun {name} ile bağlantısı kesildi ve geri dönmeye çalışıyor."
+      "lostHere": "Oyunun {name} ile bağlantısı kesildi ve geri dönmeye çalışıyor.",
+      "permissions": {
+        "eyebrow": "Katılmadan önce",
+        "title": "{server} şunları istiyor",
+        "lead": "Bunların hiçbirine izin vermeden katılabilirsin. Her yanıtı sonra Ayarlar › Genel › Gizlilik bölümünden değiştirebilirsin.",
+        "serverSays": "Sunucu diyor ki",
+        "more": {
+          "one": "ve {count} kaynak daha",
+          "other": "ve {count} kaynak daha"
+        },
+        "refuse": "İzin verme",
+        "visit": "Yalnızca bu kez",
+        "allow": "Bu sunucu için izin ver",
+        "cancel": "İptal",
+        "join": "Katıl",
+        "failed": "Yanıtın launcher'a ulaşmadı: {error}",
+        "files": "Dosyalarını indir",
+        "filesDownload": "İndirilecek",
+        "filesSize": "{size} (dosya: {files})",
+        "filesTotal": "Bu sunucunun tüm dosyaları",
+        "filesFree": "Bu sürücüde boş",
+        "filesMeans": "Bunlar dokular, modeller ve harita dosyaları. Her dosya oyun kullanmadan önce denetlenir ve hiçbir sunucu program gönderemez. Onlarsız, sunucunun kendi öğelerini kullandığı yerde oyununkileri görürsün.",
+        "filesNoRoom": "Bu sürücüde bunlar için yer yok. Yer aç ya da onlarsız katıl.",
+        "filesWithout": "Onlarsız katıl",
+        "filesOnce": "Bu kez indir",
+        "filesAlways": "Bu sunucu için her zaman indir",
+        "filesFirst": "Önce dosyalarla ne yapılacağını seç.",
+        "microphone": "Mikrofonunu kaydet",
+        "microphoneMeans": "Sunucu, orada oynarken mikrofonunun duyduğunu kaydedebilir ve sesin diğer oyuncuların oyun kayıtlarında olabilir.",
+        "screen": "Oyunundaki görüntüyü ve sesi kaydet",
+        "screenMeans": "Sunucu, orada oynarken oyununun gösterdiğini ve çaldığını kaydedebilir.",
+        "recordWarns": "Oyunda hiçbir şey kayıt yapıldığını göstermez. Launcher bunu listeler ve kaydı orada bitirebilirsin.",
+        "screenshots": "Oyunundan ekran görüntüsü al",
+        "screenshotsMeans": "Sunucu, orada oynarken oyunundan görüntü alabilir.",
+        "screenshotsWarns": "Oyunda hiçbir şey bunu göstermez. Launcher, sunucunun en son ne zaman aldığını söyler.",
+        "email": "E-posta adresin",
+        "emailMeans": "Portal, onaylanmış e-posta adresini sunucuya verir.",
+        "emailWarns": "Onunla sunucunun sahibi sana oyun dışında ulaşabilir. Sunucunun aldığı geri alınamaz.",
+        "emailUnconfirmed": "Önce e-posta adresini portalda onayla.",
+        "about": "Hakkında yazın",
+        "aboutMeans": "Portal, kendin hakkında yazdığını sunucuya verir.",
+        "lateFiles": "Oynarken dosya indir",
+        "lateFilesMeans": "Sunucunun sen oynarken eklediği dosyalar hemen indirilir, ziyaret başına en fazla {limit}. Aksi halde bir sonraki katılışına kadar beklerler.",
+        "sites": {
+          "one": "Web siteleri ({count})",
+          "other": "Web siteleri ({count})"
+        },
+        "sitesMeans": "Sunucunun sayfaları ve radyosu bu sitelere ulaşabilir. Her site IP adresini ve sayfaların kendisine gönderdiklerini görür.",
+        "sitesShow": "Siteleri göster",
+        "sitesHide": "Siteleri gizle"
+      }
     },
     "club": {
       "compact": "Kompakt",
@@ -2720,6 +2775,11 @@
     "ROME VI did not open": "ROME VI açılmadı",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Çok uzun sürdü. Oyun hâlâ shader'larını hazırlıyor olabilir. Birazdan tekrar dene.",
     "The part of ROME VI that draws this page closed unexpectedly.": "ROME VI'nın bu sayfayı çizen bölümü beklenmedik şekilde kapandı.",
-    "Try again": "Tekrar dene"
+    "Try again": "Tekrar dene",
+    "Waiting for your answer": "Yanıtın bekleniyor",
+    "Downloading the server's assets ({size})": "Sunucunun dosyaları indiriliyor ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Bu sunucu ROME VI'ın başka bir sürümünü çalıştırıyor ve bu launcher ile katılınamaz.",
+    "The ROME VI portal does not know this server.": "ROME VI portalı bu sunucuyu tanımıyor.",
+    "That is not a permission.": "Bu bir izin değil."
   }
 }

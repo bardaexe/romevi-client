@@ -80,6 +80,7 @@ impl App {
     /// What the player allows of a server's streamed assets.
     fn assets(&self) -> crate::online::preflight::Assets {
         crate::online::preflight::Assets {
+            remembered: None,
             choice: self.settings.saved.asset_choice(),
             cache_gb: self.settings.saved.asset_cache_gb(),
         }

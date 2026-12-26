@@ -55,7 +55,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        game_settings/pc.rs
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,
        client_runtimes.rs, feed.rs, join.rs, links.rs, local.rs, mod.rs,
-       profiles.rs, quic.rs, quic/data.rs, servers.rs, asset_download.rs, assets.rs,
+       permissions.rs, quic.rs, quic/data.rs, servers.rs, asset_download.rs, assets.rs,
        social.rs, tickets.rs, choices.rs, and the others)
      src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs,
      src-tauri/src/platform/windows/jobs.rs
@@ -80,14 +80,16 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        launch-options.tsx, shaders-settings.tsx)
      src/features/library/custom-build.ts
      src/features/servers/ (connect-link.tsx, discord-join.ts, discord-join.test.ts,
-       leave-button.tsx, server-list.ts, server-list.test.ts, local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, profile-prompt.tsx,
-       profile-prompt.test.tsx, server-page.tsx, servers-view.tsx,
+       leave-button.tsx, server-list.ts, server-list.test.ts, local-server.ts, local-server.test.tsx, open-server.ts, parts.tsx, permissions-prompt.tsx,
+       permissions-prompt.test.tsx, permission-row.tsx, server-words.tsx, server-page.tsx, servers-view.tsx,
        switch-dialog.tsx)
      src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx,
        src/features/shared/pc-check.tsx, src/features/shared/pc-check.test.tsx,
        src/features/shared/updating.tsx, src/features/shared/updating.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
-       src/features/settings/site-consent.tsx, site-consent.test.tsx
+       src/features/settings/server-permissions.tsx, server-permissions.test.tsx,
+       src/api/types/permissions.ts, src/dev/mock/permissions.ts,
+       src/lib/whole-megabytes.ts
      src/features/settings/account.tsx, src/features/shared/forced-update.ts,
        src/features/system/system-view.tsx
      src/i18n/messages/en/social.ts, signedOut.ts, servers.ts, system.ts; src/i18n/test-packs.ts

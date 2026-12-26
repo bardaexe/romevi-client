@@ -72,7 +72,8 @@ pub(crate) fn run() {
             crate::api::commands::account_status,
             crate::api::commands::account_sign_in,
             crate::api::commands::account_sign_out,
-            crate::api::commands::profile_answer,
+            crate::api::commands::profile_share,
+            crate::api::commands::profile_shares,
             crate::api::commands::bench_send,
             crate::api::commands::log,
             crate::api::commands::agent_events,
@@ -160,7 +161,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     social::init(tauri_app.handle().clone());
     answer_other_games(tauri_app.handle().clone());
     // A server's profile prompts bring the window to the front (romevi/profiles.rs).
-    crate::online::profiles::init(tauri_app.handle().clone());
+    crate::online::to_front::init(tauri_app.handle().clone());
     // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
     // Cmd+Q/H/W only work through a native menu with these items.
     #[cfg(target_os = "macos")]

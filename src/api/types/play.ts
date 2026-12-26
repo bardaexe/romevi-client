@@ -3,30 +3,8 @@
 
 // Starting a build and joining a server.
 
+import type { JoinReply } from "./permissions"
 import type { SaveChoice } from "./saves"
-
-/** A profile field a server may ask for, in the order they are shown. */
-export type ProfileField = "avatar" | "username" | "nickname" | "email" | "about" | "screenshots"
-
-/** A server's profile prompt: the game shows the same one, and an answer in either settles both. */
-export interface ProfilePrompt {
-  /** The portal's request id. */
-  id: string
-  /** The server's name as the portal lists it. */
-  server: string
-  fields: ProfileField[]
-  email_verified: boolean
-  /** Seconds left to answer when the snapshot was taken. */
-  expires_in: number
-}
-
-/** The player's answer (main.rs profile_answer): the fields shared, "Don't ask again", or closed (`dismiss`). */
-export interface ProfileAnswer {
-  id: string
-  share: ProfileField[]
-  never_ask: boolean
-  dismiss: boolean
-}
 
 export interface PlayChoice {
   options: { title: string; detail: string }[]
@@ -56,5 +34,7 @@ export type PlayAction =
   | { type: "join_local"; repo?: string | null }
   /** Starts the installed channel build into a server on the home network; refused when it does not answer. */
   | { type: "join_lan"; address: string; repo?: string | null }
+  /** The player's answer to the question before a join. */
+  | ({ type: "join_answer" } & JoinReply)
   /** Developer mode: starts the installed channel build as the plain game, without the framework or a server. */
   | { type: "play_single_player"; repo: string }

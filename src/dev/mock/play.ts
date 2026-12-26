@@ -134,6 +134,9 @@ export async function actPlay(action: Action): Promise<unknown> {
       return joined()
     case "join_lan":
       return joined()
+    case "join_answer":
+      if (state.joinPrompt?.id === action.id) state.joinPrompt = null
+      break
     case "play_single_player":
       if (!(state.developer.on || state.agentAccess)) throw new Error("Turn on Developer mode first.")
       return { next: "started" }

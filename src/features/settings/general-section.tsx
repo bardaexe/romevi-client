@@ -16,7 +16,7 @@ import { useSettings, useUpdater } from "@/state/snapshot"
 import { useStore } from "@/state/store"
 import { useT } from "@/i18n"
 import { LanguageRow } from "./language-row"
-import { SiteConsentRow } from "./site-consent"
+import { ServerPermissionRows } from "./server-permissions"
 
 /** Settings › General: language, privacy and the launcher's updates. */
 export function GeneralSection() {
@@ -38,8 +38,8 @@ export function GeneralSection() {
         </Row>
         <NeverAskShareRow />
         <TelemetryRow />
-        <SiteConsentRow />
         <DiscordRows />
+        <ServerPermissionRows />
       </Group>
       {screenshot && <p className="text-secondary text-fg-3">{t("settings.privacy.othersHidden")}</p>}
       {/* The version stays in sight beside the title, even while a failed check fills the row's hint. */}

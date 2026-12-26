@@ -107,7 +107,22 @@ export function acceptTelemetryNotice(): Promise<null> {
   return act({ area: "settings", type: "accept_telemetry_notice" })
 }
 
-/** Forgets the player's answer about a site for a server's pages (every answer for that server with none). */
-export function forgetSite(server: string, site: string | null): Promise<null> {
-  return act({ area: "settings", type: "forget_site", server, site })
+/** Whether a server may do `kind` (`what`: which site) from now on; a game playing there hears it within seconds. */
+export function changePermission(server: string, kind: string, what: string | undefined, allow: boolean): Promise<null> {
+  return act({ area: "settings", type: "change_permission", server, kind, ...(what ? { what } : {}), allow })
+}
+
+/** What was allowed for this visit only is allowed no more. */
+export function takePermissionBack(server: string, kind: string, what: string | undefined): Promise<null> {
+  return act({ area: "settings", type: "take_permission_back", server, kind, ...(what ? { what } : {}) })
+}
+
+/** Every answer kept here about a server goes: its next join asks again. */
+export function forgetServer(server: string): Promise<null> {
+  return act({ area: "settings", type: "forget_server", server })
+}
+
+/** Ends a recording of the player that runs now; the game hears it within half a second. */
+export function endCapture(server: string, id: number): Promise<null> {
+  return act({ area: "settings", type: "end_capture", server, id })
 }

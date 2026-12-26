@@ -18,9 +18,8 @@
 //! 4. signs in (`AUTH`): the ticket goes encrypted to the server's key, and a ticket of the
 //!    server's own comes back, which the game shows when it joins;
 //! 5. opens the server's launcher lease (`LAUNCHER`) and keeps it alive while the game plays.
-//!    Opening it, the launcher says it shows profile prompts (`"features": ["profile-ask"]`); the
-//!    server then names the requests its player is asked about in its answers
-//!    (`profile_asks`, [`super::profiles`]).
+//!    Its answer says how many things the server wants to be allowed; before the game is there the
+//!    launcher reads them on it ([`Purpose::Look`], [`super::wishes`]).
 //!
 //! Steps 2, 4 and 5 are streams on the one connection, and the lease's stream stays open with
 //! it. The game hears the key with its join answer and connects with it pinned.
@@ -41,6 +40,7 @@ use serde_json::{json, Value};
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
 use super::sealed::Sealed;
 use super::server_info::server_info;
+use super::wishes::{self, Wish};
 
 /// How long each answer may take.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
@@ -96,6 +96,10 @@ fn refusal(word: &str) -> String {
         "audience" | "issuer" | "signature" | "portal-key" => {
             msg_str!("This server could not check your ROME VI sign-in. Try again later.").into()
         }
+        "portal-names" => msg_str!(
+            "This server could not reach the ROME VI portal to learn who you are. Try again in a moment."
+        )
+        .into(),
         "accounts-off" => msg_str!("This server does not take ROME VI accounts.").into(),
         "busy" | "server" => msg_str!("The server is busy. Try again in a moment.").into(),
         other => msg!("The server refused the sign-in ({other})."),
@@ -145,17 +149,28 @@ pub(super) type Heard = Box<dyn Fn(Option<&Value>) + Send>;
 /// connection with it).
 pub(crate) struct Lease {
     pub token: String,
+    /// What the server asks the player's permission for, read for a [`Purpose::Look`].
+    pub wishes: Vec<Wish>,
     stop: Arc<AtomicBool>,
     lost: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
+/// What a join is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// The game's own join: it plays with what comes of it.
+    Game,
+    /// The launcher's before that: whether a join would work, and what the player is asked first. The
+    /// lease is opened also where the server needs none, as its files and wishes are told on it.
+    Look,
+}
+
 /// Who hears a lease's answers in the launcher: the player count and the server's own presence
-/// go to Discord (discord.rs), and the profile requests they name to the prompts (profiles.rs).
+/// go to Discord (discord.rs).
 pub(super) fn lease_heard() -> Heard {
     Box::new(|reply| {
         crate::integrations::discord::server_said(reply);
-        super::profiles::lease_said(reply);
     })
 }
 
@@ -168,23 +183,43 @@ impl Lease {
         ticket: &str,
         heard: Heard,
     ) -> Result<Self, String> {
+        Self::open_with(link, server_key, ticket, heard, Purpose::Game)
+    }
+
+    /// The lease of the launcher's own look, with the server's wishes.
+    fn open_to_look(link: &Link, server_key: &str, ticket: &str) -> Result<Self, String> {
+        Self::open_with(link, server_key, ticket, Box::new(|_| {}), Purpose::Look)
+    }
+
+    fn open_with(
+        link: &Link,
+        server_key: &str,
+        ticket: &str,
+        heard: Heard,
+        purpose: Purpose,
+    ) -> Result<Self, String> {
         let sealed = Sealed::new(server_key, LEASE_INFO)?;
         let mut stream = link.open(TIMEOUT)?;
         let link = link.clone();
-        // Every player is a `guest`: servers before the free-roam-only release still read
-        // the role. Servers before profile sharing ignore `features`.
-        let reply = lease_call(
-            &sealed,
-            &mut stream,
-            &json!({ "op": "open", "role": "guest", "ticket": ticket,
-                "features": [super::profiles::FEATURE] }),
-        )?;
+        let request = json!({ "op": "open", "role": "guest", "ticket": ticket });
+        let reply = lease_call(&sealed, &mut stream, &request)?;
+        // Launcher, game and server of a release belong together.
+        if !reply["wishes"].is_object() {
+            return Err(other_version());
+        }
         let token = reply["lease"]
             .as_str()
             .filter(|t| !t.is_empty())
             .ok_or_else(|| msg_str!("The server did not answer.").to_string())?
             .to_owned();
         heard(Some(&reply));
+        let wishes = match purpose {
+            Purpose::Game => Vec::new(),
+            Purpose::Look => wishes::read(&reply["wishes"], |at| {
+                let ask = json!({ "op": "wishes", "at": at });
+                lease_call(&sealed, &mut stream, &ask)
+            }),
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -221,6 +256,7 @@ impl Lease {
         };
         Ok(Self {
             token,
+            wishes,
             stop,
             lost,
             thread: Some(thread),
@@ -242,6 +278,12 @@ impl Drop for Lease {
     }
 }
 
+/// A server that does not speak as this launcher does.
+pub(super) fn other_version() -> String {
+    msg_str!("This server runs another version of ROME VI and cannot be joined with this launcher.")
+        .into()
+}
+
 fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Value, String> {
     let (nonce, body) = sealed.seal(request.to_string().as_bytes())?;
     let answer = stream.exchange(&format!("LAUNCHER 1 {} {nonce} {body}", hex(&sealed.ours)))?;
@@ -249,7 +291,7 @@ fn lease_call(sealed: &Sealed, stream: &mut Line, request: &Value) -> Result<Val
     let (Some("LEASE"), Some(nonce), Some(body), None) =
         (fields.next(), fields.next(), fields.next(), fields.next())
     else {
-        return Err(msg_str!("The server refused the launcher.").into());
+        return Err(other_version());
     };
     let reply: Value = sealed
         .open(nonce, body)
@@ -287,11 +329,13 @@ pub(crate) struct Portal {
     /// The key the portal lists for the server with this portal id now (its page), if any.
     pub key: AskKey,
     pub connect: Connect,
+    pub purpose: Purpose,
 }
 
 impl Portal {
-    pub(super) fn launchers() -> Self {
+    pub(super) fn launchers(purpose: Purpose) -> Self {
         Self {
+            purpose,
             ticket: Box::new(super::account::join_ticket),
             key: Box::new(|id| super::servers::by_id(id).ok().and_then(|page| page.key)),
             connect: Box::new(|address, trust| Link::connect(address, trust, CONNECT_TIMEOUT)),
@@ -321,8 +365,9 @@ pub(crate) fn join(
     server_id: &str,
     pinned: Option<&str>,
     protocol: Option<&str>,
+    purpose: Purpose,
 ) -> Result<Joined, String> {
-    let portal = Portal::launchers();
+    let portal = Portal::launchers(purpose);
     join_with(address, server_id, pinned, protocol, &portal, lease_heard())
 }
 
@@ -397,9 +442,12 @@ pub(super) fn join_with(
         }
         super::vouched::tell(server_id, ticket.key.is_some());
         let signed = sign_in(&link, public_key, &ticket.ticket)?;
-        let lease = match (info.launcher, heard.take()) {
-            (true, Some(heard)) => Some(Lease::open(&link, public_key, &signed.ticket, heard)?),
-            _ => None,
+        let lease = match (portal.purpose, heard.take()) {
+            (Purpose::Look, _) => Some(Lease::open_to_look(&link, public_key, &signed.ticket)?),
+            (Purpose::Game, Some(heard)) if info.launcher => {
+                Some(Lease::open(&link, public_key, &signed.ticket, heard)?)
+            }
+            (Purpose::Game, _) => None,
         };
         return Ok(Joined {
             signed,

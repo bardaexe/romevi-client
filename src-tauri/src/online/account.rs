@@ -52,10 +52,6 @@ const VERIFIER_BYTES: usize = 32;
 const STATE_BYTES: usize = 16;
 /// HTTP status: the sign-in is not (or no longer) valid.
 const UNAUTHORIZED: u16 = 401;
-/// HTTP status: no such thing on the portal.
-const NOT_FOUND: u16 = 404;
-/// HTTP status: the request clashes with the portal's state.
-const CONFLICT: u16 = 409;
 /// HTTP status: the portal asks this network to slow down.
 const TOO_MANY_REQUESTS: u16 = 429;
 /// HTTP status: the portal has the service turned off for now.
@@ -556,48 +552,6 @@ fn join_body(audience: &str, server: &str) -> serde_json::Value {
         body["server"] = id.into();
     }
     super::guard::named(body)
-}
-
-/// A profile request the player is being asked about (`GET /api/v1/launcher/profile-requests/{id}`,
-/// profiles.rs): `{id, server: {id, name}, fields, email_verified, expires_in}`; none when it was
-/// answered or expired, or is not this player's. Blocks on the network.
-pub(crate) fn profile_request(id: &str) -> Result<Option<serde_json::Value>, String> {
-    let token = token()
-        .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
-    let response = agent()
-        .get(&super::social::url(&format!("/profile-requests/{id}")))
-        .set("Authorization", &format!("Bearer {token}"))
-        .call();
-    match response {
-        Ok(response) => response.into_json().map(Some).map_err(|e| e.to_string()),
-        Err(ureq::Error::Status(NOT_FOUND | CONFLICT, _)) => Ok(None),
-        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
-            forget();
-            Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
-        }
-        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
-        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
-    }
-}
-
-/// The player's answer to profile request `id` (`{share, never_ask, dismiss}`). One already
-/// answered or expired takes no answer, and that is no error. Blocks on the network.
-pub(crate) fn answer_profile_request(id: &str, body: &serde_json::Value) -> Result<(), String> {
-    let token = token()
-        .ok_or_else(|| msg_str!("Sign in to your ROME VI account to play online.").to_string())?;
-    let response = agent()
-        .post(&super::social::url(&format!("/profile-requests/{id}")))
-        .set("Authorization", &format!("Bearer {token}"))
-        .send_json(body.clone());
-    match response {
-        Ok(_) | Err(ureq::Error::Status(NOT_FOUND | CONFLICT, _)) => Ok(()),
-        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
-            forget();
-            Err(msg_str!("Your sign-in has ended. Sign in again to play online.").into())
-        }
-        Err(ureq::Error::Status(_, response)) => Err(portal_error(response)),
-        Err(error) => Err(msg!("Could not reach the ROME VI portal: {e}", e = error)),
-    }
 }
 
 /// Why the portal gave no telemetry token ([`telemetry_token`]).

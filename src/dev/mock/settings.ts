@@ -19,12 +19,23 @@ export async function actSettings(action: Action): Promise<unknown> {
     case "accept_telemetry_notice":
       state.telemetryNotice = true
       break
-    case "forget_site":
-      state.siteConsent = state.siteConsent
-        .map((entry) => entry.server !== action.server || action.site === null
-          ? entry
-          : { ...entry, allowed: entry.allowed.filter((s) => s !== action.site), refused: entry.refused.filter((s) => s !== action.site) })
-        .filter((entry) => !(entry.server === action.server && (action.site === null || entry.allowed.length + entry.refused.length === 0)))
+    case "change_permission":
+      state.serverPermissions = state.serverPermissions.map((entry) => entry.server !== action.server
+        ? entry
+        : action.kind === "files"
+          ? { ...entry, files_bytes: null }
+          : { ...entry, answers: entry.answers.map((answer) => (answer.kind === action.kind && answer.what === action.what ? { ...answer, allowed: action.allow, visit: false } : answer)) })
+      break
+    case "take_permission_back":
+      state.serverPermissions = state.serverPermissions.map((entry) => entry.server !== action.server
+        ? entry
+        : { ...entry, answers: entry.answers.filter((answer) => !(answer.visit && answer.kind === action.kind && answer.what === action.what)) })
+      break
+    case "forget_server":
+      state.serverPermissions = state.serverPermissions.filter((entry) => entry.server !== action.server)
+      break
+    case "end_capture":
+      state.capturesRunning = state.capturesRunning.filter((one) => one.server !== action.server || one.id !== action.id)
       break
     case "set_settings":
       if (action.patch.warm_before_play != null) state.warm = action.patch.warm_before_play
@@ -34,7 +45,6 @@ export async function actSettings(action: Action): Promise<unknown> {
       if (action.patch.pages_strict_handles != null) state.pagesStrictHandles = action.patch.pages_strict_handles
       if (action.patch.proxy_url != null) state.proxyUrl = action.patch.proxy_url
       if (action.patch.server_assets != null) state.serverAssets = { ...state.serverAssets, choice: action.patch.server_assets }
-      if (action.patch.server_assets_limit_mb != null) state.serverAssets = { ...state.serverAssets, limit_mb: action.patch.server_assets_limit_mb }
       if (action.patch.asset_cache_gb != null) state.serverAssets = { ...state.serverAssets, cache_gb: action.patch.asset_cache_gb }
       if (action.patch.voice != null) state.voice = action.patch.voice
       if (action.patch.overlay != null) state.overlay = action.patch.overlay

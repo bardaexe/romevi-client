@@ -60,7 +60,7 @@ export function DialogBox({ open, onOpenChange, title, description, eyebrow, chi
               </D.Close>}
             </header>
             {children && <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-1">{children}</div>}
-            {footer && <footer className="flex flex-row-reverse items-center gap-2 px-6 pt-5 pb-6">{footer}</footer>}
+            {footer && <footer className="flex flex-row-reverse flex-wrap items-center gap-2 px-6 pt-5 pb-6">{footer}</footer>}
           </motion.div>
         </D.Content>
       </D.Portal>

@@ -472,22 +472,34 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 ![The page of the server on this PC](design/screens/servers-local-page-open-windows.png)
 ![A server's page](design/screens/servers-page-windows.png)
 
-**Profile prompt** (`src/features/servers/profile-prompt.tsx`, `src-tauri/src/online/profiles.rs`):
-a server the player is on asks for some of their ROME VI profile (`GetPlayerProfile`). It is the
-standard dialog, wherever the window is: eyebrow "Also shown in the game" (the game draws the same
-prompt on its own page, and an answer in either settles both), "Share your ROME VI profile?", then
-"**Server name** asks to see:" with the name as the portal lists it, semibold. One checkbox row per
-field asked (`text-body`, a `hover:bg-fill-2` row), in the order picture, username, nickname, email,
-about; all ticked but the email address, which needs the player's own tick (and is disabled while
-their address is unverified). When the email address is asked, a `warn` note under the rows
-(`border-warn/35 bg-warn/10 text-secondary`, triangle icon) says what sharing it means. Then "Don't
-ask again for this server" and a quiet `text-fg-3` line that the portal can change it later.
-Footer: *Share* (primary, disabled with nothing ticked), *Don't share* (ghost), and the seconds left
-(`text-caption text-fg-3`, at the start). Closing it (×, Escape, outside) answers nothing. While it
-shows, the window stays above every other window and flashes in the taskbar; it goes back among
-the others once answered, closed or expired (two minutes). Mock: `?profileask=1`.
+**The question before a join** (`src/features/servers/permissions-prompt.tsx`, `permission-row.tsx`,
+`server-words.tsx`; `src-tauri/src/online/join_prompt.rs`): a join (a start, a switch, a restart into a
+server) that finds something to ask waits at the job stage "Waiting for your answer" and shows this one
+dialog: the files to download, and everything the server asks to be allowed. While the player plays,
+nothing is asked. What has an answer is not asked again, and with nothing to ask there is no dialog.
 
-![Servers, a profile prompt](design/screens/servers-profile-prompt-windows.png)
+- The standard dialog, 680 px wide: eyebrow "Before you join", "**Server** asks for the following" with the
+  name as the launcher knows it (the portal's listing, or the address of a server that has none), and
+  one line: joining works without allowing any of it, and where every answer can change.
+- One row for each thing, `divide-line` between them, the most sensitive first after the files: microphone,
+  picture and sound, screenshots, email address, about text, files while playing, sites on the web. A row is its
+  name (`text-body font-semibold`), what it means in our own words (`text-secondary text-fg-2`), what to know
+  before a yes (`text-warn`), the server's words, and a `Segmented` as wide as the row: *Don't allow*, *Only this
+  time*, *Allow for this server*. Profile fields have no *Only this time*: what a server got cannot be taken back.
+- The server's words stand in a quote (`border-s-2 border-line`) under "The server says": the resource, then its
+  reason, as plain text, never a link, at most four and "and n more resources".
+- **Nothing is allowed beforehand**: every row starts on *Don't allow*. The files row starts on nothing, and
+  *Join* waits for it ("Choose what to do about the files first."). There is no button that allows everything;
+  only the sites share one choice, and opened each has its own.
+- Footer: *Join* (primary; it takes no press in the first second) and *Cancel* (ghost, at the start), which ends
+  the join and keeps nothing, as closing does. No time limit; Stop on the job cancels too.
+- Up and down go from row to row, left and right along a choice, Ctrl+Enter joins; Enter on a choice never does.
+- The window comes to the front, above every other window, and flashes in the taskbar until it is
+  answered. A join from Home shows it in Home, over the game, and leaves the window where it is.
+- Mock: `?permissionsPrompt=1` (one wish), `files`, `many`, `unconfirmed`.
+
+![Before a join, one wish](design/screens/servers-permissions-one-windows.png)
+![Before a join, everything at once](design/screens/servers-permissions-many-windows.png)
 
 ### Friends and messages
 
@@ -610,7 +622,13 @@ blocked; it needs the server's owner too; applies at once, even in play,
 `src-tauri/src/online/join.rs`), and ends with "Show what I'm playing on Discord" (on by
 default, `src-tauri/src/integrations/discord.rs`) and "Show the server on Discord and let friends
 join" (on by default, greyed out while the first is off: the server's name, logo and party size,
-and the Join button). Shaders and launch, on Windows, has "Strict handle checks
+and the Join button). Privacy ends with "What servers may do" (`src/features/settings/server-permissions.tsx`,
+`src-tauri/src/online/permissions.rs`), in Home too: the recordings that run now, each with *End*
+(`danger`), as nothing in the game shows them; then a block for each server with an answer: every
+permission with a `Switch`, or "This visit" and *Take back* for *Only this time*; when it last took a
+screenshot; what came of files on this visit; the profile fields as the portal has them; and *Forget this
+server*. A change counts at once, also while the player is there. Storage's "Server assets" group offers *Ask* (the default), *Always* and
+*Never* as one segmented row, then the cache's size. Shaders and launch, on Windows, has "Strict handle checks
 for server pages" after the quit keys (on by default; off, the game starts with
 `ROMEVI_PAGES_STRICT_HANDLES=0` and the sandbox that draws server pages lets a closed handle's use
 fail instead of ending, for graphics drivers that crash it; `play/channel.rs` `play_channel`). Its two-up rows ("Warm up shaders before playing", "Also build the GPU pipelines") show in Developer only and say they act on VIctory builds; a ROME VI build prepares its shaders in its Game › Shaders. About: the team's line (ROME VI's own code is
@@ -621,6 +639,7 @@ THIRD-PARTY-LICENSES.txt, the GPL, the additional terms and the ROME VI license;
 opens the portal's Licenses page), and the legal notice.
 
 ![Settings, General](design/screens/settings-general-windows.png)
+![What servers may do](design/screens/settings-permissions-windows.png)
 ![Settings, General, macOS](design/screens/settings-general-macos.png)
 ![Settings, Appearance](design/screens/settings-appearance-windows.png)
 ![Settings, Graphics](design/screens/settings-graphics-windows.png)
@@ -697,7 +716,9 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `servers`, `servers-empty`, `servers-local`, `servers-local-page` | `/` (`/?servers=none`, `/?local=1`, `/?local=page`) | SERVERS |
 | `servers-local-page-open` | `/?local=page` | SERVERS, then the On this PC row |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
-| `servers-profile-prompt` | `/?profileask=1` | SERVERS |
+| `servers-permissions-one` | `/?permissionsPrompt=1` | SERVERS |
+| `servers-permissions-many` | `/?permissionsPrompt=many` | SERVERS |
+| `settings-permissions` | `/?recording=1` | SETTINGS |
 | `friends`, `support` | `/` at 1440 x 900 (`support`: 1280 x 800) | SUPPORT |
 | `friends-signedout` | `/?account=signed-out` | SERVERS |
 | `friends-sheet` | `/` at 1100 x 760 | SERVERS, then the friends button |

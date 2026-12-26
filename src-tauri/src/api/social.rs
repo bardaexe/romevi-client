@@ -13,7 +13,7 @@ use serde_json::Value;
 
 /// The commands ([`super::commands`] and the window's `act`) the overlay may call, by name.
 /// `clipboard` is the overlay's own: its engine has no clipboard to write to.
-pub(crate) const COMMANDS: [&str; 17] = [
+pub(crate) const COMMANDS: [&str; 18] = [
     "account_sign_in",
     "account_sign_out",
     "account_status",
@@ -23,7 +23,8 @@ pub(crate) const COMMANDS: [&str; 17] = [
     "lan_servers",
     "local_server",
     "log",
-    "profile_answer",
+    "profile_share",
+    "profile_shares",
     "project_update_notes",
     "project_versions",
     "public_servers",
@@ -41,6 +42,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
     (
         "play",
         &[
+            "join_answer",
             "join_lan",
             "join_local",
             "join_server",
@@ -53,13 +55,16 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
         "settings",
         &[
             "accept_telemetry_notice",
-            "forget_site",
+            "change_permission",
+            "end_capture",
+            "forget_server",
             "language_window",
             "set_discord_presence",
             "set_discord_server",
             "set_language",
             "set_settings",
             "set_system_languages",
+            "take_permission_back",
         ],
     ),
 ];

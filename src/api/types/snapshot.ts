@@ -10,7 +10,7 @@ import type { SessionRecord } from "./bench"
 import type { Graphics, LaunchPreset } from "./launch"
 import type { Project } from "./library"
 import type { ModsView } from "./mods"
-import type { ProfilePrompt } from "./play"
+import type { JoinPrompt, RunningCapture, ServerPermissions } from "./permissions"
 import type { MacRunner, ResponsibilityId } from "./settings"
 import type { SystemInfo } from "./system"
 
@@ -60,8 +60,8 @@ export interface Snapshot {
     quit_hotkey: string
     /** On by default: strict handle checks in the sandbox that draws server pages (the game's ROMEVI_PAGES_STRICT_HANDLES); off for graphics drivers that crash it. */
     pages_strict_handles: boolean
-    /** A server's streamed assets before Play: what the player allows, up to how many MB, and the most their cache keeps in GB. */
-    server_assets: { choice: ServerAssetsChoice; limit_mb: number; cache_gb: number }
+    /** A server's files: what the player allows, the most their cache keeps in GB. */
+    server_assets: { choice: ServerAssetsChoice; cache_gb: number }
     /** Settings › Voice: how the player talks and hears on servers with voice (src-tauri/src/settings/voice.rs). */
     voice: VoiceSettings
     /** What opens the overlay in the game (src-tauri/src/settings/overlay.rs). */
@@ -144,6 +144,8 @@ export interface Snapshot {
     import_error: string | null
     /** The session of the game that plays: when it started (seconds since 1970), and its frame rate so far. */
     session: { at: number; fps: SessionRecord["fps"] } | null
+    /** The join waits for the player's answer: the files, and what the server may do. The dialog shows above everything until then. */
+    join_prompt: JoinPrompt | null
   }
   /** The game playing on a server, while one does (src-tauri/src/api/view/job.rs `PlayView`): a Join of another server switches there; null otherwise. */
   play: PlayState | null
@@ -182,18 +184,12 @@ export interface Snapshot {
   system: SystemInfo | null
   /** Play on open (#313): the game to count down to, once, at the launcher's start; null otherwise. */
   autoplay: string | null
-  /** A server asks for some of the player's ROME VI profile (src-tauri/src/online/profiles.rs); null when nothing is asked. */
-  profile_prompt: ProfilePrompt | null
-  /** The player's answers about servers' pages reaching sites on the web (src-tauri/src/online/sites.rs), for Settings › Privacy. */
-  site_consent: ServerSites[]
-}
-
-/** One server's answers about its pages reaching sites on the web: `server` is the key forget_site takes. */
-export interface ServerSites {
-  server: string
-  name: string
-  allowed: string[]
-  refused: string[]
+  /** The player's answers for each server (src-tauri/src/online/permissions.rs). */
+  server_permissions: ServerPermissions[]
+  /** The recordings of the player that run now (src-tauri/src/online/running_captures.rs). */
+  captures_running: RunningCapture[]
+  /** The most a server may send while the player plays, on one visit. */
+  late_files_limit: number
 }
 
 /** The game that was started into a server: which one it is on, and where it goes (src-tauri/src/api/actions/switch.rs). Back in single player it is on none: `address` and `name` are empty (lib/play.ts `onServer`). */
@@ -272,7 +268,7 @@ export interface JobProgress {
 }
 
 /** What a server's streamed assets may download before Play. */
-export type ServerAssetsChoice = "always" | "up-to" | "never"
+export type ServerAssetsChoice = "ask" | "always" | "never"
 
 /** A microphone or speakers: Windows' endpoint id, and its name. */
 export interface AudioDevice {

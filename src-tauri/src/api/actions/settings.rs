@@ -12,6 +12,7 @@ use crate::core::dirs::default_workspace;
 use crate::core::dirs::set_cache_dir;
 use crate::core::dirs::set_saves_dir;
 use crate::core::notify::Ctx;
+use crate::online::permissions::Permission;
 use crate::settings::saved::NOTICE_VERSION;
 use crate::settings::saved::TELEMETRY_NOTICE_VERSION;
 use serde::Deserialize;
@@ -44,11 +45,30 @@ pub(crate) enum SettingsAction {
     },
     /// The player accepted the notice on what ROME VI records on servers.
     AcceptTelemetryNotice,
-    /// Settings › Privacy: forget the answer about `site` for a server's pages (every answer for
-    /// that server with none); the game asks the player again (romevi/sites.rs).
-    ForgetSite {
+    /// Settings › Privacy: whether a server may do `kind` (`what`: which site), from now on
+    /// (online/permissions.rs). A game playing there hears it within seconds.
+    ChangePermission {
         server: String,
-        site: Option<String>,
+        kind: String,
+        #[serde(default)]
+        what: Option<String>,
+        allow: bool,
+    },
+    /// Settings › Privacy: what was allowed for this visit only is allowed no more.
+    TakePermissionBack {
+        server: String,
+        kind: String,
+        #[serde(default)]
+        what: Option<String>,
+    },
+    /// Settings › Privacy: every answer about a server goes, and its next join asks.
+    ForgetServer {
+        server: String,
+    },
+    /// Settings › Privacy: end recording `id` of the player that server `server` makes now.
+    EndCapture {
+        server: String,
+        id: u64,
     },
     /// The player accepted one of the responsibility warnings (only the known ids are kept).
     Acknowledge {
@@ -263,14 +283,14 @@ impl App {
     /// The settings actions handled by subject: Settings › Privacy's, else the language's.
     fn act_by_subject(&mut self, action: SettingsAction) -> Result<Value, String> {
         if action.is_privacy() {
-            Ok(self.act_privacy(action))
+            self.act_privacy(action)
         } else {
             self.act_language(action)
         }
     }
 
     /// Settings › Privacy: what the player shares and with whom.
-    fn act_privacy(&mut self, action: SettingsAction) -> Value {
+    fn act_privacy(&mut self, action: SettingsAction) -> Result<Value, String> {
         match action {
             SettingsAction::SetDiscordPresence { value } => {
                 self.settings.saved.discord_off = !value;
@@ -284,14 +304,30 @@ impl App {
                 self.settings.saved.telemetry_notice_accepted = TELEMETRY_NOTICE_VERSION;
                 crate::online::join::set_telemetry_notice(true);
             }
-            SettingsAction::ForgetSite { server, site } => {
-                // A game playing now hears it at its next ask, within seconds.
-                crate::online::sites::forget(&server, site.as_deref());
+            SettingsAction::ForgetServer { server } => {
+                crate::online::permissions::forget(&server);
+            }
+            SettingsAction::TakePermissionBack { server, kind, what } => {
+                if let Some(permission) = Permission::of(&kind, what.as_deref()) {
+                    crate::online::permissions::take_back(&server, &permission);
+                }
+            }
+            SettingsAction::ChangePermission {
+                server,
+                kind,
+                what,
+                allow,
+            } => {
+                let what = what.as_deref();
+                crate::online::permissions::change(&server, &kind, what, allow)?;
+            }
+            SettingsAction::EndCapture { server, id } => {
+                crate::online::running_captures::end(&server, id);
             }
             // Only the privacy actions come here.
             _ => {}
         }
-        Value::Null
+        Ok(Value::Null)
     }
 
     /// The window's language: the player's choice, the packs and the system's languages.
@@ -377,13 +413,14 @@ impl SettingsAction {
             SettingsAction::SetDiscordPresence { .. }
                 | SettingsAction::SetDiscordServer { .. }
                 | SettingsAction::AcceptTelemetryNotice
-                | SettingsAction::ForgetSite { .. }
+                | SettingsAction::ChangePermission { .. }
+                | SettingsAction::TakePermissionBack { .. }
+                | SettingsAction::ForgetServer { .. }
+                | SettingsAction::EndCapture { .. }
         )
     }
 }
 
-/// The most a server's streamed assets may be set to weigh before Play, in MB.
-const MAX_ASSET_LIMIT_MB: u64 = 64 * 1024;
 /// The most the streamed assets' cache may be set to keep, in GB.
 const MAX_ASSET_CACHE_GB: u64 = 1024;
 
@@ -407,10 +444,8 @@ pub(crate) struct SettingsPatch {
 pub(crate) struct PlayPatch {
     /// Strict handle checks in the sandbox that draws server pages; the next game start uses it.
     pages_strict_handles: Option<bool>,
-    /// A server's streamed assets before Play: "always", "up-to" or "never".
+    /// A server's streamed assets before Play: "ask", "always" or "never".
     server_assets: Option<String>,
-    /// Up to how many MB of a server's streamed assets are downloaded before Play.
-    server_assets_limit_mb: Option<u64>,
     /// The most the streamed assets' cache keeps, in GB.
     asset_cache_gb: Option<u64>,
     launch_args: Option<String>,
@@ -432,12 +467,10 @@ impl PlayPatch {
         if let Some(value) = self.server_assets {
             saved.server_assets = match value.as_str() {
                 "always" | "never" => value,
-                "up-to" => String::new(),
+                "ask" => String::new(),
                 _ => return Err(msg_str!("Unknown choice for server assets.").into()),
             };
-        }
-        if let Some(value) = self.server_assets_limit_mb {
-            saved.server_assets_limit_mb = value.clamp(1, MAX_ASSET_LIMIT_MB);
+            crate::online::asset_game::set_choice(saved.asset_choice());
         }
         if let Some(value) = self.asset_cache_gb {
             saved.asset_cache_gb = value.clamp(1, MAX_ASSET_CACHE_GB);

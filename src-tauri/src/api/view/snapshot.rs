@@ -53,12 +53,20 @@ pub(crate) struct Snapshot {
     system: Option<crate::integrations::system::SystemInfo>,
     /// Play on open (#313): the game the window counts down to, once, at the launcher's start.
     autoplay: Option<String>,
-    /// A server asks for some of the player's profile (romevi/profiles.rs): the prompt the
-    /// window shows, above everything, until it is answered or closed.
-    profile_prompt: Option<crate::online::profiles::PromptView>,
-    /// The player's answers about servers' pages reaching sites on the web (romevi/sites.rs),
-    /// for Settings › Privacy.
-    site_consent: Vec<crate::online::sites::ServerSitesView>,
+    /// The player's answers kept on this PC, for Settings › Privacy (at the snapshot's top level).
+    #[serde(flatten)]
+    consent: ConsentView,
+}
+
+/// What servers may do, and what they do now.
+#[derive(Serialize)]
+pub(crate) struct ConsentView {
+    /// The player's answers for each server (online/permissions.rs).
+    server_permissions: Vec<crate::online::permissions::ServerView>,
+    /// The recordings of the player that run now (online/running_captures.rs).
+    captures_running: Vec<crate::online::running_captures::RunningCapture>,
+    /// The most a server may send while the player plays, on one visit (online/asset_game.rs).
+    late_files_limit: u64,
 }
 
 #[derive(Serialize)]
@@ -194,8 +202,11 @@ impl App {
                 crate::app::autoplay::Autoplay::Chosen(repo) => Some(repo.clone()),
                 _ => None,
             },
-            profile_prompt: crate::online::profiles::current(),
-            site_consent: crate::online::sites::list(),
+            consent: ConsentView {
+                server_permissions: crate::online::permissions::list(),
+                captures_running: crate::online::running_captures::running(),
+                late_files_limit: crate::online::asset_game::LATE_FILES_PER_VISIT,
+            },
         }
     }
 

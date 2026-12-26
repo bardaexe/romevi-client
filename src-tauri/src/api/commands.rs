@@ -139,12 +139,25 @@ pub(crate) async fn account_sign_out() -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// The player's answer to a server's profile prompt (romevi/profiles.rs): the fields shared,
-/// "Don't ask again for this server", or closed without an answer. Sent to the portal; the game's
-/// own prompt closes with it.
+/// Which servers get the player's email address and about text, as the portal keeps it
+/// (online/profile_shares.rs).
 #[tauri::command]
-pub(crate) async fn profile_answer(answer: crate::online::profiles::Answer) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || crate::online::profiles::answer(&answer))
+pub(crate) async fn profile_shares() -> Result<crate::online::profile_shares::Mine, String> {
+    tauri::async_runtime::spawn_blocking(crate::online::profile_shares::mine)
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::core::i18n::localize(&error))
+}
+
+/// Whether a server gets one of those fields from now on.
+#[tauri::command]
+pub(crate) async fn profile_share(
+    server: String,
+    field: String,
+    allow: bool,
+) -> Result<(), String> {
+    let set = move || crate::online::profile_shares::set(&server, &field, allow);
+    tauri::async_runtime::spawn_blocking(set)
         .await
         .map_err(|error| error.to_string())?
         .map_err(|error| crate::core::i18n::localize(&error))

@@ -2021,6 +2021,30 @@
         "clearCache": "Wyczyść pamięć podręczną shaderów ({size})",
         "previousCleared": "Wyczyszczono poprzednią kompilację",
         "cacheCleared": "Wyczyszczono pamięć podręczną shaderów"
+      },
+      "serverAssets": {
+        "ask": "Pytaj",
+        "always": "Zawsze",
+        "never": "Nigdy"
+      },
+      "permissions": {
+        "title": "Co mogą robić serwery",
+        "hint": "Twoje odpowiedzi sprzed dołączenia. Zmiana działa od razu, także w trakcie gry.",
+        "none": "Żaden serwer nie ma jeszcze odpowiedzi.",
+        "running": "Nagrania trwające teraz",
+        "runningMicrophone": "{server} nagrywa twój mikrofon od {since}",
+        "runningScreen": "{server} nagrywa obraz i dźwięk twojej gry od {since}",
+        "runningNone": "Żaden serwer nie nagrywa.",
+        "end": "Zakończ",
+        "visit": "Ta wizyta",
+        "takeBack": "Cofnij",
+        "forget": "Zapomnij ten serwer",
+        "files": "Bez pytania, do {size}",
+        "lastScreenshot": "Ostatni zrzut ekranu: {when}",
+        "noScreenshot": "Nigdy nie zrobił",
+        "lateFiles": "{used} z {limit} w tej wizycie",
+        "onPortal": "Zapisane na portalu. Tego, co serwer dostał, nie można cofnąć.",
+        "portalDown": "Nie udało się odczytać z portalu odpowiedzi z twojego profilu."
       }
     },
     "shell": {
@@ -2208,28 +2232,63 @@
         "title": "Na tym komputerze",
         "line": "Działa na tym komputerze"
       },
-      "profile": {
-        "eyebrow": "Widoczne także w grze",
-        "title": "Udostępnić Twój profil ROME VI?",
-        "asks": "<b>{server}</b> chce zobaczyć:",
-        "fields": {
-          "avatar": "Twój obrazek",
-          "username": "Twoja nazwa użytkownika",
-          "nickname": "Twój pseudonim",
-          "email": "Twój adres e-mail",
-          "about": "O Tobie"
-        },
-        "emailWarning": "Dzięki Twojemu adresowi e-mail właściciel serwera może się z Tobą kontaktować poza grą. Udostępniaj go tylko serwerom, którym ufasz.",
-        "neverAsk": "Nie pytaj więcej na tym serwerze",
-        "later": "Możesz to zmienić w każdej chwili w portalu ROME VI.",
-        "timeLeft": "Zostało {seconds} s",
-        "share": "Udostępnij",
-        "refuse": "Nie udostępniaj",
-        "failed": "Twoja odpowiedź nie dotarła do portalu ROME VI: {error}"
-      },
       "connecting": "Łączenie",
       "lost": "Utracono połączenie",
-      "lostHere": "Twoja gra utraciła połączenie z {name} i próbuje wrócić."
+      "lostHere": "Twoja gra utraciła połączenie z {name} i próbuje wrócić.",
+      "permissions": {
+        "eyebrow": "Zanim dołączysz",
+        "title": "{server} prosi o następujące rzeczy",
+        "lead": "Możesz dołączyć, nie zezwalając na nic z tego. Każdą odpowiedź możesz później zmienić w Ustawienia › Ogólne › Prywatność.",
+        "serverSays": "Serwer mówi",
+        "more": {
+          "one": "i {count} zasób więcej",
+          "few": "i {count} zasoby więcej",
+          "many": "i {count} zasobów więcej",
+          "other": "i {count} zasobu więcej"
+        },
+        "refuse": "Nie zezwalaj",
+        "visit": "Tylko tym razem",
+        "allow": "Zezwól dla tego serwera",
+        "cancel": "Anuluj",
+        "join": "Dołącz",
+        "failed": "Twoja odpowiedź nie dotarła do launchera: {error}",
+        "files": "Pobierz jego pliki",
+        "filesDownload": "Do pobrania",
+        "filesSize": "{size} (plików: {files})",
+        "filesTotal": "Wszystkie pliki tego serwera",
+        "filesFree": "Wolne na tym dysku",
+        "filesMeans": "To tekstury, modele i pliki mapy. Każdy plik jest sprawdzany, zanim gra go użyje, a żaden serwer nie może wysyłać programów. Bez nich tam, gdzie serwer używa własnych rzeczy, widzisz te z gry.",
+        "filesNoRoom": "Na tym dysku nie ma na nie miejsca. Zwolnij miejsce albo dołącz bez nich.",
+        "filesWithout": "Dołącz bez nich",
+        "filesOnce": "Pobierz tym razem",
+        "filesAlways": "Zawsze pobieraj dla tego serwera",
+        "filesFirst": "Najpierw wybierz, co zrobić z plikami.",
+        "microphone": "Nagrywaj twój mikrofon",
+        "microphoneMeans": "Serwer może nagrywać to, co słyszy twój mikrofon, gdy tam grasz, a twój głos może być w nagraniach gier innych graczy.",
+        "screen": "Nagrywaj obraz i dźwięk twojej gry",
+        "screenMeans": "Serwer może nagrywać to, co pokazuje i odtwarza twoja gra, gdy tam grasz.",
+        "recordWarns": "Nic w grze nie pokazuje, że nagrywa. Launcher to wyświetla i tam możesz to zakończyć.",
+        "screenshots": "Rób zrzuty ekranu twojej gry",
+        "screenshotsMeans": "Serwer może robić zdjęcia twojej gry, gdy tam grasz.",
+        "screenshotsWarns": "Nic w grze tego nie pokazuje. Launcher podaje, kiedy serwer ostatnio zrobił zrzut.",
+        "email": "Twój adres e-mail",
+        "emailMeans": "Portal przekazuje serwerowi twój potwierdzony adres e-mail.",
+        "emailWarns": "Dzięki niemu właściciel serwera może się z tobą skontaktować poza grą. Tego, co serwer dostał, nie można cofnąć.",
+        "emailUnconfirmed": "Najpierw potwierdź swój adres e-mail na portalu.",
+        "about": "Twój tekst „O mnie”",
+        "aboutMeans": "Portal przekazuje serwerowi twój opis o sobie z profilu.",
+        "lateFiles": "Pobieraj pliki w trakcie gry",
+        "lateFilesMeans": "Pliki, które serwer dodaje w trakcie gry, są pobierane od razu, do {limit} na wizytę. W przeciwnym razie czekają do twojego następnego dołączenia.",
+        "sites": {
+          "one": "Strony w internecie ({count})",
+          "few": "Strony w internecie ({count})",
+          "many": "Strony w internecie ({count})",
+          "other": "Strony w internecie ({count})"
+        },
+        "sitesMeans": "Strony i radio serwera mogą łączyć się z tymi witrynami. Każda witryna widzi twój adres IP i to, co wysyłają jej strony.",
+        "sitesShow": "Pokaż witryny",
+        "sitesHide": "Ukryj witryny"
+      }
     },
     "club": {
       "compact": "Kompaktowo",
@@ -2768,6 +2827,11 @@
     "ROME VI did not open": "ROME VI się nie otworzył",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Trwało to zbyt długo. Gra może jeszcze przygotowywać shadery. Spróbuj ponownie za chwilę.",
     "The part of ROME VI that draws this page closed unexpectedly.": "Część ROME VI, która rysuje tę stronę, niespodziewanie się zamknęła.",
-    "Try again": "Spróbuj ponownie"
+    "Try again": "Spróbuj ponownie",
+    "Waiting for your answer": "Czekam na twoją odpowiedź",
+    "Downloading the server's assets ({size})": "Pobieranie plików serwera ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Ten serwer działa na innej wersji ROME VI i nie można do niego dołączyć za pomocą tego launchera.",
+    "The ROME VI portal does not know this server.": "Portal ROME VI nie zna tego serwera.",
+    "That is not a permission.": "To nie jest uprawnienie."
   }
 }

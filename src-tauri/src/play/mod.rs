@@ -41,6 +41,7 @@
 //! - [`attached_start`]: a start of a game another launcher started, into a server and back.
 //! - [`channel_crashes`]: a channel build's crash log after a failed run.
 
+pub(crate) mod asset_ask;
 pub(crate) mod attached_start;
 pub(crate) mod channel;
 pub(crate) mod channel_crashes;

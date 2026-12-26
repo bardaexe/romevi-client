@@ -4,18 +4,12 @@
 //! The player's answers about a server's pages reaching sites on the web (`ui_sites` in a
 //! resource's manifest): for each server, the sites allowed and the sites refused.
 //!
-//! The game asks the player, on a prompt of its own, the first time a server's pages list a site,
-//! and sends the answer on its pipe (`site-answer`, one site at a time, join.rs); it asks every
-//! few seconds what is decided (`site-consent`, answered `{server, allowed, refused}`) and gives
-//! its pages only the sites allowed. The answers are kept here, in `site-consent.json` beside the
-//! settings, on the player's PC only: no server and no portal is told them. Settings › General ›
-//! Privacy lists them, and **Forget** takes one back ([`forget`]); a game playing now hears it at
-//! its next ask.
+//! The player answers before the join ([`super::permissions`]). The answers are kept here, in
+//! `site-consent.json` beside the settings, on the player's PC only: no server and no portal is told them.
 //!
 //! A server is known by its portal id, or its address when it has none (a server on this PC).
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -120,9 +114,20 @@ pub(crate) fn named(key: &str, name: &str) {
         .insert(key.to_owned(), name.chars().take(MAX_NAME).collect());
 }
 
+/// The name of the server `key` a game was started for, when the launcher knows it (the captures'
+/// answers are kept under it too, captures.rs).
+pub(crate) fn name_of(key: &str) -> Option<String> {
+    let store = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    store
+        .names
+        .get(key)
+        .cloned()
+        .filter(|name| !name.is_empty())
+}
+
 /// A site as the game sends it, checked: `https://` and a host name (with `*.` and a port), in
 /// lower case, no path. None for anything else.
-fn site_of(site: &str) -> Option<String> {
+pub(super) fn site_of(site: &str) -> Option<String> {
     let rest = site.strip_prefix("https://")?;
     let fine = !rest.is_empty()
         && site.len() <= MAX_SITE
@@ -132,22 +137,7 @@ fn site_of(site: &str) -> Option<String> {
     fine.then(|| site.to_owned())
 }
 
-/// What the game gets for `site-consent`: the server's name and its sites allowed and refused.
-pub(crate) fn answers(key: &str) -> Value {
-    with(|servers, store| {
-        let kept = servers.get(key).cloned().unwrap_or_default();
-        let name = store
-            .names
-            .get(key)
-            .cloned()
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| key.to_owned());
-        let answer = json!({ "server": name, "allowed": kept.allowed, "refused": kept.refused });
-        (answer, false)
-    })
-}
-
-/// The player's answer about `site` for server `key`, given in the game.
+/// The player's answer about `site` for server `key`.
 pub(crate) fn answer(key: &str, site: &str, allow: bool) -> Result<(), String> {
     let site =
         site_of(site).ok_or_else(|| msg_str!("That is not a site on the web.").to_owned())?;
@@ -156,6 +146,26 @@ pub(crate) fn answer(key: &str, site: &str, allow: bool) -> Result<(), String> {
         let done = record(servers, key, name, site, allow);
         let changed = done.is_ok();
         (done, changed)
+    })
+}
+
+/// The kept answer about `site` for server `key`.
+pub(super) fn kept(key: &str, site: &str) -> Option<bool> {
+    with(|servers, _| {
+        let answer = servers.get(key).and_then(|sites| {
+            let refused = sites.refused.contains(site).then_some(false);
+            sites.allowed.contains(site).then_some(true).or(refused)
+        });
+        (answer, false)
+    })
+}
+
+/// The sites allowed and refused for server `key`.
+pub(super) fn kept_all(key: &str) -> (Vec<String>, Vec<String>) {
+    with(|servers, _| {
+        let kept = servers.get(key).cloned().unwrap_or_default();
+        let list = |sites: BTreeSet<String>| sites.into_iter().collect();
+        ((list(kept.allowed), list(kept.refused)), false)
     })
 }
 

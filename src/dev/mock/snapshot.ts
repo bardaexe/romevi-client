@@ -3,6 +3,7 @@
 
 // The snapshot the mock launcher sends, built from its state (src-tauri/src/api/view/).
 
+import { LATE_FILES_LIMIT } from "./permissions"
 import type { AntiCheatState, PcCheck, PcCheckReason, MacRunner, Project, ReshadeView, Snapshot, StageKind } from "@/lib/types"
 import { BUILD_NOW, mockSessions } from "./bench"
 import { CONTROLLER_CONTROLS } from "./data/controller-controls"
@@ -181,7 +182,7 @@ export function snapshot(): Snapshot {
       ingame_bar: state.ingameBar,
       quit_hotkey: state.quitHotkey,
       pages_strict_handles: state.pagesStrictHandles,
-      server_assets: state.serverAssets,
+      server_assets: { ...state.serverAssets },
       voice: state.voice,
       overlay: state.overlay,
       audio_devices: {
@@ -294,7 +295,7 @@ export function snapshot(): Snapshot {
       progress: state.job?.progress ?? null,
       log_lines: state.log.length,
       import_error: null,
-      session: state.session,
+      session: state.session, join_prompt: state.joinPrompt,
     },
     updater: {
       state: update.state,
@@ -317,10 +318,9 @@ export function snapshot(): Snapshot {
     backgrounds: [],
     system,
     autoplay: state.autoplay,
-    profile_prompt: state.profilePrompt && state.profilePrompt.until > Date.now()
-      ? { id: state.profilePrompt.id, server: state.profilePrompt.server, fields: state.profilePrompt.fields, email_verified: state.profilePrompt.email_verified, expires_in: Math.ceil((state.profilePrompt.until - Date.now()) / 1000) }
-      : null,
-    site_consent: state.siteConsent,
+    server_permissions: state.serverPermissions,
+    late_files_limit: LATE_FILES_LIMIT,
+    captures_running: state.capturesRunning,
   }
 }
 

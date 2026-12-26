@@ -23,7 +23,7 @@ import { TopNav } from "@/app/shell/top-nav"
 import { WindowControls } from "@/app/shell/window-controls"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ShareDialog } from "@/features/bench/share-dialog"
-import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
+import { PermissionsPromptDialog } from "@/features/servers/permissions-prompt"
 import { useSupportPrompt } from "@/features/shared/support-prompt"
 import { useAutoplay } from "@/features/library/autoplay"
 import { useForcedUpdate } from "@/features/shared/forced-update"
@@ -106,7 +106,7 @@ export function App() {
         </div>
         <DialogHost />
         <ShareDialog />
-        {ready && <ProfilePromptDialog />}
+        {ready && <PermissionsPromptDialog />}
         {ready && <ConnectLink />}
         {ready && <SwitchNotice />}
         {ready && <TelemetryNotice />}

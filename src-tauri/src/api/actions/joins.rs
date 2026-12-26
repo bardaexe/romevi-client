@@ -11,6 +11,13 @@ use crate::app::App;
 use crate::play::server::OnlineServer;
 
 impl App {
+    /// The player's answer to the question before a join: the waiting join goes on with it
+    /// (online/join_prompt.rs).
+    pub(crate) fn answer_join(&self, reply: crate::online::join_prompt::Reply) -> Value {
+        crate::online::join_prompt::answer(reply);
+        Value::Null
+    }
+
     /// Join for a listed server: its address and key as the portal lists them now, punching
     /// through its router when the portal says to.
     pub(crate) fn join_listed(&mut self, id: &str, repo: Option<&str>) -> Result<Value, String> {

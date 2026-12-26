@@ -3,7 +3,8 @@
 
 // The portal in the mock: the server list, the server on this PC and the account.
 
-import type { Account, LocalServer, ProfileAnswer, Remembered, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
+import type { ProfileField, ProfileShares } from "@/api/types/permissions"
+import type { Account, LocalServer, Remembered, ServerJoinable, ServerLink, ServerListing, ServerPage } from "@/lib/types"
 import { socialThen } from "./social"
 import { changed, state } from "./state"
 
@@ -11,7 +12,6 @@ import { changed, state } from "./state"
 const SIGN_IN_DELAY_MS = 1200
 /** The most servers one page of the mock list holds. */
 const PAGE_SIZE = 500
-const ANSWER_DELAY_MS = 400
 
 let mockAccount: Account | null =
   new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("account") === "signed-out"
@@ -86,7 +86,7 @@ export function mockLan(): LocalServer[] {
   return [{ id: "local-7a1c9a1e5b7d42c8086e1f2a3b4c5d6e", address: "192.168.1.20:46060", port: 46060, name: "Living room", mode: "free-roam", players: 2, capacity: 8, page: null }]
 }
 
-/** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, account_*, profile_answer). */
+/** The portal's commands in the mock (main.rs public_servers, local_server, lan_servers, take_link, account_*, profile_shares). */
 export const online = {
   publicServers: async (query: string, offset: number): Promise<ServerPage> => {
     await waited()
@@ -126,9 +126,9 @@ export const online = {
   accountSignOut: async (): Promise<void> => {
     mockAccount = null
   },
-  profileAnswer: async (answer: ProfileAnswer): Promise<void> => {
-    await new Promise((r) => setTimeout(r, ANSWER_DELAY_MS))
-    if (state.profilePrompt?.id === answer.id) state.profilePrompt = null
-    changed()
+  profileShares: async (): Promise<ProfileShares> => state.profileShares,
+  profileShare: async (server: string, field: ProfileField, allow: boolean): Promise<void> => {
+    const servers = state.profileShares.servers.map((one) => (one.server_id === server ? { ...one, fields: { ...one.fields, [field]: allow ? ("shared" as const) : ("refused" as const) } } : one))
+    state.profileShares = { ...state.profileShares, servers }
   },
 }

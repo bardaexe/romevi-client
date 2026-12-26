@@ -68,6 +68,9 @@ pub(crate) struct JobView {
     import_error: Option<String>,
     /// The session of the game that plays, as far as it got.
     session: Option<crate::bench::play_stats::SoFar>,
+    /// The join waits for the player's answer about the server's files and what it wants to be allowed
+    /// (online/join_prompt.rs): the dialog the window shows, above everything, until answered.
+    join_prompt: Option<crate::online::join_prompt::PromptView>,
 }
 
 impl From<&Job> for JobView {
@@ -97,6 +100,7 @@ impl From<&Job> for JobView {
             session: (job.play.session.as_ref())
                 .filter(|_| job.state.running)
                 .map(|session| session.so_far()),
+            join_prompt: crate::online::join_prompt::current(),
         }
     }
 }

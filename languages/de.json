@@ -1977,6 +1977,30 @@
         "clearCache": "Shader-Cache leeren ({size})",
         "previousCleared": "Vorheriger Build gelöscht",
         "cacheCleared": "Shader-Cache geleert"
+      },
+      "serverAssets": {
+        "ask": "Fragen",
+        "always": "Immer",
+        "never": "Nie"
+      },
+      "permissions": {
+        "title": "Was Server dürfen",
+        "hint": "Deine Antworten von vor dem Beitritt. Eine Änderung gilt sofort, auch während du spielst.",
+        "none": "Noch kein Server hat eine Antwort.",
+        "running": "Aufnahmen, die jetzt laufen",
+        "runningMicrophone": "{server} nimmt dein Mikrofon seit {since} auf",
+        "runningScreen": "{server} nimmt Bild und Ton deines Spiels seit {since} auf",
+        "runningNone": "Kein Server nimmt auf.",
+        "end": "Beenden",
+        "visit": "Dieser Besuch",
+        "takeBack": "Zurücknehmen",
+        "forget": "Diesen Server vergessen",
+        "files": "Ohne Nachfrage, bis zu {size}",
+        "lastScreenshot": "Letzter Screenshot: {when}",
+        "noScreenshot": "Noch nie einen gemacht",
+        "lateFiles": "{used} von {limit} in diesem Besuch",
+        "onPortal": "Im Portal gespeichert. Was der Server bekommen hat, lässt sich nicht zurücknehmen.",
+        "portalDown": "Deine Antworten im Profil konnten nicht aus dem Portal gelesen werden."
       }
     },
     "shell": {
@@ -2160,25 +2184,6 @@
         "title": "Auf diesem PC",
         "line": "Läuft auf diesem PC"
       },
-      "profile": {
-        "eyebrow": "Wird auch im Spiel angezeigt",
-        "title": "Dein ROME-VI-Profil teilen?",
-        "asks": "<b>{server}</b> möchte sehen:",
-        "fields": {
-          "avatar": "Dein Bild",
-          "username": "Dein Benutzername",
-          "nickname": "Dein Spitzname",
-          "email": "Deine E-Mail-Adresse",
-          "about": "Über dich"
-        },
-        "emailWarning": "Mit deiner E-Mail-Adresse kann dich der Betreiber des Servers außerhalb des Spiels kontaktieren. Teile sie nur mit einem Server, dem du vertraust.",
-        "neverAsk": "Für diesen Server nicht mehr fragen",
-        "later": "Du kannst das jederzeit im ROME-VI-Portal ändern.",
-        "timeLeft": "Noch {seconds} s",
-        "share": "Teilen",
-        "refuse": "Nicht teilen",
-        "failed": "Deine Antwort hat das ROME-VI-Portal nicht erreicht: {error}"
-      },
       "otherMods": {
         "title": "Andere Mods sind im Spiel",
         "text": "Auf Servern ist ROME VI die einzige Mod. Das Spiel kann ohne diese hier neu starten:",
@@ -2206,7 +2211,57 @@
       },
       "connecting": "Verbinden",
       "lost": "Verbindung verloren",
-      "lostHere": "Dein Spiel hat die Verbindung zu {name} verloren und versucht, wieder auf den Server zu kommen."
+      "lostHere": "Dein Spiel hat die Verbindung zu {name} verloren und versucht, wieder auf den Server zu kommen.",
+      "permissions": {
+        "eyebrow": "Bevor du beitrittst",
+        "title": "{server} bittet um Folgendes",
+        "lead": "Du kannst beitreten, ohne etwas davon zu erlauben. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
+        "serverSays": "Der Server sagt",
+        "more": {
+          "one": "und {count} weitere Ressource",
+          "other": "und {count} weitere Ressourcen"
+        },
+        "refuse": "Nicht erlauben",
+        "visit": "Nur dieses Mal",
+        "allow": "Für diesen Server erlauben",
+        "cancel": "Abbrechen",
+        "join": "Beitreten",
+        "failed": "Deine Antwort hat den Launcher nicht erreicht: {error}",
+        "files": "Seine Dateien herunterladen",
+        "filesDownload": "Herunterzuladen",
+        "filesSize": "{size} (Dateien: {files})",
+        "filesTotal": "Alle Dateien dieses Servers",
+        "filesFree": "Frei auf diesem Laufwerk",
+        "filesMeans": "Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und kein Server kann Programme schicken. Ohne sie siehst du die Sachen des Spiels dort, wo der Server eigene nutzt.",
+        "filesNoRoom": "Auf diesem Laufwerk ist nicht genug Platz dafür. Schaffe Platz oder tritt ohne sie bei.",
+        "filesWithout": "Ohne sie beitreten",
+        "filesOnce": "Diesmal herunterladen",
+        "filesAlways": "Immer für diesen Server herunterladen",
+        "filesFirst": "Wähle zuerst, was mit den Dateien geschehen soll.",
+        "microphone": "Dein Mikrofon aufnehmen",
+        "microphoneMeans": "Der Server kann aufnehmen, was dein Mikrofon hört, während du dort spielst, und deine Stimme kann in Aufnahmen der Spiele anderer Spieler sein.",
+        "screen": "Bild und Ton deines Spiels aufnehmen",
+        "screenMeans": "Der Server kann aufnehmen, was dein Spiel zeigt und abspielt, während du dort spielst.",
+        "recordWarns": "Im Spiel zeigt nichts an, dass aufgenommen wird. Der Launcher listet es auf, und du kannst es dort beenden.",
+        "screenshots": "Screenshots deines Spiels machen",
+        "screenshotsMeans": "Der Server kann Bilder deines Spiels machen, während du dort spielst.",
+        "screenshotsWarns": "Im Spiel zeigt nichts es an. Der Launcher zeigt, wann zuletzt eines gemacht wurde.",
+        "email": "Deine E-Mail-Adresse",
+        "emailMeans": "Das Portal gibt dem Server deine bestätigte E-Mail-Adresse.",
+        "emailWarns": "Damit kann der Besitzer des Servers dich außerhalb des Spiels erreichen. Was der Server bekommen hat, lässt sich nicht zurücknehmen.",
+        "emailUnconfirmed": "Bestätige zuerst deine E-Mail-Adresse im Portal.",
+        "about": "Dein Über-mich-Text",
+        "aboutMeans": "Das Portal gibt dem Server, was du über dich geschrieben hast.",
+        "lateFiles": "Dateien während des Spiels herunterladen",
+        "lateFilesMeans": "Dateien, die der Server während des Spiels hinzufügt, werden sofort heruntergeladen, bis zu {limit} pro Besuch. Sonst warten sie bis zu deinem nächsten Beitritt.",
+        "sites": {
+          "one": "Websites ({count})",
+          "other": "Websites ({count})"
+        },
+        "sitesMeans": "Die Seiten und das Radio des Servers dürfen diese Websites erreichen. Jede Website sieht deine IP-Adresse und was die Seiten ihr senden.",
+        "sitesShow": "Websites anzeigen",
+        "sitesHide": "Websites ausblenden"
+      }
     },
     "club": {
       "compact": "Kompakt",
@@ -2748,6 +2803,11 @@
     "ROME VI did not open": "ROME VI wurde nicht geöffnet",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Es hat zu lange gedauert. Das Spiel bereitet vielleicht noch seine Shader vor. Versuche es gleich noch einmal.",
     "The part of ROME VI that draws this page closed unexpectedly.": "Der Teil von ROME VI, der diese Seite zeichnet, wurde unerwartet beendet.",
-    "Try again": "Erneut versuchen"
+    "Try again": "Erneut versuchen",
+    "Waiting for your answer": "Warte auf deine Antwort",
+    "Downloading the server's assets ({size})": "Dateien des Servers werden heruntergeladen ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Dieser Server läuft mit einer anderen Version von ROME VI, und mit diesem Launcher kann man ihm nicht beitreten.",
+    "The ROME VI portal does not know this server.": "Das ROME-VI-Portal kennt diesen Server nicht.",
+    "That is not a permission.": "Das ist keine Berechtigung."
   }
 }

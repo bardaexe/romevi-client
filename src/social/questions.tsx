@@ -1,9 +1,9 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { PermissionsPromptDialog } from "@/features/servers/permissions-prompt"
 import { SwitchNotice } from "@/features/servers/connect-link"
 import { OtherMods } from "@/features/servers/other-mods"
-import { ProfilePromptDialog } from "@/features/servers/profile-prompt"
 import { TelemetryNotice } from "@/features/shared/telemetry-notice"
 import { InvitedJoin } from "./invited"
 import { Notices } from "./notices"
@@ -14,7 +14,7 @@ export function Questions({ shown, ready }: { shown: boolean; ready: boolean }) 
     <>
       {shown && ready && (
         <>
-          <ProfilePromptDialog />
+          <PermissionsPromptDialog />
           <TelemetryNotice />
           <OtherMods />
           <InvitedJoin />

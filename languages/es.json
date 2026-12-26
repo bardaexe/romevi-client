@@ -1977,6 +1977,30 @@
         "clearCache": "Limpiar caché de shaders ({size})",
         "previousCleared": "Compilación anterior limpiada",
         "cacheCleared": "Caché de shaders limpiada"
+      },
+      "serverAssets": {
+        "ask": "Preguntar",
+        "always": "Siempre",
+        "never": "Nunca"
+      },
+      "permissions": {
+        "title": "Lo que pueden hacer los servidores",
+        "hint": "Tus respuestas de antes de unirte. Un cambio vale al instante, también mientras juegas.",
+        "none": "Ningún servidor tiene aún una respuesta.",
+        "running": "Grabaciones en curso",
+        "runningMicrophone": "{server} graba tu micrófono desde {since}",
+        "runningScreen": "{server} graba la imagen y el sonido de tu juego desde {since}",
+        "runningNone": "Ningún servidor está grabando.",
+        "end": "Terminar",
+        "visit": "Esta visita",
+        "takeBack": "Retirar",
+        "forget": "Olvidar este servidor",
+        "files": "Sin preguntar, hasta {size}",
+        "lastScreenshot": "Última captura: {when}",
+        "noScreenshot": "Nunca hizo una",
+        "lateFiles": "{used} de {limit} en esta visita",
+        "onPortal": "Guardado en el portal. Lo que el servidor recibió no se le puede quitar.",
+        "portalDown": "No se pudieron leer del portal las respuestas de tu perfil."
       }
     },
     "shell": {
@@ -2160,28 +2184,59 @@
         "title": "En este PC",
         "line": "Funcionando en este PC"
       },
-      "profile": {
-        "eyebrow": "También se muestra en el juego",
-        "title": "¿Compartir tu perfil de ROME VI?",
-        "asks": "<b>{server}</b> quiere ver:",
-        "fields": {
-          "avatar": "Tu imagen",
-          "username": "Tu nombre de usuario",
-          "nickname": "Tu apodo",
-          "email": "Tu correo electrónico",
-          "about": "Sobre ti"
-        },
-        "emailWarning": "Tu correo electrónico permite al dueño del servidor contactarte fuera del juego. Compártelo solo con un servidor en el que confíes.",
-        "neverAsk": "No volver a preguntar en este servidor",
-        "later": "Puedes cambiarlo cuando quieras en el portal de ROME VI.",
-        "timeLeft": "Quedan {seconds} s",
-        "share": "Compartir",
-        "refuse": "No compartir",
-        "failed": "Tu respuesta no llegó al portal de ROME VI: {error}"
-      },
       "connecting": "Conectando",
       "lost": "Conexión perdida",
-      "lostHere": "Tu juego perdió la conexión con {name} y está intentando volver."
+      "lostHere": "Tu juego perdió la conexión con {name} y está intentando volver.",
+      "permissions": {
+        "eyebrow": "Antes de unirte",
+        "title": "{server} pide lo siguiente",
+        "lead": "Puedes unirte sin permitir nada de esto. Puedes cambiar cada respuesta más tarde en Configuración › General › Privacidad.",
+        "serverSays": "El servidor dice",
+        "more": {
+          "one": "y {count} recurso más",
+          "other": "y {count} recursos más"
+        },
+        "refuse": "No permitir",
+        "visit": "Solo esta vez",
+        "allow": "Permitir para este servidor",
+        "cancel": "Cancelar",
+        "join": "Unirse",
+        "failed": "Tu respuesta no llegó al launcher: {error}",
+        "files": "Descargar sus archivos",
+        "filesDownload": "Por descargar",
+        "filesSize": "{size} (archivos: {files})",
+        "filesTotal": "Todos los archivos de este servidor",
+        "filesFree": "Libre en esta unidad",
+        "filesMeans": "Texturas, modelos y archivos del mapa. Cada archivo se comprueba antes de que el juego lo use, y ningún servidor puede enviar programas. Sin ellos, verás las cosas del propio juego donde el servidor usa las suyas.",
+        "filesNoRoom": "No hay espacio para ellos en esta unidad. Libera espacio o únete sin ellos.",
+        "filesWithout": "Unirse sin ellos",
+        "filesOnce": "Descargar esta vez",
+        "filesAlways": "Descargar siempre para este servidor",
+        "filesFirst": "Elige primero qué hacer con los archivos.",
+        "microphone": "Grabar tu micrófono",
+        "microphoneMeans": "El servidor puede grabar lo que oye tu micrófono mientras juegas allí, y tu voz puede salir en las grabaciones de las partidas de otros jugadores.",
+        "screen": "Grabar la imagen y el sonido de tu juego",
+        "screenMeans": "El servidor puede grabar lo que muestra y reproduce tu juego mientras juegas allí.",
+        "recordWarns": "Nada en el juego muestra que se está grabando. El launcher lo enumera y puedes terminarlo allí.",
+        "screenshots": "Hacer capturas de pantalla de tu juego",
+        "screenshotsMeans": "El servidor puede hacer imágenes de tu juego mientras juegas allí.",
+        "screenshotsWarns": "Nada en el juego lo muestra. El launcher indica cuándo hizo el servidor la última.",
+        "email": "Tu dirección de correo",
+        "emailMeans": "El portal entrega al servidor tu dirección de correo confirmada.",
+        "emailWarns": "Con ella, el dueño del servidor puede contactarte fuera del juego. Lo que el servidor recibió no se le puede quitar.",
+        "emailUnconfirmed": "Primero confirma tu dirección de correo en el portal.",
+        "about": "Tu texto «Acerca de»",
+        "aboutMeans": "El portal entrega al servidor lo que escribiste sobre ti.",
+        "lateFiles": "Descargar archivos mientras juegas",
+        "lateFilesMeans": "Los archivos que el servidor añade mientras juegas se descargan al instante, hasta {limit} por visita. Si no, esperan a tu próxima unión.",
+        "sites": {
+          "one": "Sitios web ({count})",
+          "other": "Sitios web ({count})"
+        },
+        "sitesMeans": "Las páginas y la radio del servidor pueden acceder a estos sitios. Cada sitio ve tu dirección IP y lo que las páginas le envían.",
+        "sitesShow": "Mostrar los sitios",
+        "sitesHide": "Ocultar los sitios"
+      }
     },
     "club": {
       "compact": "Compacto",
@@ -2720,6 +2775,11 @@
     "ROME VI did not open": "ROME VI no se abrió",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "Tardó demasiado. Puede que el juego aún esté preparando sus sombreadores. Inténtalo de nuevo en un momento.",
     "The part of ROME VI that draws this page closed unexpectedly.": "La parte de ROME VI que dibuja esta página se cerró inesperadamente.",
-    "Try again": "Reintentar"
+    "Try again": "Reintentar",
+    "Waiting for your answer": "Esperando tu respuesta",
+    "Downloading the server's assets ({size})": "Descargando los archivos del servidor ({size})",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "Este servidor usa otra versión de ROME VI y no se puede entrar con este launcher.",
+    "The ROME VI portal does not know this server.": "El portal de ROME VI no conoce este servidor.",
+    "That is not a permission.": "Eso no es un permiso."
   }
 }

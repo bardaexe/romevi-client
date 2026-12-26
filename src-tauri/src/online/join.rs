@@ -16,12 +16,6 @@
 //! signed-in player on the server the game was started for ([`super::account::telemetry_token`];
 //! romevi-portal `docs/telemetry.md`). The launcher never sees the telemetry itself.
 //!
-//! The game shows profile prompts too: it asks `profile-prompt` about once a second (answered
-//! `{prompt: null}` or the prompt with its words in the player's language) and sends the
-//! player's answer with `profile-answer` (`{id, share, never_ask, dismiss}`), which closes the
-//! launcher's own prompt ([`super::profiles`]). An older game asks neither; an older launcher
-//! refuses both as requests it does not understand, and the game stops asking.
-//!
 //! Gameplay telemetry is part of playing on servers: the player accepts the notice on it before
 //! the first join ([`set_telemetry_notice`]), and the server tells the game when its own is off.
 //! What the launcher says reaches the game twice: as `ROMEVI_TELEMETRY` (`1` or `0`) when it
@@ -38,7 +32,7 @@
 //! which a queued switch replaces ([`LinkControl::queue_switch`]). What each request is answered
 //! is in [`requests`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -51,7 +45,6 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 
 use super::connection::{self, Connection};
-use super::profiles::Prompts;
 use super::quic::FRAME_LIMIT;
 use super::switch::{GameSays, Pending, SwitchTo, Switching, Target, Way};
 use requests::{handle, GameRequest};
@@ -118,6 +111,10 @@ pub(super) struct LinkShared {
     pub target: Mutex<Target>,
     /// The server the game plays on: a switch moves it only once the game left the old one.
     on: Mutex<Target>,
+    /// The visit there, by the server's key and the visit's number ([`super::permissions`]).
+    visit: Mutex<Option<(String, u64)>>,
+    /// The keys of the servers this run of the game was on.
+    been_on: Mutex<BTreeSet<String>>,
     /// A switch queued for the game, and what the game said it can do ([`super::switch`]).
     pub switching: Mutex<Switching>,
     stop: AtomicBool,
@@ -131,8 +128,6 @@ pub(super) struct LinkShared {
     pub telemetry: Teller,
     /// The player's choice, read at each request; tests replace the setting.
     pub consent: Consent,
-    /// The profile prompts; tests replace them.
-    pub prompts: Prompts,
     /// How far the game got on its pipe, for the launcher's start record.
     pub reached: Arc<super::link_progress::Reached>,
 }
@@ -181,6 +176,8 @@ impl LinkShared {
         if let Ok(mut on) = self.on.lock() {
             *on = target.clone();
         }
+        self.visits(visits::visit_of(target));
+        self.is_on(target);
     }
 }
 
@@ -265,6 +262,7 @@ impl LinkControl {
 }
 
 mod requests;
+mod visits;
 
 impl GameLink {
     /// Opens the pipe for a game that will play on `server` (`host:port`), whose portal id is
@@ -303,24 +301,21 @@ impl GameLink {
             Box::new(|_, _, _, _, _| Err(NONE.into())),
             Box::new(|_| Err(super::account::TelemetryRefused::Disabled(NONE.into()))),
             Box::new(|| false),
-            Prompts {
-                prompt: Box::new(|| Value::Null),
-                answer: Box::new(|_| Err(NONE.into())),
-            },
         )
     }
 
     fn to(target: Target) -> Result<Self, String> {
         let joiner: Joiner = Box::new(|address, id, key, protocol, stun| match stun {
-            Some(stun) => super::punch::join_punched(address, id, key, protocol, stun),
-            None => join(address, id, key, protocol),
+            Some(stun) => {
+                super::punch::join_punched(address, id, key, protocol, stun, Purpose::Game)
+            }
+            None => join(address, id, key, protocol, Purpose::Game),
         });
         Self::start_with(
             target,
             joiner,
             Box::new(super::account::telemetry_token),
             Box::new(gameplay_telemetry),
-            Prompts::launchers(),
         )
     }
 
@@ -329,7 +324,6 @@ impl GameLink {
         join: Joiner,
         telemetry: Teller,
         consent: Consent,
-        prompts: Prompts,
     ) -> Result<Self, String> {
         let secret = random::<LINK_SECRET_BYTES>()?;
         let listener = crate::platform::LocalListener::bind()
@@ -339,6 +333,8 @@ impl GameLink {
             key: ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret),
             target: Mutex::new(target.clone()),
             on: Mutex::new(target.clone()),
+            visit: Mutex::new(visits::visit_of(&target)),
+            been_on: Mutex::new(visits::key_of(&target).into_iter().collect()),
             switching: Mutex::default(),
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
@@ -347,7 +343,6 @@ impl GameLink {
             join,
             telemetry,
             consent,
-            prompts,
             reached: Arc::default(),
         });
         let thread = {
@@ -486,7 +481,8 @@ fn serve(shared: &LinkShared, stream: Box<dyn crate::platform::IpcStream>) {
                 None => break,
             }
         }
-        // The game is gone (or spoke out of turn): its leases go with it.
+        // The game is gone (or spoke out of turn): its leases go with it, and its visit.
+        shared.visits(None);
         if let Ok(mut leases) = shared.leases.lock() {
             leases.clear();
         }
@@ -643,7 +639,11 @@ mod tests {
     }
 
     /// The fake server's answer to one line.
-    fn answer(secret: &StaticSecret, public: &str, launcher: bool, line: &str) -> String {
+    fn answer(
+        (secret, public): (&StaticSecret, &str),
+        (launcher, old): (bool, bool),
+        line: &str,
+    ) -> String {
         let fields: Vec<&str> = line.split(' ').collect();
         match fields.as_slice() {
             ["PUBLIC", "1"] => {
@@ -670,13 +670,25 @@ mod tests {
                 let reply = match request["op"].as_str() {
                     Some("open") => {
                         assert_eq!(request["ticket"], "t1.ab.cd.ef");
-                        assert_eq!(request["features"], json!(["profile-ask"]));
-                        json!({ "lease": "l1.lease", "ttl_ms": 8000, "protocol": 17 })
+                        let mut reply =
+                            json!({ "lease": "l1.lease", "ttl_ms": 8000, "protocol": 42 });
+                        if !old {
+                            reply["wishes"] = json!({ "count": 2, "mark": "m" });
+                        }
+                        reply
+                    }
+                    // One wish a page.
+                    Some("wishes") => {
+                        let (first, second) = (json!("microphone"), json!("screen"));
+                        let (kind, next) = match request["at"].as_u64() {
+                            Some(0) => (first, json!(1)),
+                            _ => (second, Value::Null),
+                        };
+                        json!({ "mark": "m", "wishes": [{ "kind": kind }], "next": next })
                     }
                     Some("ping") => {
                         json!({ "sequence": request["sequence"], "ttl_ms": 8000,
-                            "players": 2, "capacity": 8, "presence": { "state": "Downtown" },
-                            "profile_asks": ["0193b7d2-aaaa-7000-8000-000000000001"] })
+                            "players": 2, "capacity": 8, "presence": { "state": "Downtown" } })
                     }
                     _ => json!({ "closed": true }),
                 };
@@ -689,10 +701,15 @@ mod tests {
 
     impl FakeServer {
         fn start(launcher: bool) -> Self {
-            Self::with(launcher, Fake::start)
+            Self::with((launcher, false), Fake::start)
         }
 
-        fn with(launcher: bool, quic: impl FnOnce(Answerer) -> Fake) -> Self {
+        /// One of another version of ROME VI.
+        fn old() -> Self {
+            Self::with((true, true), Fake::start)
+        }
+
+        fn with((launcher, old): (bool, bool), quic: impl FnOnce(Answerer) -> Fake) -> Self {
             let secret = StaticSecret::from([5u8; 32]);
             let key_hex = hex(PublicKey::from(&secret).as_bytes());
             let asked = Arc::new(Mutex::new(Vec::new()));
@@ -701,7 +718,7 @@ mod tests {
                 Arc::new(move |line: &str| {
                     let word = line.split(' ').next().unwrap_or_default().to_owned();
                     asked.lock().unwrap().push(word);
-                    Some(answer(&secret, &public, launcher, line))
+                    Some(answer((&secret, &public), (launcher, old), line))
                 })
             };
             let quic = quic(answerer);
@@ -730,7 +747,7 @@ mod tests {
     #[ignore]
     fn a_server_for_the_companions_test() {
         let port = crate::online::local::DEFAULT_PORT;
-        let _server = FakeServer::with(true, |answerer| Fake::on(port, answerer));
+        let _server = FakeServer::with((true, false), |answerer| Fake::on(port, answerer));
         loop {
             std::thread::park();
         }
@@ -810,15 +827,43 @@ mod tests {
             (Some(2), Some(8))
         );
         assert_eq!(ping["presence"]["state"], "Downtown");
-        // The profile request the player is asked about, for the prompts (profiles.rs).
-        assert_eq!(
-            ping["profile_asks"],
-            json!(["0193b7d2-aaaa-7000-8000-000000000001"])
-        );
         assert!(heard[2].is_none());
         // Everything went over the one connection: PUBLIC, two AUTHs, then the lease's stream.
         assert_eq!(server.quic.connections(), 1);
         assert_eq!(server.quic.streams(), 4);
+    }
+
+    /// A look at `server`, as the launcher joins before the game.
+    fn look(server: &FakeServer) -> Result<Joined, String> {
+        let mut fake = portal(vec![Some(server.key())], None);
+        fake.portal.purpose = Purpose::Look;
+        let key = server.key();
+        join_with(
+            server.address,
+            SERVER_ID,
+            Some(&key),
+            None,
+            &fake.portal,
+            quiet(),
+        )
+    }
+
+    #[test]
+    fn a_look_reads_every_wish_whether_the_server_needs_the_launcher_or_not() {
+        for launcher in [true, false] {
+            let server = FakeServer::start(launcher);
+            let lease = look(&server).unwrap().lease.expect("a lease to read on");
+            let kinds: Vec<&str> = (lease.wishes.iter())
+                .map(|wish| wish.permission.kind.as_str())
+                .collect();
+            assert_eq!(kinds, ["microphone", "screen"]);
+        }
+    }
+
+    #[test]
+    fn a_server_of_another_version_is_refused_in_one_sentence() {
+        let refused = look(&FakeServer::old()).err();
+        assert_eq!(refused, Some(super::super::sign_in::other_version()));
     }
 
     #[test]
@@ -886,7 +931,8 @@ mod tests {
                     page.clone()
                 }
             }),
-            connect: Portal::launchers().connect,
+            connect: Portal::launchers(Purpose::Game).connect,
+            purpose: Purpose::Game,
         };
         FakePortal {
             portal,
@@ -977,7 +1023,6 @@ mod tests {
             }),
             Box::new(|_| panic!("no telemetry asked for")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let join = json!({ "op": "join", "address": "127.0.0.1:46060", "protocol": "25" });
@@ -1133,92 +1178,6 @@ mod tests {
 
     const SERVER_ID: &str = "0193b7d2-4c1e-7a00-8f00-00000000beef";
 
-    /// Prompts for a test that asks for none.
-    fn no_prompts() -> Prompts {
-        Prompts {
-            prompt: Box::new(|| panic!("no prompt asked for")),
-            answer: Box::new(|_| panic!("no answer given")),
-        }
-    }
-
-    #[test]
-    fn the_game_shows_the_prompt_and_answers_it_on_its_pipe() {
-        use super::super::profiles::Answer;
-        let open = Arc::new(Mutex::new(true));
-        let answers = Arc::new(Mutex::new(Vec::new()));
-        let link = {
-            let (open, answers) = (open.clone(), answers.clone());
-            let open_too = open.clone();
-            GameLink::start_with(
-                target("127.0.0.1:46060", SERVER_ID, None),
-                Box::new(|_, _, _, _, _| panic!("no join asked for")),
-                Box::new(|_| panic!("no token asked for")),
-                Box::new(|| true),
-                Prompts {
-                    prompt: Box::new(move || {
-                        if *open.lock().unwrap() {
-                            json!({ "prompt": { "id": "0193b7d2-aaaa-7000-8000-000000000001",
-                                "server": "Vice Roleplay", "fields": ["nickname"], "expires_in": 90,
-                                "text": { "title": "Share your ROME VI profile?" }, "rtl": false } })
-                        } else {
-                            json!({ "prompt": null })
-                        }
-                    }),
-                    answer: Box::new(move |answer: &Answer| {
-                        answers.lock().unwrap().push(answer.clone());
-                        *open_too.lock().unwrap() = false;
-                        Ok(())
-                    }),
-                },
-            )
-            .unwrap()
-        };
-        let got = game_request(&link, 1, json!({ "op": "profile-prompt" }));
-        assert_eq!(got["ok"], true, "{got}");
-        assert_eq!(got["value"]["prompt"]["server"], "Vice Roleplay");
-        // The player answers in the game: the launcher takes it, and the prompt is gone.
-        let got = game_request(
-            &link,
-            2,
-            json!({ "op": "profile-answer", "id": "0193b7d2-aaaa-7000-8000-000000000001",
-                "share": ["nickname"], "never_ask": false, "dismiss": false }),
-        );
-        assert_eq!(got, json!({ "ok": true, "value": null }));
-        assert_eq!(
-            *answers.lock().unwrap(),
-            [Answer {
-                id: "0193b7d2-aaaa-7000-8000-000000000001".into(),
-                share: vec!["nickname".into()],
-                never_ask: false,
-                dismiss: false,
-            }]
-        );
-        let got = game_request(&link, 3, json!({ "op": "profile-prompt" }));
-        assert_eq!(got, json!({ "ok": true, "value": { "prompt": null } }));
-        // An answer the portal did not take is the game's to hear.
-        drop(link);
-        let link = GameLink::start_with(
-            target("127.0.0.1:46060", SERVER_ID, None),
-            Box::new(|_, _, _, _, _| panic!("no join asked for")),
-            Box::new(|_| panic!("no token asked for")),
-            Box::new(|| true),
-            Prompts {
-                prompt: Box::new(|| json!({ "prompt": null })),
-                answer: Box::new(|_| Err("Could not reach the ROME VI portal.".into())),
-            },
-        )
-        .unwrap();
-        let got = game_request(
-            &link,
-            1,
-            json!({ "op": "profile-answer", "id": "ab-1", "dismiss": true }),
-        );
-        assert_eq!(
-            got,
-            json!({ "ok": false, "error": "Could not reach the ROME VI portal." })
-        );
-    }
-
     /// The game's signed request `n` on `link`'s pipe, and the launcher's checked answer.
     fn game_request(link: &GameLink, counter: u64, value: Value) -> Value {
         let env: BTreeMap<_, _> = link.env().into_iter().collect();
@@ -1240,6 +1199,47 @@ mod tests {
             fields[3]
         ));
         serde_json::from_slice::<Value>(&URL_SAFE_NO_PAD.decode(fields[2]).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_game_hears_what_its_server_may_do_until_it_leaves_it() {
+        use super::super::permissions::{self, Permission};
+        let address = "203.0.113.77:46060";
+        let microphone = Permission::of("microphone", None).unwrap();
+        permissions::begins(address, &[microphone.clone()].into());
+        let link = GameLink::start_with(
+            target(address, "", None),
+            Box::new(|_, _, _, _, _| panic!("no join asked for")),
+            Box::new(|_| panic!("no token asked for")),
+            Box::new(|| true),
+        )
+        .unwrap();
+        let allowed = |counter| {
+            let got = game_request(&link, counter, json!({ "op": "permissions" }));
+            assert_eq!(got["ok"], true, "{got}");
+            let on_a_server = got["value"]["key"] != "";
+            assert!(!on_a_server || got["value"]["key"] == address, "{got}");
+            got["value"]["allowed"].clone()
+        };
+        assert_eq!(allowed(1), json!([{ "kind": "microphone" }]));
+        // The connection breaks and the game joins the same server again.
+        link.shared.now_on(&target(address, "", None));
+        assert_eq!(allowed(2), json!([{ "kind": "microphone" }]));
+        // The player takes it back in Settings.
+        permissions::take_back(address, &microphone);
+        assert_eq!(allowed(3), json!([]));
+        permissions::begins(address, &[microphone].into());
+        link.shared.now_on(&target(address, "", None));
+        assert_eq!(allowed(4), json!([{ "kind": "microphone" }]));
+        // The game is off the server: on none, nothing is allowed, and the visit is over.
+        link.shared.now_on(&Target::default());
+        assert_eq!(allowed(5), json!([]));
+        assert_eq!(permissions::visit_number(address), None);
+        // What the game says late of the server it left is still that server's; it was on no other, and
+        // is answered all the same, or it would ask again.
+        assert!(link.shared.was_on(address) && !link.shared.was_on("another"));
+        let late = json!({ "op": "capture-taken", "server": "another", "ago": 9 });
+        assert_eq!(game_request(&link, 6, late)["ok"], true);
     }
 
     #[test]
@@ -1268,7 +1268,6 @@ mod tests {
                 Box::new(move |_, _, _, _, _| Err(error.to_owned())),
                 Box::new(|_| panic!("no token asked for")),
                 Box::new(|| true),
-                no_prompts(),
             )
             .unwrap();
             let join = json!({ "op": "join", "address": "127.0.0.1:46060" });
@@ -1318,7 +1317,6 @@ mod tests {
                 }
             }),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let to = SwitchTo {
@@ -1372,7 +1370,6 @@ mod tests {
             }),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let poll = json!({ "op": "switch", "protocol": "25", "in_place": false,
@@ -1493,7 +1490,6 @@ mod tests {
                     answers.lock().unwrap().remove(0)
                 }),
                 Box::new(|| true),
-                no_prompts(),
             )
             .unwrap()
         };
@@ -1532,7 +1528,6 @@ mod tests {
             Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("the portal must not be asked")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let got = game_request(&link, 1, json!({ "op": "telemetry" }));
@@ -1547,7 +1542,6 @@ mod tests {
             Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         assert_eq!(link.offline_reason(), None);
@@ -1572,7 +1566,6 @@ mod tests {
             Box::new(|_, _, _, _, _| panic!("no join asked for")),
             Box::new(|_| panic!("no token asked for")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let state = || link.control().connection().unwrap().state;
@@ -1621,7 +1614,6 @@ mod tests {
                         "url": "https://api.romevi.net/api/v1/telemetry/batches" }))
                 }),
                 Box::new(move || allowed.load(Ordering::Acquire)),
-                no_prompts(),
             )
             .unwrap()
         };
@@ -1739,7 +1731,6 @@ mod tests {
             }),
             Box::new(|_| panic!("no telemetry asked for")),
             Box::new(|| true),
-            no_prompts(),
         )
         .unwrap();
         let env: BTreeMap<_, _> = link.env().into_iter().collect();

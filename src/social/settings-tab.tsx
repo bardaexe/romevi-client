@@ -6,7 +6,7 @@ import { AccountGroups } from "@/features/settings/account"
 import { DiscordRows } from "@/features/settings/general-section"
 import { LanguageRow } from "@/features/settings/language-row"
 import { OverlayKeyRows } from "@/features/settings/overlay-key"
-import { SiteConsentRow } from "@/features/settings/site-consent"
+import { ServerPermissionRows } from "@/features/settings/server-permissions"
 import { VoiceSection } from "@/features/settings/voice-section"
 import { TelemetryRow } from "@/features/shared/telemetry-notice"
 import { useT, type Key } from "@/i18n"
@@ -53,13 +53,17 @@ export function OverlaySettingsView() {
               <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{t(current.hintKey)}</p>
             </header>
             {current.id === "general" && (
-              <Group>
-                <LanguageRow />
-                <OverlayKeyRows />
-                <TelemetryRow />
-                <SiteConsentRow />
-                <DiscordRows />
-              </Group>
+              <>
+                <Group>
+                  <LanguageRow />
+                  <OverlayKeyRows />
+                </Group>
+                <Group title={t("settings.privacy.title")}>
+                  <TelemetryRow />
+                  <DiscordRows />
+                  <ServerPermissionRows />
+                </Group>
+              </>
             )}
             {current.id === "voice" && <VoiceSection />}
             {current.id === "account" && <AccountGroups />}

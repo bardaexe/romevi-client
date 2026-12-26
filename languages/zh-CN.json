@@ -1957,6 +1957,30 @@
         "clearCache": "清除着色器缓存（{size}）",
         "previousCleared": "已清除上一个构建版本",
         "cacheCleared": "已清除着色器缓存"
+      },
+      "serverAssets": {
+        "ask": "询问",
+        "always": "始终",
+        "never": "从不"
+      },
+      "permissions": {
+        "title": "服务器可以做什么",
+        "hint": "你在加入之前给出的回答。更改立即生效，游玩时也一样。",
+        "none": "还没有服务器有回答。",
+        "running": "正在进行的录制",
+        "runningMicrophone": "{server} 自 {since} 起一直在录制你的麦克风",
+        "runningScreen": "{server} 自 {since} 起一直在录制你游戏的画面和声音",
+        "runningNone": "没有服务器正在录制。",
+        "end": "结束",
+        "visit": "本次访问",
+        "takeBack": "收回",
+        "forget": "忘记此服务器",
+        "files": "无需询问，最多 {size}",
+        "lastScreenshot": "上次截图：{when}",
+        "noScreenshot": "从未截过",
+        "lateFiles": "本次访问已用 {used}，上限 {limit}",
+        "onPortal": "保存在门户上。服务器已获得的内容无法收回。",
+        "portalDown": "无法从门户读取你个人资料中的回答。"
       }
     },
     "shell": {
@@ -2138,28 +2162,57 @@
         "title": "本机",
         "line": "正在本机运行"
       },
-      "profile": {
-        "eyebrow": "游戏中也会显示",
-        "title": "要分享你的 ROME VI 个人资料吗？",
-        "asks": "<b>{server}</b> 想查看：",
-        "fields": {
-          "avatar": "你的头像",
-          "username": "你的用户名",
-          "nickname": "你的昵称",
-          "email": "你的电子邮箱地址",
-          "about": "关于你"
-        },
-        "emailWarning": "服务器所有者可以通过你的电子邮箱地址在游戏之外联系你。只与你信任的服务器分享。",
-        "neverAsk": "不再为此服务器询问",
-        "later": "你可以随时在 ROME VI 门户中更改。",
-        "timeLeft": "剩余 {seconds} 秒",
-        "share": "分享",
-        "refuse": "不分享",
-        "failed": "你的回答未能送达 ROME VI 门户：{error}"
-      },
       "connecting": "正在连接",
       "lost": "连接已断开",
-      "lostHere": "你的游戏与 {name} 的连接已断开，正在尝试重新连接。"
+      "lostHere": "你的游戏与 {name} 的连接已断开，正在尝试重新连接。",
+      "permissions": {
+        "eyebrow": "加入之前",
+        "title": "{server} 请求以下权限",
+        "lead": "你可以不允许其中任何一项就加入。每个回答之后都可以在“设置 › 通用 › 隐私”中更改。",
+        "serverSays": "服务器说明",
+        "more": {
+          "other": "以及另外 {count} 项资源"
+        },
+        "refuse": "不允许",
+        "visit": "仅此一次",
+        "allow": "对此服务器允许",
+        "cancel": "取消",
+        "join": "加入",
+        "failed": "你的回答未能送达启动器：{error}",
+        "files": "下载它的文件",
+        "filesDownload": "需下载",
+        "filesSize": "{size}（文件数：{files}）",
+        "filesTotal": "此服务器的全部文件",
+        "filesFree": "此驱动器可用空间",
+        "filesMeans": "它们是贴图、模型和地图文件。每个文件在游戏使用前都会经过检查，任何服务器都不能发送程序。没有这些文件时，服务器使用自有内容的地方会显示游戏原本的内容。",
+        "filesNoRoom": "此驱动器空间不足。请腾出空间，或不带这些文件加入。",
+        "filesWithout": "不带这些文件加入",
+        "filesOnce": "这次下载",
+        "filesAlways": "始终为此服务器下载",
+        "filesFirst": "请先选择如何处理这些文件。",
+        "microphone": "录制你的麦克风",
+        "microphoneMeans": "你在该服务器上游玩时，服务器可以录下你的麦克风听到的声音，你的声音也可能出现在其他玩家的游戏录像中。",
+        "screen": "录制你游戏的画面和声音",
+        "screenMeans": "你在该服务器上游玩时，服务器可以录下你的游戏显示和播放的内容。",
+        "recordWarns": "游戏中没有任何提示表明正在录制。启动器会列出它，你可以在那里结束。",
+        "screenshots": "截取你游戏的屏幕截图",
+        "screenshotsMeans": "你在该服务器上游玩时，服务器可以拍下你的游戏画面。",
+        "screenshotsWarns": "游戏中没有任何提示。启动器会显示服务器上次截图的时间。",
+        "email": "你的电子邮件地址",
+        "emailMeans": "门户会把你已确认的电子邮件地址提供给服务器。",
+        "emailWarns": "有了它，服务器的所有者可以在游戏之外联系你。服务器已获得的内容无法收回。",
+        "emailUnconfirmed": "请先在门户上确认你的电子邮件地址。",
+        "about": "你的“关于”文字",
+        "aboutMeans": "门户会把你写的自我介绍提供给服务器。",
+        "lateFiles": "游玩时下载文件",
+        "lateFilesMeans": "服务器在你游玩时新增的文件会立即下载，每次访问最多 {limit}。否则它们会等到你下次加入。",
+        "sites": {
+          "other": "网站（{count}）"
+        },
+        "sitesMeans": "服务器的页面和电台可以访问这些网站。每个网站都能看到你的 IP 地址以及页面发给它的内容。",
+        "sitesShow": "显示网站",
+        "sitesHide": "隐藏网站"
+      }
     },
     "club": {
       "compact": "紧凑",
@@ -2698,6 +2751,11 @@
     "ROME VI did not open": "ROME VI 未能打开",
     "It took too long. The game may still be busy preparing its shaders. Try again in a moment.": "耗时过长。游戏可能仍在忙于准备着色器。请稍后再试。",
     "The part of ROME VI that draws this page closed unexpectedly.": "ROME VI 中负责绘制此页面的部分意外关闭。",
-    "Try again": "重试"
+    "Try again": "重试",
+    "Waiting for your answer": "等待你的回答",
+    "Downloading the server's assets ({size})": "正在下载服务器的文件（{size}）",
+    "This server runs another version of ROME VI and cannot be joined with this launcher.": "此服务器运行的是另一个版本的 ROME VI，无法用此启动器加入。",
+    "The ROME VI portal does not know this server.": "ROME VI 门户不认识此服务器。",
+    "That is not a permission.": "那不是一项权限。"
   }
 }
