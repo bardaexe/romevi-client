@@ -328,7 +328,9 @@ fn download(
 /// Lays every file of `runtimes` in `bin`: kept when already right, else copied from the cache,
 /// else downloaded from the publisher (each address once) into the cache first. Nothing is
 /// placed until every file is in the cache, so a failure leaves the installed files as they
-/// were. `say` hears what is done, for the log; `stage` is told once before the first download.
+/// were. One the package does not require is left out when it cannot be downloaded, or is not the pinned
+/// file: the game runs without it, and the next check tries again. `say` hears what is done, for the log;
+/// `stage` is told once before the first download.
 pub(crate) fn lay(
     bin: &Path,
     runtimes: &[Runtime],
@@ -364,7 +366,16 @@ pub(crate) fn lay(
     for (url, entries) in &by_url {
         let name = entries[0].label();
         say(format!("Downloading {name} from {url}"));
-        download(url, entries, cache, fetcher, say)?;
+        if let Err(error) = download(url, entries, cache, fetcher, say) {
+            if entries.iter().any(|runtime| runtime.required) {
+                return Err(error);
+            }
+            say(format!(
+                "{name} is left out, the game runs without it: {error}"
+            ));
+            wanted.retain(|runtime| runtime.url != *url);
+            continue;
+        }
         say(format!("Checked {name} against its pinned SHA-256."));
         laid.downloaded += 1;
     }
@@ -492,6 +503,26 @@ mod tests {
             copied,
             kept,
         }
+    }
+
+    #[test]
+    fn a_runtime_the_package_does_not_require_never_stops_the_others() {
+        let (mut runtimes, mut files) = pinned(b"dlss", b"interposer");
+        runtimes[0].required = false;
+        files.served.remove(&runtimes[0].url);
+        let root = temp("optional");
+        let (bin, cache) = (root.join("bin"), root.join("cache"));
+        let said = RefCell::new(Vec::new());
+        let say = |line: String| said.borrow_mut().push(line);
+        let done = lay(&bin, &runtimes, &cache, &files, &say, &|| {}).unwrap();
+        assert_eq!(done, laid(1, 2, 0));
+        assert!(!bin.join("dlss/nvngx_dlss.dll").exists());
+        assert!(said.borrow().iter().any(|line| line.contains("left out")));
+        // The same one, required: nothing is placed.
+        runtimes[0].required = true;
+        assert!(lay(&root.join("other"), &runtimes, &cache, &files, &say, &|| {}).is_err());
+        assert!(!root.join("other").exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
