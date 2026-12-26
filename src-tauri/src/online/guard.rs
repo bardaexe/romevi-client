@@ -291,11 +291,16 @@ fn install(folder: &Path, newest: &Newest, say: &dyn Fn(String)) -> Result<(), S
     result
 }
 
+/// Whether this launcher can have an anti-cheat at all: one without a key to confirm it with has none,
+/// looks for none and says nothing about it.
+pub(crate) fn built_in() -> bool {
+    !GUARD_KEYS.is_empty()
+}
+
 /// The anti-cheat ready to start from `folder`: the portal's newest one, else the newest kept one
-/// that is confirmed. None: there is none, and the log says so.
+/// that is confirmed. None: there is none, and the log of a launcher that could have one says so.
 pub(crate) fn prepare(folder: &Path, say: &dyn Fn(String)) -> Option<Confirmed> {
-    if GUARD_KEYS.is_empty() {
-        say(NO_ANTI_CHEAT.into());
+    if !built_in() {
         return None;
     }
     match newest() {
@@ -463,7 +468,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_launcher_without_a_key_says_there_is_none() {
+    fn a_launcher_without_a_key_takes_none_and_says_nothing() {
         // Nothing signs an anti-cheat for this launcher yet; when a key is built in, this goes.
         assert!(GUARD_KEYS.is_empty());
         let folder = folder("none");
@@ -472,7 +477,7 @@ pub(crate) mod tests {
         let said = std::cell::RefCell::new(Vec::new());
         let found = prepare(&folder, &|line| said.borrow_mut().push(line));
         assert!(found.is_none());
-        assert_eq!(*said.borrow(), [NO_ANTI_CHEAT]);
+        assert!(said.borrow().is_empty());
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

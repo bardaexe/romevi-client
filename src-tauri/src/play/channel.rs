@@ -295,6 +295,7 @@ pub(crate) fn play_channel(
         link: &link,
         cache: cache.as_deref(),
     });
+    command.envs(beside.env());
     let state = project_state(&project.repo);
     let say = &mut |line: String| job.lock().unwrap().state.log.push(line);
     let record = start_record::begin(&state, &mut command, say);
@@ -353,7 +354,7 @@ fn start_guard(
     package: &Path,
     launch: &Launch,
 ) -> Option<Guard> {
-    if !launch.single_player {
+    if !launch.single_player && crate::online::guard::built_in() {
         stage(job, ctx, msg_str!("Starting the anti-cheat"));
     }
     let say = |line: String| job.lock().unwrap().state.log.push(line);

@@ -44,6 +44,12 @@ The anti-cheat can ask the launcher to keep a mark: one short text in `anti-chea
 folder (`%APPDATA%\romevi`). The launcher gives it back at the next start and never makes one up. Uninstalling the
 launcher removes it.
 
+## The game
+
+The game answers the anti-cheat on a pipe between the two (`crates/romevi-guard-api` in the server repository has
+every message). The launcher makes up its name for each Play, gives it to the anti-cheat in its first line and to the game
+as `ROMEVI_GUARD_PIPE`, and hears nothing of what is said there. The game runs the same without it.
+
 ## ReShade
 
 ReShade may run beside the anti-cheat without access to the game's depth buffer. Before such a start the
@@ -60,7 +66,7 @@ The launcher says:
 
 | Line | When |
 | --- | --- |
-| `{"say": "start", "interface": 1, "package", "manifest", "continues", "mark"}` | First: the build's folder, the build's signed manifest or null, the session to go on for after a restart or null, and the kept mark when there is one |
+| `{"say": "start", "interface": 1, "package", "manifest", "continues", "mark", "pipe"}` | First: the build's folder, the build's signed manifest or null, the session to go on for after a restart or null, the kept mark when there is one, and the name of the pipe on which the game answers it |
 | `{"say": "game", "root"}` | The game was started: the id of the process the launcher started |
 | `{"say": "answer", "id", "status", "body"}` | The portal's answer to `ask`: its HTTP status (0: not reached) and its body in base64 |
 | `{"say": "end"}` | The Play is over |
