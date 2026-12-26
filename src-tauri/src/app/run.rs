@@ -184,7 +184,22 @@ pub(crate) fn run_with_output(
         locked.state.log.push(hint.to_string());
     }
     drop(locked);
-    Err(format!("{:?} ended with {status}", command.get_program()))
+    Err(ended_with(job, command.get_program(), &status))
+}
+
+/// What a job's failed `program`, which ended with `status`, is told as. A Play's page shows it, so there it
+/// names the game and not the program that starts it. The exit code's finding reads this line as well
+/// (fix/diagnose/exit_code.rs).
+fn ended_with(
+    job: &Mutex<Job>,
+    program: &std::ffi::OsStr,
+    status: &impl std::fmt::Display,
+) -> String {
+    if job.lock().unwrap().play.session.is_some() {
+        msg!("The game ended with {status}")
+    } else {
+        format!("{program:?} ended with {status}")
+    }
 }
 
 /// The server the game was on hears at once how it ended.
@@ -229,6 +244,27 @@ pub(crate) fn run_elevated(
     if status.success() {
         Ok(())
     } else {
-        Err(format!("{name} ended with {status}"))
+        Err(ended_with(job, name.as_ref(), &status))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_that_ended_is_named_as_the_game_and_its_code_is_still_found() {
+        const FAULT: &str = "exit code: 0xc0000005";
+        let job = Mutex::new(Job::default());
+        assert_eq!(
+            ended_with(&job, "git".as_ref(), &FAULT),
+            format!("\"git\" ended with {FAULT}")
+        );
+        let history = crate::bench::play_stats::History::default();
+        job.lock().unwrap().play.session = Some(history.start("test".into()));
+        let page = ended_with(&job, "powershell.exe".as_ref(), &FAULT);
+        assert_eq!(page, format!("The game ended with {FAULT}"));
+        let code = crate::fix::diagnose::exit_code::exit_code(&page);
+        assert_eq!(code, Some(0xc000_0005));
     }
 }
