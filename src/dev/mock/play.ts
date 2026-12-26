@@ -4,7 +4,7 @@
 // Play, joining a server and getting a build ready in the mock.
 
 import type { Action } from "@/lib/types"
-import { mockLocal, mockServerPage } from "./online"
+import { mockForgetAddress, mockJoinedAddress, mockLocal, mockServerPage } from "./online"
 import { CHANGED, changed, mockProgress, params, platform, SKIP, state } from "./state"
 import { mockViceModsBuild } from "./vicemods"
 
@@ -137,6 +137,14 @@ export async function actPlay(action: Action): Promise<unknown> {
     case "join_answer":
       if (state.joinPrompt?.id === action.id) state.joinPrompt = null
       break
+    case "join_address": {
+      const next = joined()
+      if (next.next === "started") mockJoinedAddress(action.address)
+      return next
+    }
+    case "forget_address":
+      mockForgetAddress(action.address)
+      return null
     case "play_single_player":
       if (!(state.developer.on || state.agentAccess)) throw new Error("Turn on Developer mode first.")
       return { next: "started" }

@@ -9,6 +9,8 @@ use crate::app::Kind;
 use crate::core::notify::Ctx;
 use crate::core::text::project_key;
 use crate::core::text::split_args;
+use crate::online::direct;
+use crate::online::local::PORTS;
 use crate::play::presets::{self, PlayPresetPicker};
 use crate::play::standalone::asks_for_save;
 use crate::projects::installed::project_installed;
@@ -50,6 +52,13 @@ pub(crate) enum PlayAction {
         address: String,
         #[serde(default)]
         repo: Option<String>,
+    },
+    /// Joins the server Direct connect just looked at (`look_at_address`) at `address`; `agreed`
+    /// is the fingerprint the player said yes to, where they had to be asked.
+    JoinAddress(AddressJoin),
+    /// Takes an address, and the key kept for it, off Direct connect's list.
+    ForgetAddress {
+        address: String,
     },
     /// Takes the game that plays on a server back to single player, asking nothing.
     LeaveServer,
@@ -93,6 +102,16 @@ pub(crate) enum PlayAction {
     },
 }
 
+/// Direct connect's join: the address looked at, and what the player agreed to.
+#[derive(Deserialize)]
+pub(crate) struct AddressJoin {
+    pub address: String,
+    #[serde(default)]
+    pub agreed: Option<String>,
+    #[serde(default)]
+    pub repo: Option<String>,
+}
+
 /// No server is joined before the notice on what ROME VI records there is accepted; the window
 /// asks for it first (`App::join_or_switch`).
 pub(crate) const NEEDS_TELEMETRY_NOTICE: &str =
@@ -110,10 +129,10 @@ impl App {
             PlayAction::CancelAutoplay => self.cancel_autoplay(),
             PlayAction::ServerInfo { id } => json!(crate::online::servers::by_id(&id)?),
             PlayAction::JoinServer { id, repo } => self.join_listed(&id, repo.as_deref())?,
-            PlayAction::JoinLocal { repo } => {
-                self.join_local(crate::online::local::PORTS, repo.as_deref())?
-            }
+            PlayAction::JoinLocal { repo } => self.join_local(PORTS, repo.as_deref())?,
             PlayAction::JoinLan { address, repo } => self.join_lan(&address, repo.as_deref())?,
+            PlayAction::JoinAddress(join) => self.join_address(&join)?,
+            PlayAction::ForgetAddress { address } => json!(direct::forget(&address)),
             PlayAction::LeaveServer => self.leave_server()?,
             PlayAction::HoldModsBack => json!(crate::online::attached::agree()),
             PlayAction::JoinAnswer(reply) => self.answer_join(reply),
@@ -374,8 +393,8 @@ pub(crate) enum SaveChoice {
     Copy { path: String },
 }
 
-/// Where the game goes for a server on this PC (or the home network, its key pinned): its own id
-/// and world, never a portal id's.
+/// Where the game goes for a server on this PC, or one on the home network or at a typed address
+/// with its key pinned: by the portal id it names, else its own id and world.
 pub(crate) fn local_online(
     server: crate::online::local::LocalServer,
 ) -> crate::play::server::OnlineServer {

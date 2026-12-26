@@ -29,6 +29,8 @@
 {"area":"play","type":"hold_mods_back"}
 {"area":"play","type":"join_lan","address":"192.168.1.20:46060","repo":null}
 {"area":"play","type":"join_answer","id":"join-1","cancel":false,"files":"once","wishes":[{"kind":"microphone","choice":"visit"},{"kind":"profile","what":"email","choice":"refuse"}]}
+{"area":"play","type":"join_address","address":"play.example.com:46060","agreed":"3fa9 c1d2 e5b6 a798","repo":null}
+{"area":"play","type":"forget_address","address":"play.example.com:46060"}
 {"area":"play","type":"play_single_player","repo":"x"}
 {"area":"play","type":"confirm_preset","repo":"x","index":null}
 {"area":"play","type":"start_with_save","repo":"x","choice":{"kind":"copy","path":"x"}}

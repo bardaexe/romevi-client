@@ -190,13 +190,14 @@ pub(crate) fn check(
     let address = super::join::resolve(target.address)?;
     let key = super::sites::key(target.server_id, target.address);
     let mut assets = assets;
-    // The portal is asked about profile fields once, and only for a server that wants some.
+    // The portal is asked about profile fields once, and only for a server it knows that wants some.
     let mut shares: Option<Option<Mine>> = None;
     let look = |so_far: &SoFar, player: &mut Player| {
         let mut joined = join(address, target.server_id, target.key, target.protocol)?;
         let wishes = joined.lease.as_mut().map(|l| std::mem::take(&mut l.wishes));
         let wishes = wishes.unwrap_or_default();
-        if wishes.iter().any(|wish| wish.permission.kind == PROFILE) {
+        let on_the_portal = super::servers::server_id(key).is_some();
+        if on_the_portal && wishes.iter().any(|wish| wish.permission.kind == PROFILE) {
             shares.get_or_insert_with(|| profile_shares::mine().ok());
         }
         let mine = shares.as_ref().and_then(Option::as_ref);

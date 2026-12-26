@@ -11,7 +11,11 @@
 //! a home address, or a host on the network of one of the PC's interfaces), with
 //! `ROMEVI-LAN! 1 <nonce> <base64 JSON>`: its public facts (as `PUBLIC 1`), the game port to join
 //! at the address the answer came from, and its server key. Answers are read for
-//! [`LISTEN_FOR`].
+//! [`LISTEN_FOR`], and the question goes out twice, as the first may be lost while the PCs look for each
+//! other's hardware address.
+//!
+//! The devices this PC has met are asked one by one as well ([`known`]): a firewall lets the answer
+//! to a question that went to that very address in, where it may drop one to a broadcast.
 //!
 //! An answer proves nothing (anyone on the network could send one), so joining pins the key it
 //! names: the server that answers must hold it. A server that names a portal id is checked
@@ -30,6 +34,9 @@ use serde::Deserialize;
 use super::join::ServerInfo;
 use super::local::LocalServer;
 
+mod known;
+mod shown;
+
 /// The UDP ports servers answer on (the server's `romevi_session::lan::PORTS`).
 pub(crate) const PORTS: RangeInclusive<u16> = 46070..=46077;
 /// What a question starts with.
@@ -40,8 +47,13 @@ const ANSWER: &str = "ROMEVI-LAN! 1 ";
 const LARGEST: usize = 1200;
 /// Random bytes in a question's nonce (twice as many hex digits).
 const NONCE_BYTES: usize = 16;
-/// How long answers are read.
-pub(crate) const LISTEN_FOR: Duration = Duration::from_millis(600);
+/// How long answers are read: a far PC's takes four trips of up to about 150 ms when the PCs look for
+/// each other's hardware address first.
+const LISTEN_FOR: Duration = Duration::from_millis(1500);
+/// When the question goes out again.
+const ASK_AGAIN: Duration = Duration::from_millis(500);
+/// How long a look for one server goes on after it answered, for another that says the same of itself.
+const OTHERS_TOO: Duration = Duration::from_millis(200);
 /// How long reading rests after an error of the socket, so that one that stays does not keep it busy.
 const AFTER_AN_ERROR: Duration = Duration::from_millis(10);
 /// A server key's hex digits.
@@ -193,7 +205,7 @@ fn server(from: IpAddr, found: Found) -> Option<LocalServer> {
     let mut server = super::local::joinable(found.port, found.info)?;
     server.address = SocketAddr::new(from.to_canonical(), found.port).to_string();
     server.key = Some(found.key.to_ascii_lowercase());
-    Some(super::local::with_page(server, None))
+    Some(server)
 }
 
 /// The hosts the question goes to: this PC, the limited broadcast (Windows sends it out of one
@@ -211,7 +223,7 @@ fn hosts(route: Option<Ipv4Addr>, subnets: &[Subnet]) -> Vec<IpAddr> {
     hosts.into_iter().map(IpAddr::V4).collect()
 }
 
-/// Where the question goes: [`hosts`], on every port.
+/// Where the question goes: [`hosts`] on every port, and the devices known one by one.
 fn targets(subnets: &[Subnet]) -> Vec<SocketAddr> {
     let route = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
         .and_then(|socket| socket.connect(ROUTE_PROBE).and(socket.local_addr()));
@@ -219,14 +231,51 @@ fn targets(subnets: &[Subnet]) -> Vec<SocketAddr> {
         Ok(SocketAddr::V4(local)) => Some(*local.ip()),
         _ => None,
     };
-    hosts(route, subnets)
+    let everyone = hosts(route, subnets)
         .into_iter()
-        .flat_map(|host| PORTS.map(move |port| SocketAddr::new(host, port)))
-        .collect()
+        .flat_map(|host| PORTS.map(move |port| SocketAddr::new(host, port)));
+    everyone.chain(known::targets(subnets)).collect()
 }
 
-/// The servers that answer within [`LISTEN_FOR`]; blocks that long.
-pub(crate) fn find() -> Vec<LocalServer> {
+/// The server at `address` on this network to join, by the portal id it names; blocks until it
+/// answered, at most for [`LISTEN_FOR`].
+pub(crate) fn find(address: &str) -> Option<LocalServer> {
+    let found = answers(|server| server.address == address);
+    let server = found.into_iter().find(|server| server.address == address)?;
+    Some(super::local::with_page(server, None))
+}
+
+/// [`find`] for Servers: with their portal pages, as far as they are known
+/// ([`super::local::for_list`]).
+pub(crate) fn find_for_list() -> Vec<LocalServer> {
+    let page = super::local::for_list;
+    let heard = shown::with(once_each(answers(|_| false)), Instant::now());
+    heard.into_iter().map(page).collect()
+}
+
+/// Each server once, at the first of its addresses: a PC answers on every network it is on, and this one
+/// at its loopback address too.
+fn once_each(mut servers: Vec<LocalServer>) -> Vec<LocalServer> {
+    let mut seen = HashSet::new();
+    servers.retain(|server| {
+        server
+            .key
+            .as_ref()
+            .is_none_or(|key| seen.insert(key.clone()))
+    });
+    servers
+}
+
+/// Whether `address` is this PC's own, which only it can answer at.
+fn is_loopback(address: &str) -> bool {
+    address
+        .parse::<SocketAddr>()
+        .is_ok_and(|address| address.ip().is_loopback())
+}
+
+/// The servers that answer within [`LISTEN_FOR`], this PC's first, by their local ids; blocks that long, or until a
+/// little after one that is `wanted`.
+pub(super) fn answers(wanted: impl Fn(&LocalServer) -> bool) -> Vec<LocalServer> {
     let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else {
         return Vec::new();
     };
@@ -237,58 +286,95 @@ pub(crate) fn find() -> Vec<LocalServer> {
     let nonce = super::join::hex(&nonce);
     let question = format!("{QUESTION}{nonce}");
     let subnets = interfaces();
-    for target in targets(&subnets) {
-        let _ = socket.send_to(question.as_bytes(), target);
+    let targets = targets(&subnets);
+    let ask = || {
+        for target in &targets {
+            let _ = socket.send_to(question.as_bytes(), target);
+        }
+    };
+    let begun = Instant::now();
+    let mut heard = Heard::default();
+    ask();
+    if !heard.listen(&socket, (&nonce, &subnets), begun + ASK_AGAIN, &wanted) {
+        ask();
+        heard.listen(&socket, (&nonce, &subnets), begun + LISTEN_FOR, &wanted);
     }
-    listen(&socket, &nonce, &subnets, Instant::now() + LISTEN_FOR)
+    known::answered(&heard.servers);
+    heard.sorted()
 }
 
-/// The answers `socket` reads until `deadline` from "this network" (home addresses and hosts on
-/// `subnets`), each server once. Nothing but the deadline ends it: Windows tells the socket of every
-/// closed port it asked as a failed read (`WSAECONNRESET`), those of this PC at once, long before
-/// another PC can answer.
-fn listen(
-    socket: &UdpSocket,
-    nonce: &str,
-    subnets: &[Subnet],
-    deadline: Instant,
-) -> Vec<LocalServer> {
-    let mut seen = HashSet::new();
-    let mut servers = Vec::new();
-    let mut buffer = [0u8; LARGEST];
-    while servers.len() < MOST {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() || socket.set_read_timeout(Some(left)).is_err() {
-            break;
-        }
-        let (read, from) = match socket.recv_from(&mut buffer) {
-            Ok(heard) => heard,
-            Err(error) => {
-                // These took their time already, or come once for each datagram sent.
-                let bounded = matches!(
-                    error.kind(),
-                    ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::ConnectionReset
-                );
-                if !bounded {
-                    std::thread::sleep(AFTER_AN_ERROR.min(left));
+/// The servers that answered, each once.
+#[derive(Default)]
+struct Heard {
+    seen: HashSet<String>,
+    servers: Vec<LocalServer>,
+}
+
+impl Heard {
+    /// Takes the answers `socket` reads until `deadline` from "this network" (home addresses and hosts
+    /// on `subnets`). True once nobody else is waited for: a server that is `wanted` answered, or
+    /// there are enough.
+    ///
+    /// No error ends it: Windows tells the socket of every closed port it asked as a failed read
+    /// (`WSAECONNRESET`), those of this PC at once, long before another PC can answer.
+    fn listen(
+        &mut self,
+        socket: &UdpSocket,
+        (nonce, subnets): (&str, &[Subnet]),
+        mut deadline: Instant,
+        wanted: &impl Fn(&LocalServer) -> bool,
+    ) -> bool {
+        let mut buffer = [0u8; LARGEST];
+        let mut done = false;
+        while self.servers.len() < MOST {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || socket.set_read_timeout(Some(left)).is_err() {
+                return done;
+            }
+            let (read, from) = match socket.recv_from(&mut buffer) {
+                Ok(heard) => heard,
+                Err(error) => {
+                    rest_after(&error, left);
+                    continue;
                 }
+            };
+            if !on_network_of(from.ip(), subnets) {
                 continue;
             }
-        };
-        if !on_network_of(from.ip(), subnets) {
-            continue;
-        }
-        let Some(found) = read_answer(&buffer[..read], nonce) else {
-            continue;
-        };
-        if let Some(server) = server(from.ip(), found) {
-            if seen.insert(server.address.clone()) {
-                servers.push(server);
+            let found = read_answer(&buffer[..read], nonce);
+            let Some(server) = found.and_then(|found| server(from.ip(), found)) else {
+                continue;
+            };
+            if !done && wanted(&server) {
+                done = true;
+                deadline = Instant::now() + OTHERS_TOO;
+            }
+            if self.seen.insert(server.address.clone()) {
+                self.servers.push(server);
             }
         }
+        true
     }
-    servers.sort_by(|a, b| a.name.cmp(&b.name).then(a.address.cmp(&b.address)));
-    servers
+
+    fn sorted(mut self) -> Vec<LocalServer> {
+        self.servers.sort_by_key(|server| {
+            let elsewhere = !is_loopback(&server.address);
+            (elsewhere, server.name.clone(), server.address.clone())
+        });
+        self.servers
+    }
+}
+
+/// Rests after `error` of a read that had `left` to wait, unless it waited already or comes once for
+/// each datagram sent.
+fn rest_after(error: &std::io::Error, left: Duration) {
+    let bounded = matches!(
+        error.kind(),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::ConnectionReset
+    );
+    if !bounded {
+        std::thread::sleep(AFTER_AN_ERROR.min(left));
+    }
 }
 
 #[cfg(test)]
@@ -307,6 +393,23 @@ mod tests {
         });
         let word = STANDARD_NO_PAD.encode(found.to_string());
         format!("{ANSWER}{nonce} {word}").into_bytes()
+    }
+
+    #[test]
+    fn a_server_that_answers_at_several_addresses_is_listed_once_and_at_this_pcs_own() {
+        let at = |ip: &str, port: u16| {
+            let found = read_answer(&answer(NONCE, port), NONCE).unwrap();
+            server(ip.parse().unwrap(), found).unwrap()
+        };
+        let mut other = at("192.168.1.30", 46060);
+        other.key = Some("ef".repeat(32));
+        let heard = Heard {
+            servers: vec![at("10.0.0.5", 46170), other, at("127.0.0.1", 46170)],
+            ..Heard::default()
+        };
+        let listed = once_each(heard.sorted());
+        let addresses: Vec<&str> = listed.iter().map(|s| s.address.as_str()).collect();
+        assert_eq!(addresses, ["127.0.0.1:46170", "192.168.1.30:46060"]);
     }
 
     #[test]
@@ -385,6 +488,32 @@ mod tests {
         assert!(read_answer(b"ROMEVI-LAN! 1 nonsense", NONCE).is_none());
     }
 
+    fn heard(
+        asker: &UdpSocket,
+        look: Duration,
+        wanted: impl Fn(&LocalServer) -> bool,
+    ) -> Vec<LocalServer> {
+        let mut heard = Heard::default();
+        heard.listen(asker, (NONCE, &[]), Instant::now() + look, &wanted);
+        heard.sorted()
+    }
+
+    #[test]
+    fn a_look_for_one_server_ends_soon_after_it_answered() {
+        /// Far longer than an answer on this PC takes, on any machine.
+        const LONG: Duration = Duration::from_secs(60);
+        let asker = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let at = asker.local_addr().unwrap();
+        let server = UdpSocket::bind("127.0.0.1:0").unwrap();
+        for port in [46060, 46061] {
+            server.send_to(&answer(NONCE, port), at).unwrap();
+        }
+        let begun = Instant::now();
+        let found = heard(&asker, LONG, |server| server.address.ends_with(":46060"));
+        assert!(begun.elapsed() < LONG);
+        assert_eq!(found.len(), 2, "the other one that answered counts too");
+    }
+
     #[test]
     fn closed_ports_on_this_pc_do_not_end_the_look_before_another_pc_answers() {
         /// Another PC's answer, a long way off; and far longer than it takes on any machine.
@@ -406,7 +535,7 @@ mod tests {
             let server = UdpSocket::bind("127.0.0.1:0").unwrap();
             server.send_to(&answer(NONCE, 46061), at).unwrap();
         });
-        let found = listen(&asker, NONCE, &[], Instant::now() + LOOK);
+        let found = heard(&asker, LOOK, |_| false);
         answering.join().unwrap();
         assert_eq!(found.len(), 1);
     }
@@ -427,7 +556,7 @@ mod tests {
         asker
             .send_to(format!("{QUESTION}{NONCE}").as_bytes(), target)
             .unwrap();
-        let found = listen(&asker, NONCE, &[], Instant::now() + Duration::from_secs(2));
+        let found = heard(&asker, Duration::from_secs(2), |_| false);
         replying.join().unwrap();
         assert_eq!(found.len(), 1, "the same server once");
         assert_eq!(found[0].address, "127.0.0.1:46061");

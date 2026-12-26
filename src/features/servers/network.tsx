@@ -8,14 +8,16 @@ import { lanServers } from "@/api/servers"
 import { ServerIcon } from "@/components/ui/picture"
 import { useT } from "@/i18n"
 import type { LocalServer } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { useOpenServer } from "./open-server"
 import { JoinButton } from "./parts"
 
-/** How often Servers asks the home network while it shows (each look takes about half a second). */
+/** How often Servers asks the home network while it shows (each look takes about a second and a half). */
 export const LAN_POLL_MS = 5_000
 
 /**
  * The ROME VI servers on the home network and this PC (romevi/lan.rs), for Servers' "On this
- * network" entries: whatever answers the launcher's question within about half a second.
+ * network" entries: whatever answers the launcher's question within about a second and a half; one that misses a look or two stays.
  */
 interface LanState {
   servers: LocalServer[]
@@ -38,7 +40,7 @@ export const useLanServers = create<LanState>((set) => ({
 }))
 
 /** While Servers shows: asks now, then every few seconds while the window is visible. */
-function useLanPolling() {
+export function useLanPolling() {
   const look = useLanServers((s) => s.look)
   useEffect(() => {
     void look()
@@ -49,13 +51,7 @@ function useLanPolling() {
   }, [look])
 }
 
-/** "On this network": the servers that answered, kept current while Servers shows. */
-export function NetworkEntries({ localId }: { localId: string | null }) {
-  useLanPolling()
-  return <NetworkList servers={useLanServers((s) => s.servers)} localId={localId} />
-}
-
-/** The servers that answered, but the one already shown as On this PC (`localId`). */
+/** "On this network": the servers that answered, but the one already shown as On this PC (`localId`). */
 export function NetworkList({ servers: all, localId }: { servers: LocalServer[]; localId: string | null }) {
   const t = useT()
   const servers = all.filter((server) => server.id !== localId)
@@ -74,12 +70,15 @@ export function NetworkList({ servers: all, localId }: { servers: LocalServer[];
   )
 }
 
-/** One server on the home network: its own name, players and address; Join pins the key it announced. */
+/** One server on the home network: its own players and address; Join pins the key it announced. With a
+ * page on the portal it shows its logo and name from there, and the row opens the page. */
 function NetworkRow({ server }: { server: LocalServer }) {
   const t = useT()
+  const show = useOpenServer((x) => x.show)
   const crowded = server.capacity > 0 && server.players >= server.capacity
   return (
-    <div className="flex items-center gap-4 border-b border-line px-5 py-3.5 last:border-b-0">
+    <div className={cn("relative flex items-center gap-4 border-b border-line px-5 py-3.5 last:border-b-0", server.page && "transition-colors duration-150 hover:bg-fill-1")}>
+      {server.page && <button className="absolute inset-0 cursor-pointer focus-visible:-outline-offset-2" aria-label={server.name} onClick={() => show(server.id)} />}
       <ServerIcon name={server.name} url={server.page?.icon_url ?? null} />
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium text-fg">{server.name}</div>

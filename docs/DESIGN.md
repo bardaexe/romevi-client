@@ -422,9 +422,18 @@ opens and every 15 s while it shows; search and tags filter it here.
 
 - The page column (`PAGE_COLUMN`). Header: "Server list" and its line on the left; on the right
   two stats, "Servers" and "Players" (`text-caption text-fg-3` over 20/28 semibold).
-- A search field (`max-w-sm`, search icon at the left; matches name, owner, description and
-  country), then up to 12 tag chips, the commonest first (`h-7 rounded-md border text-caption`;
+- A search field (search icon at the left; matches name, owner, description and country) with
+  *Direct connect* beside it (together 360 to 560 px), then up to 12 tag chips, below them where
+  the page is narrow, the commonest first (`h-7 rounded-md border text-caption`;
   the chosen one `bg-fill-4 text-fg`).
+- *Direct connect* (`direct-connect.tsx`; secondary button, `Link2` icon) stands beside the search,
+  the same in the window and in Home. Its dialog has one mono field with *Join* (*Switch* while
+  the game plays on a server), one line under it (what it takes, what it does, or in `warn` why it
+  failed) and the addresses joined before, name and mono address, each with an ×. The field takes
+  `localhost`, an IP address or a name, with a port or without one, and a server's link. A server
+  the portal does not vouch for is asked about first (`TrustDialog`): what can't be checked, the
+  server, its fingerprint (after a change the one before too), with *Cancel* as the primary button
+  and *Join anyway* as the ghost. Mock: type `new`, `other` or `off`.
 - The list is one card (`rounded-lg border border-line bg-fill-1`), rows `px-5 py-3.5` between
   hairlines: the server's icon (40 px, its initial when it has none), the name with its country's
   flag (country-flag-icons, the name in the tooltip), "by owner · game mode" and up to three
@@ -450,7 +459,8 @@ opens and every 15 s while it shows; search and tags filter it here.
     "Running on this PC · mode" and up to three tags, and the whole row opens the
     server's page. The players, slots and address stay the server's own (`127.0.0.1:46060`),
     never the portal's. The same server's row leaves the list below (it shows once, here, where
-    Join reaches it); the header's numbers still count it. On its page the status reads "Running
+    Join reaches it; so does a server under *On this network*, which shows its logo and opens its
+    page the same way); the header's numbers still count it. On its page the status reads "Running
     on this PC" with the live dot, Players are this PC's server's, and *Join* is `join_local`;
     the rest (banner, About, Details, peak, upvotes, links) is the portal's. Mock: `?local=page`.
   - Without one (no portal id, not listed, the portal unreachable, or a page that contradicts
@@ -467,6 +477,8 @@ then Players (with its bar), 24-hour peak, Upvotes, Region and how long it has b
 
 ![Servers](design/screens/servers-windows.png)
 ![Servers, none online](design/screens/servers-empty-windows.png)
+![Direct connect](design/screens/servers-direct-windows.png)
+![Direct connect, a server nobody vouches for](design/screens/servers-direct-unknown-windows.png)
 ![Servers, a server on this PC](design/screens/servers-local-windows.png)
 ![Servers, a server on this PC with its portal page](design/screens/servers-local-page-windows.png)
 ![The page of the server on this PC](design/screens/servers-local-page-open-windows.png)
@@ -714,6 +726,7 @@ device toolbar, 100 % zoom), set the state, and save a screenshot under the same
 | `mods-*` | `/?vicemods=ready` (or `missing`, `signedout`, `notlinked`, `unknown`); `mods-nobuilds`: `unknown&builds=none`, `mods-offline`: that `&offline=1`, `mods-missing-nobuilds`: `missing&builds=none` | MODS; `mods-preset`: a build's ›; `mods-new-preset`: New preset |
 | `builds-mods-*` | `/?vicemods=ready&select=Belobug/VIctory-Belobug-AMD` (`signedout` for `-signin`) | Overview's Mods row; `-signin`: Play |
 | `servers`, `servers-empty`, `servers-local`, `servers-local-page` | `/` (`/?servers=none`, `/?local=1`, `/?local=page`) | SERVERS |
+| `servers-direct`, `servers-direct-unknown` | `/` | SERVERS, Direct connect; `-unknown`: join `new.example.com` |
 | `servers-local-page-open` | `/?local=page` | SERVERS, then the On this PC row |
 | `servers-page` | `/` | SERVERS, then Vice Roleplay |
 | `servers-permissions-one` | `/?permissionsPrompt=1` | SERVERS |

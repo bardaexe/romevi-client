@@ -354,9 +354,10 @@ pub(crate) struct Joined {
     pub link: Link,
 }
 
-/// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`.
+/// Asks the portal for a join ticket: sign-in key `audience`, portal id `server`, and the key
+/// the connection proved.
 pub(crate) type AskTicket =
-    Box<dyn Fn(&str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
+    Box<dyn Fn(&str, &str, &str) -> Result<super::account::JoinTicket, String> + Send + Sync>;
 /// Asks the portal for the key it lists for the server with this portal id now.
 pub(crate) type AskKey = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 /// Connects to the server: straight, or punching through its router ([`super::punch`]).
@@ -394,6 +395,15 @@ fn no_key() -> String {
 /// is too old to speak QUIC.
 fn no_key_now() -> String {
     msg_str!("The ROME VI portal cannot vouch for this server right now: it may have just stopped, or it runs an older ROME VI server program. Try again in a minute.").to_owned()
+}
+
+/// Whether a server at `ip` is joined when the portal names no key for it; `pinned`: its key was
+/// known before the connection, `listed`: it names a portal id. That is a server on this PC, one
+/// on this network (virtual ones too) at the key it announced there ([`super::lan`]), and one
+/// that names no portal id at the key the player said yes to ([`super::direct`]). One that names
+/// a portal id is never joined over the internet unless the portal agrees.
+fn goes_unvouched(ip: std::net::IpAddr, pinned: bool, listed: bool) -> bool {
+    ip.is_loopback() || (pinned && (!listed || super::lan::on_network(ip)))
 }
 
 /// Everything step by step (the module's notes): sign in at `address` with the player's ROME VI
@@ -448,6 +458,7 @@ pub(super) fn join_with(
                     _ => return Err(identity_mismatch()),
                 }
             }
+            Err(Failure::Identity) if !listed => return Err(super::quic::identity_changed()),
             Err(failure) => return Err(failure.message(address)),
         };
         let info = server_info(&link)?;
@@ -459,7 +470,7 @@ pub(super) fn join_with(
             .public_key
             .as_deref()
             .ok_or_else(|| msg_str!("This server does not take ROME VI accounts.").to_string())?;
-        let ticket = (portal.ticket)(public_key, server_id)?;
+        let ticket = (portal.ticket)(public_key, server_id, &link.key().to_string())?;
         match ticket.key.as_deref().map(Key::parse) {
             Some(Some(key)) if key == link.key() => {}
             Some(Some(key)) => {
@@ -472,11 +483,7 @@ pub(super) fn join_with(
                 continue;
             }
             Some(None) => return Err(identity_mismatch()),
-            // Only a server on this PC, or one on this network (virtual ones too) at the key
-            // it announced there ([`super::lan`]), goes without the portal's word.
-            None if !(address.ip().is_loopback()
-                || (pinned.is_some() && super::lan::on_network(address.ip()))) =>
-            {
+            None if !goes_unvouched(address.ip(), pinned.is_some(), listed) => {
                 return Err(no_key_now())
             }
             None => {}
@@ -498,5 +505,25 @@ pub(super) fn join_with(
             lease,
             link,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_server_the_player_can_mean_goes_without_the_portals_word() {
+        let on = |ip: &str, pinned, listed| goes_unvouched(ip.parse().unwrap(), pinned, listed);
+        for listed in [false, true] {
+            assert!(on("127.0.0.1", false, listed));
+            assert!(on("192.168.1.20", true, listed));
+            assert!(!on("192.168.1.20", false, listed));
+            assert!(!on("203.0.113.7", false, listed));
+        }
+        // Over the internet: the player's yes to a server that names no portal id. One that
+        // names an id the portal does not vouch for is refused, whatever the player says.
+        assert!(on("203.0.113.7", true, false));
+        assert!(!on("203.0.113.7", true, true));
     }
 }

@@ -17,7 +17,8 @@ import { PcCheckNotice } from "@/features/shared/pc-check"
 import { Updating, useOld } from "@/features/shared/updating"
 import { CopyButton, Empty, JoinButton } from "./parts"
 import { useLocalServer, useLocalServerPolling } from "./local-server"
-import { NetworkEntries } from "./network"
+import { DirectConnectButton } from "./direct-connect"
+import { NetworkList, useLanPolling, useLanServers } from "./network"
 import { useOpenServer } from "./open-server"
 import { useServerList } from "./server-list"
 
@@ -43,11 +44,15 @@ export function ServersView() {
   const open = useOpenServer((s) => s.id)
   const list = useListPolling()
   useLocalServerPolling()
+  useLanPolling()
   const local = useLocalServer((s) => s.server)
-  if (!open) return <ServerList {...list} local={local} />
+  const network = useLanServers((s) => s.servers)
+  if (!open) return <ServerList {...list} local={local} network={network} />
+  const onThisPc = local?.page && local.id === open ? local.page : null
+  const near = network.find((server) => server.page && server.id === open)
   return (
     <Suspense>
-      <ServerPage id={open} local={local?.page && local.id === open ? local.page : null} />
+      <ServerPage id={open} local={onThisPc} lan={onThisPc ? null : near} />
     </Suspense>
   )
 }
@@ -74,13 +79,16 @@ function useListPolling(): List {
 
 /** The page: the server on this PC (`local`) when one answers, those on the home network, then
  * the portal's list. */
-export function ServerList({ servers: all, at, error, busy, load, local }: List & { local: LocalServer | null }) {
+export function ServerList({ servers: all, at, error, busy, load, local, network }: List & { local: LocalServer | null; network: LocalServer[] }) {
   const t = useT()
   const [query, setQuery] = useState("")
   const [tag, setTag] = useState<string | null>(null)
-  // The server on this PC with its portal page is shown once, under On this PC, where Join goes to
-  // this PC; the header's numbers still count it.
-  const servers = useMemo(() => (local?.page ? (all?.filter((s) => s.id !== local.id) ?? null) : all), [all, local?.page, local?.id])
+  // A server on this PC or this network with its portal page is shown once, under On this PC or On
+  // this network, where Join reaches it; the header's numbers still count it.
+  const servers = useMemo(() => {
+    const near = new Set([local, ...network].map((server) => server?.page?.id))
+    return all?.filter((server) => !near.has(server.id)) ?? null
+  }, [all, local, network])
 
   const tags = useMemo(() => {
     const counts = new Map<string, number>()
@@ -126,11 +134,14 @@ export function ServerList({ servers: all, at, error, busy, load, local }: List 
         <AntiCheatNotice />
         <PcCheckNotice />
         {local && <LocalEntry server={local} />}
-        <NetworkEntries localId={local?.id ?? null} />
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative max-w-sm flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />
-            <Input className="pl-9" placeholder={t("servers.search")} aria-label={t("servers.search")} value={query} onChange={(e) => setQuery(e.target.value)} maxLength={64} />
+        <NetworkList servers={network} localId={local?.id ?? null} />
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="flex max-w-[560px] min-w-[min(100%,360px)] flex-1 gap-3">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" strokeWidth={1.75} />
+              <Input className="pl-9" placeholder={t("servers.search")} aria-label={t("servers.search")} value={query} onChange={(e) => setQuery(e.target.value)} maxLength={64} />
+            </div>
+            <DirectConnectButton />
           </div>
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

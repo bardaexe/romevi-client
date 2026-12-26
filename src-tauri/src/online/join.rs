@@ -920,7 +920,7 @@ mod tests {
             purpose: Purpose::Game,
             ticket: Box::new({
                 let tickets = tickets.clone();
-                move |audience, server| {
+                move |audience, server, _connection| {
                     tickets
                         .lock()
                         .unwrap()
@@ -1150,6 +1150,31 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("identity does not match"), "{error}");
+    }
+
+    #[test]
+    fn a_server_nobody_vouches_for_is_joined_at_the_key_chosen_only() {
+        let server = FakeServer::start(true);
+        let fake = portal(vec![None], None);
+        let key = server.key();
+        let joined =
+            join_with(server.address, "", Some(&key), None, &fake.portal, quiet()).unwrap();
+        assert_eq!(joined.link.key().to_string(), key);
+        // Another key: the portal is not asked, and nothing is said of its list.
+        let fake = portal(vec![None], None);
+        let other = other_than(&key);
+        let error = join_with(
+            server.address,
+            "",
+            Some(&other),
+            None,
+            &fake.portal,
+            quiet(),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("not the one you chose"), "{error}");
+        assert!(fake.tickets.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -52,6 +52,19 @@ const sections = async () => (await mod("/src/features/settings/sections.tsx")).
 const details = () => document.getElementById("library-details")?.scrollIntoView({ block: "start" })
 `
 
+/** Opens Direct connect on the Servers page, and joins `text` when there is one. */
+const directConnect = (text) => `
+  (await store()).setView("servers")
+  const find = async (pick) => { for (let i = 0; i < 40 && !pick(); i++) await new Promise((r) => setTimeout(r, 100)); return pick() }
+  ;(await find(() => [...document.querySelectorAll("main button")].find((b) => b.textContent.trim() === "Direct connect"))).click()
+  const field = await find(() => document.querySelector("#direct-connect-address"))
+  if (${JSON.stringify(text)}) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)})
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 100))
+    field.form.requestSubmit()
+  }`
+
 /**
  * The screens. `platforms` lists the looks to take (file name gets -windows / -macos); `query`
  * is the mock's URL (of `page`, the window's without one); `run` is page code after the first snapshot arrives; `wait` extra ms; `clip`
@@ -209,6 +222,8 @@ const SHOTS = [
   { name: "servers-empty", platforms: ["windows"], query: "servers=none", run: `(await store()).setView("servers")`, wait: 600 },
   { name: "servers-local", platforms: ["windows"], query: "local=1", run: `(await store()).setView("servers")`, wait: 600 },
   // The server on this PC with its portal page (the same server's list row leaves the list), and that page.
+  { name: "servers-direct", platforms: ["windows"], query: "", run: directConnect(""), wait: 800 },
+  { name: "servers-direct-unknown", platforms: ["windows"], query: "", run: directConnect("new.example.com"), wait: 800 },
   { name: "servers-local-page", platforms: ["windows"], query: "local=page", run: `(await store()).setView("servers")`, wait: 800 },
   {
     name: "servers-local-page-open",

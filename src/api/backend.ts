@@ -5,7 +5,7 @@
 // overlay's program in the game (social-link.ts), the browser mock (src/dev/mock.ts) outside both.
 // Which one is chosen once; every function in src/api goes through `backend()` or `act`.
 
-import type { Account, Action, ActivityFeed, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProjectVersions, Remembered, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
+import type { Account, Action, ActivityFeed, AddressFound, AgentEventsView, BenchSent, LinkProbe, LocalServer, LogView, ProjectVersions, RecentAddress, Remembered, ServerLink, ServerPage, Snapshot, SocialCall, UpdateNotes } from "@/lib/types"
 import { inGame } from "@/lib/shell"
 import { invokeFromOverlay, onOverlayChange } from "./social-link"
 import type { BarInfo } from "./types/ingame-bar"
@@ -34,6 +34,9 @@ export interface Backend {
   remembered(): Promise<Remembered>
   localServer(): Promise<LocalServer | null>
   lanServers(): Promise<LocalServer[]>
+  /** What an address or link leads to; errors are sentences. */
+  lookAtAddress(text: string): Promise<AddressFound>
+  recentAddresses(): Promise<RecentAddress[]>
   /** A call of the friends, messages and support views; a refusal is thrown as a `SocialRefusal`. */
   social(call: SocialCall): Promise<unknown>
   accountStatus(): Promise<Account | null>
@@ -88,6 +91,8 @@ const commands = ({ invoke, listen }: Way): Backend => ({
   remembered: () => invoke("remembered"),
   localServer: () => invoke("local_server"),
   lanServers: () => invoke("lan_servers"),
+  lookAtAddress: (text) => invoke("look_at_address", { text }),
+  recentAddresses: () => invoke("recent_addresses"),
   social: (call) => invoke("social", { call }),
   accountStatus: () => invoke("account_status"),
   accountSignIn: () => invoke("account_sign_in"),

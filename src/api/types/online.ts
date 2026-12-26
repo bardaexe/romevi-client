@@ -82,8 +82,26 @@ export interface LocalServer {
   players: number
   capacity: number
   /** Its page on the portal when the portal lists it: what the owner set there, with this
-   * server's own players, slots and address (`127.0.0.1`), and online. */
+   * server's own players, slots and address, and online. */
   page: ServerJoinable | null
+}
+
+/** What the player must be asked before a server at a typed address is joined (online/direct.rs `Question`). */
+export type AddressQuestion =
+  /** Nobody can say whose server it is. */
+  | { why: "unknown"; fingerprint: string }
+  /** It is not the one joined there before; the same fingerprint twice: it names no portal page any more. */
+  | { why: "changed"; fingerprint: string; before: string }
+
+/** What an address or link typed into Direct connect leads to (online/direct.rs `Found`). */
+export type AddressFound =
+  | { kind: "listed"; id: string }
+  | { kind: "server"; address: string; name: string; mode: string; players: number; capacity: number; question: AddressQuestion | null }
+
+/** An address joined before, the newest first; kept on this PC only. */
+export interface RecentAddress {
+  address: string
+  name: string
 }
 
 export interface ServerPage {

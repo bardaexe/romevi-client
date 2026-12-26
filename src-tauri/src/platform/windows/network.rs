@@ -55,6 +55,38 @@ pub(crate) fn offline() -> bool {
     filled && no_internet(hint.level)
 }
 
+/// The devices in Windows' neighbour table (ARP), but those it found gone.
+pub(crate) fn neighbours() -> Vec<std::net::Ipv4Addr> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        FreeMibTable, GetIpNetTable2, MIB_IPNET_TABLE2,
+    };
+    use windows_sys::Win32::Networking::WinSock::{
+        NlnsIncomplete, NlnsReachable, NlnsUnreachable, AF_INET,
+    };
+    let mut table: *mut MIB_IPNET_TABLE2 = std::ptr::null_mut();
+    let mut found = Vec::new();
+    // SAFETY: Windows fills `table` with `NumEntries` rows that live until FreeMibTable, called
+    // once; the rows asked for are IPv4 ones, whose addresses are read as such.
+    unsafe {
+        if GetIpNetTable2(AF_INET, &mut table) != 0 || table.is_null() {
+            return Vec::new();
+        }
+        let rows = std::ptr::addr_of!((*table).Table).cast();
+        let rows: &[windows_sys::Win32::NetworkManagement::IpHelper::MIB_IPNET_ROW2] =
+            std::slice::from_raw_parts(rows, (*table).NumEntries as usize);
+        for row in rows {
+            if row.State != NlnsUnreachable && row.State != NlnsIncomplete {
+                let address = u32::from_be(row.Address.Ipv4.sin_addr.S_un.S_addr);
+                found.push((row.State != NlnsReachable, address));
+            }
+        }
+        FreeMibTable(table.cast());
+    }
+    found.sort_by_key(|(old, _)| *old);
+    let address = |(_, address): (bool, u32)| std::net::Ipv4Addr::from(address);
+    found.into_iter().map(address).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

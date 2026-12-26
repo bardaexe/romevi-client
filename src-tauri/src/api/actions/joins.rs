@@ -1,13 +1,14 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! Join for a listed server (punching through its router when the portal says so) and a server
-//! on the home network: each makes the [`OnlineServer`] the build starts into, or switches the
+//! Join for a server known by its portal id (punching through its router when the portal says so),
+//! one on the home network and one at a typed address: each makes the [`OnlineServer`] the build starts into, or switches the
 //! game there while it plays online.
 
 use serde_json::{json, Value};
 
 use crate::app::App;
+use crate::online::ways::Way;
 use crate::play::server::OnlineServer;
 
 impl App {
@@ -18,20 +19,23 @@ impl App {
         Value::Null
     }
 
-    /// Join for a listed server: its address and key as the portal lists them now, punching
-    /// through its router when the portal says to.
+    /// Join for a server by its portal id: on this PC or this network when it runs there
+    /// (online/ways.rs), else its address and key as the portal lists them now, punching through
+    /// its router when the portal says to.
     pub(crate) fn join_listed(&mut self, id: &str, repo: Option<&str>) -> Result<Value, String> {
         if !self.playing_online() {
             self.no_job_running()?;
         }
-        let server = crate::online::servers::by_id(id)?;
-        let (Some(address), Some(port)) = (server.address.as_deref(), server.port) else {
-            return Err(msg_str!("This server is not running right now.").into());
+        let (address, server) = match crate::online::ways::to(id)? {
+            Way::Near(server) => {
+                return self.join_or_switch(repo, super::play::local_online(server));
+            }
+            Way::Listed(address, server) => (address, server),
         };
         self.join_or_switch(
             repo,
             OnlineServer {
-                address: format!("{address}:{port}"),
+                address,
                 id: server.id.clone(),
                 world: crate::online::servers::world_of(&server.id),
                 name: server.name.clone(),
@@ -52,13 +56,30 @@ impl App {
         if !self.playing_online() {
             self.no_job_running()?;
         }
-        let server = crate::online::lan::find()
-            .into_iter()
-            .find(|server| server.address == address)
+        let server = crate::online::lan::find(address)
             .ok_or(msg_str!(
                 "That server does not answer on this network right now. Check that it runs, then press Join again."
             ))?;
         self.join_or_switch(repo, super::play::local_online(server))
+    }
+
+    /// Join for the server Direct connect found at `address`, at the key it showed then: `agreed`
+    /// is what the player said yes to (online/direct.rs). Once it is on its way, the address is
+    /// kept on this PC.
+    pub(crate) fn join_address(
+        &mut self,
+        join: &super::play::AddressJoin,
+    ) -> Result<Value, String> {
+        if !self.playing_online() {
+            self.no_job_running()?;
+        }
+        let server = crate::online::direct::chosen(&join.address, join.agreed.as_deref())?;
+        let server = super::play::local_online(server);
+        let answer = self.join_or_switch(join.repo.as_deref(), server)?;
+        if on_its_way(&answer) {
+            crate::online::direct::joined(&join.address);
+        }
+        Ok(answer)
     }
 
     /// Starts the game into `server` with the build Join picks; while the game plays online
@@ -98,6 +119,11 @@ impl App {
         }
         Ok(())
     }
+}
+
+/// Whether a join's answer means that it goes ahead, with nothing left to ask the player.
+fn on_its_way(answer: &Value) -> bool {
+    matches!(answer["next"].as_str(), Some("started" | "switching"))
 }
 
 /// What [`App::may_start_game`] decides: whether a job runs, and whether it is the game playing.
@@ -175,6 +201,19 @@ mod tests {
             .join_or_switch(Some("romevi://none"), server())
             .unwrap_err();
         assert!(!error.contains("records"), "{error}");
+    }
+
+    #[test]
+    fn an_address_is_kept_only_once_the_join_goes_ahead() {
+        for (next, goes) in [
+            ("started", true),
+            ("switching", true),
+            ("telemetry_notice", false),
+            ("other_mods", false),
+            ("restart", false),
+        ] {
+            assert_eq!(on_its_way(&json!({ "next": next })), goes, "{next}");
+        }
     }
 
     #[test]
