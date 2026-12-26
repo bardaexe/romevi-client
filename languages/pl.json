@@ -2264,6 +2264,7 @@
       "permissions": {
         "eyebrow": "Zanim dołączysz",
         "title": "{server} prosi o następujące rzeczy",
+        "titleRestart": "Uruchom ponownie, aby dołączyć do {server}",
         "lead": "Możesz dołączyć, nie zezwalając na nic z tego. Każdą odpowiedź możesz później zmienić w Ustawienia › Ogólne › Prywatność.",
         "serverSays": "Serwer mówi",
         "more": {
@@ -2277,6 +2278,8 @@
         "allow": "Zezwól dla tego serwera",
         "cancel": "Anuluj",
         "join": "Dołącz",
+        "restartJoin": "Uruchom ponownie i dołącz",
+        "restart": "Gra musi uruchomić się ponownie dla tego serwera: ma on coś, co gra wczytuje tylko podczas uruchamiania.",
         "failed": "Twoja odpowiedź nie dotarła do launchera: {error}",
         "files": "Pobierz jego pliki",
         "filesDownload": "Do pobrania",
@@ -2314,6 +2317,11 @@
         "sitesMeans": "Strony i radio serwera mogą łączyć się z tymi witrynami. Każda witryna widzi twój adres IP i to, co wysyłają jej strony.",
         "sitesShow": "Pokaż witryny",
         "sitesHide": "Ukryj witryny"
+      },
+      "leaveStory": {
+        "title": "Dołączyć do {server}?",
+        "text": "Twoja historia pozostaje przy ostatnim zapisie. To, czego nie zapisano, przepadnie.",
+        "confirm": "Dołącz"
       }
     },
     "club": {

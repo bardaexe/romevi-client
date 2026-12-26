@@ -36,6 +36,8 @@ export interface JoinPrompt {
   wishes: Wish[]
   /** The player confirmed their email address; without that no server can get it. */
   email_verified: boolean
+  /** The game runs and restarts to join: this server has something a game takes in only while it starts. */
+  restart: boolean
   /** The most a server may send while the player plays, on one visit. */
   late_files_limit: number
 }

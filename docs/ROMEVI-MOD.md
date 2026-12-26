@@ -70,17 +70,26 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    `mods_folder` and `only_folder`. A runtime without `only_folder` always loads its own mods folder: the
    player then reads which files to move, each with its folder. A file that loads with the game itself is
    named too. No file of another mod is ever changed, moved or removed.
-   Without other mods it asks as well when the game is in single player, as the restart ends the story
-   that runs: "Restart and join", or Cancel. It is one question either way, a yes counts for one join, and
-   from one server to another nothing is asked here.
+   Without other mods it asks as well when the game is in single player, as the join ends the story that
+   runs: "Join" when the game last said that it can join in place (`in_place`), else "Restart and join",
+   with one sentence when the player can do something about it (`why`: `mission`, `starting`). It is one
+   question either way, a yes counts for one join and for what was asked, and from one server to another
+   nothing is asked here.
    A launcher that would end with the game (both in a Windows job that ends everything in it,
    `platform::ends_with`) refuses the join here and says what helps: nobody would start the game again.
    The framework starts it outside such a job where it can (romevi-server `selfhost/companion/job.rs`).
-2. **The server**, as before any start: the ticket, the protocol, the server's key, its streamed assets.
-   A refusal leaves the game where it is.
-3. `switch` is answered with the server and `way: restart`. The game covers its screen and tells
+2. **The server**, as before any start: the ticket, the protocol, the server's key, the one window with
+   everything the player is asked, its streamed assets. A refusal leaves the game where it is. A server says
+   when it has something a game takes in only while it starts (`needs_start` on its lease: many archetype
+   files, text in the game's fonts). For a game that was started into single player (`started_alone`) the
+   window then says so, and its button is "Restart and join".
+3. **In place**, when the game says it can: `switch` is answered with the server and `way: in-place`, and
+   the game tells how far it got. `done`: it is on the server, in the same run. `refused`, with a reason:
+   the player is back in their story, which was not touched, and reads why. `failed`, or a stage it stays at
+   for two minutes: the launcher goes on by a restart, as below.
+4. **By a restart**, else: `switch` is answered with `way: restart`. The game covers its screen and tells
    `covered`; then, or after 5 seconds, the launcher closes it.
-4. **The same program starts again** with the same arguments, folder and variables (`start`), but for:
+5. **The same program starts again** with the same arguments, folder and variables (`start`), but for:
 
    | Variable | What |
    | --- | --- |

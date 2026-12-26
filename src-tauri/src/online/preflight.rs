@@ -48,6 +48,9 @@ pub(crate) struct Target<'a> {
     pub key: Option<&'a str>,
     pub punch: Option<&'a [String]>,
     pub protocol: Option<&'a str>,
+    /// The game runs, was started into single player and joins as it runs: a server that has something only
+    /// a starting game takes in needs a restart, which the player is asked about.
+    pub started_alone: bool,
 }
 
 /// What the player allows of a server's streamed assets, their kept answer for the server, and
@@ -159,6 +162,8 @@ struct SoFar {
     answered: BTreeSet<Permission>,
     /// What they allowed for this visit only.
     this_visit: BTreeSet<Permission>,
+    /// They agreed to a restart of the game.
+    restart: bool,
     log: Vec<String>,
 }
 
@@ -205,11 +210,14 @@ pub(crate) fn check(
             so_far.answered.contains(permission) || permissions::kept(key, permission).is_some()
         };
         let wishes = to_ask(wishes, key, mine, &answered);
+        let needs_start = joined.lease.as_ref().is_some_and(|lease| lease.needs_start);
+        let restart = target.started_alone && needs_start && !so_far.restart;
+        let asks = restart || !wishes.is_empty();
         // After the check the build's protocol and the server's are the same; an unknown build
         // asks at the server's.
         let protocol = target.protocol.unwrap_or(&joined.protocol).to_owned();
         assets.remembered = super::asset_consent::remembered(key);
-        let yes = (so_far.approved.as_ref(), !wishes.is_empty());
+        let yes = (so_far.approved.as_ref(), asks);
         let over = asset_download::over(&joined, &protocol, home, &assets, yes, player);
         // The game makes its own join, on a connection of its own. A lease that is not handed on closes
         // before the player is asked anything.
@@ -217,7 +225,7 @@ pub(crate) fn check(
         drop(joined);
         let files = match over {
             Over::Stopped => return Ok(Look::Stopped),
-            Over::Done(prepared) if wishes.is_empty() => return Ok(Look::Done(prepared, lease)),
+            Over::Done(prepared) if !asks => return Ok(Look::Done(prepared, lease)),
             Over::Done(_) | Over::Held => None,
             Over::Ask(survey) => Some(survey),
         };
@@ -226,6 +234,7 @@ pub(crate) fn check(
             files,
             wishes,
             email_verified: mine.is_some_and(|mine| mine.email_verified),
+            restart,
         }))
     };
     let keep = |answer: Keep| match answer {
@@ -285,6 +294,9 @@ fn joins_asking(
         let (files, said) = match (player.ask)(&question) {
             Answer::Join { files, wishes } => (files, wishes),
             Answer::Cancel => return Err(cancelled()),
+            Answer::Unasked if question.restart => {
+                return Err(msg_str!("The game has to restart for this server.").into());
+            }
             Answer::Unasked => {
                 so_far.answered.extend(asked);
                 if question.files.is_some() {
@@ -296,6 +308,7 @@ fn joins_asking(
                 continue;
             }
         };
+        so_far.restart |= question.restart;
         let asked: BTreeSet<Permission> = asked.collect();
         for said in said.iter().filter(|said| asked.contains(&said.permission)) {
             so_far.hears(said, &mut keep);
@@ -320,6 +333,7 @@ fn joins_asking(
         }
     };
     prepared.this_visit = so_far.this_visit;
+    prepared.restart = so_far.restart;
     prepared.log.extend(so_far.log);
     Ok((prepared, lease))
 }
@@ -385,6 +399,7 @@ mod tests {
             key: None,
             punch: None,
             protocol: Some("25"),
+            started_alone: false,
         }
     }
 
@@ -521,6 +536,7 @@ mod tests {
                 files,
                 wishes,
                 email_verified: true,
+                restart: false,
             }))
         };
         let keep = |answer: Keep| {
@@ -649,6 +665,31 @@ mod tests {
             &mut asking(&mut |_| panic!("nothing to ask")),
         );
         assert!(is_cancelled(&result.map(|_| ()).unwrap_err()));
+    }
+
+    #[test]
+    fn a_restart_is_asked_about_once_and_told_to_whoever_starts_the_game() {
+        let question = |so_far: &SoFar| Question {
+            restart: !so_far.restart,
+            ..Question::default()
+        };
+        let look = |so_far: &SoFar, _: &mut Player| match question(so_far) {
+            asked if asked.restart => Ok(Look::Ask(asked)),
+            _ => Ok(Look::Done(Prepared::default(), None)),
+        };
+        let run = |answer: Answer| {
+            let mut asked = 0;
+            let mut ask = |_: &Question| {
+                asked += 1;
+                answer.clone()
+            };
+            let result = joins_asking(look, |_| Ok(()), &mut asking(&mut ask));
+            (result.map(|(prepared, _)| prepared.restart), asked)
+        };
+        assert_eq!(run(join_with(None, Vec::new())), (Ok(true), 1));
+        let (cancelled, _) = run(Answer::Cancel);
+        assert!(is_cancelled(&cancelled.unwrap_err()));
+        assert!(run(Answer::Unasked).0.is_err(), "nobody agreed");
     }
 
     #[test]

@@ -152,6 +152,8 @@ pub(crate) struct Lease {
     pub token: String,
     /// What the server asks the player's permission for, read for a [`Purpose::Look`].
     pub wishes: Vec<Wish>,
+    /// The server has something a game takes in only while it starts.
+    pub needs_start: bool,
     /// The server asked for it: the game joins with it, and is off the server without it. One a
     /// server did not ask for only tells it how the player comes and goes.
     pub asked: bool,
@@ -237,6 +239,9 @@ impl Lease {
                 lease_call(&sealed, &mut stream, &ask)
             }),
         };
+        let needs_start = reply["needs_start"]
+            .as_array()
+            .is_some_and(|whys| !whys.is_empty());
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
         let why: Arc<Mutex<Option<Why>>> = Arc::default();
@@ -285,6 +290,7 @@ impl Lease {
         Ok(Self {
             token,
             wishes,
+            needs_start,
             asked: true,
             why,
             starts,

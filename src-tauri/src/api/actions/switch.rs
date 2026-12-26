@@ -7,6 +7,7 @@
 use serde_json::{json, Value};
 
 use crate::app::App;
+use crate::online::attached::{self, Asks};
 use crate::play::online_play::{same_server, Next};
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
@@ -53,23 +54,31 @@ impl App {
         Ok(json!({ "next": "switching" }))
     }
 
-    /// Takes the game another launcher started to `server`. From single player the game restarts, so
-    /// the player is asked first (`{"next": "restart"}`, or `{"next": "other_mods"}` with other mods
-    /// in the game; then [`crate::online::attached::agree`]).
+    /// Takes the game another launcher started to `server`. From single player the story ends, so the
+    /// player is asked first: `{"next": "join"}` when the running game can join, `{"next": "restart"}`
+    /// when it has to restart (`why`: a sentence, or null), `{"next": "other_mods"}` with other mods in
+    /// it; then [`crate::online::attached::agree`].
     pub(crate) fn join_attached(&mut self, server: OnlineServer) -> Result<Value, String> {
         let going = self.beside.with(|playing| {
             let there = !playing.left && same_server(&playing.server, &server);
             switch_allowed(playing.going.is_some(), there)
         });
         going.ok_or(msg_str!("No game is running"))??;
-        if let Some(mods) = crate::online::attached::asks_first()? {
-            return Ok(if mods.is_empty() {
-                json!({ "next": "restart", "server": server.name })
-            } else {
-                json!({ "next": "other_mods", "mods": mods, "server": server.name })
+        let agreed = attached::agreed();
+        if let Some((asks, why)) = attached::asks_first()? {
+            let why = why.map(crate::core::i18n::localize);
+            return Ok(match asks {
+                Asks::Join => json!({ "next": "join", "server": server.name }),
+                Asks::Restart(mods) if mods.is_empty() => {
+                    json!({ "next": "restart", "server": server.name, "why": why })
+                }
+                Asks::Restart(mods) => {
+                    json!({ "next": "other_mods", "mods": mods, "server": server.name })
+                }
             });
         }
         let plan = crate::app::attached::Plan {
+            may_restart: agreed != Some(Asks::Join),
             assets: self.assets(),
             strict_handles: !self.settings.saved.pages_strict_handles_off,
         };

@@ -15,7 +15,7 @@ import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
 import { askTelemetryNotice } from "@/features/shared/telemetry-notice"
 import { joinFromDiscord, type SwitchQuestion } from "./discord-join"
-import { askToRestart } from "./other-mods"
+import { askToLeaveStory } from "./other-mods"
 import { SwitchDialog } from "./switch-dialog"
 
 /** Starts the game into a server with the channel build the player is on (the selected one, else
@@ -46,10 +46,12 @@ async function startJoin(join: () => Promise<PlayNext>, starting: string): Promi
     if (!(await askTelemetryNotice())) return false
     next = await run(join())
   }
-  // A game another launcher started plays its story: it restarts for the server, without other mods.
-  if (next?.next === "other_mods" || next?.next === "restart") {
+  // A game another launcher started plays its story, which ends for the server: in the running game, or
+  // with a restart, then without other mods.
+  if (next?.next === "other_mods" || next?.next === "restart" || next?.next === "join") {
     const mods = next.next === "other_mods" ? next.mods : []
-    if (!(await askToRestart({ mods, server: next.server }))) return false
+    const why = next.next === "restart" ? next.why : null
+    if (!(await askToLeaveStory({ mods, why, restarts: next.next !== "join", server: next.server }))) return false
     next = await run(join())
   }
   // A switch of the game playing now: it stays on its server until the launcher's checks pass.

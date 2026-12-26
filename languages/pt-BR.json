@@ -2224,6 +2224,7 @@
       "permissions": {
         "eyebrow": "Antes de entrar",
         "title": "{server} pede o seguinte",
+        "titleRestart": "Reinicie para entrar em {server}",
         "lead": "Você pode entrar sem permitir nada disso. Pode mudar cada resposta depois em Configurações › Geral › Privacidade.",
         "serverSays": "O servidor diz",
         "more": {
@@ -2235,6 +2236,8 @@
         "allow": "Permitir para este servidor",
         "cancel": "Cancelar",
         "join": "Entrar",
+        "restartJoin": "Reiniciar e entrar",
+        "restart": "O jogo precisa reiniciar para este servidor: ele tem algo que o jogo só carrega ao iniciar.",
         "failed": "Sua resposta não chegou ao launcher: {error}",
         "files": "Baixar os arquivos dele",
         "filesDownload": "Para baixar",
@@ -2270,6 +2273,11 @@
         "sitesMeans": "As páginas e a rádio do servidor podem acessar estes sites. Cada site vê seu endereço IP e o que as páginas enviam a ele.",
         "sitesShow": "Mostrar os sites",
         "sitesHide": "Ocultar os sites"
+      },
+      "leaveStory": {
+        "title": "Entrar em {server}?",
+        "text": "Sua história fica no último salvamento. O que não foi salvo se perde.",
+        "confirm": "Entrar"
       }
     },
     "club": {

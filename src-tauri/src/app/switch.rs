@@ -145,6 +145,8 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         key: to.key.as_deref(),
         punch: to.punch.as_deref(),
         protocol: protocol.as_deref(),
+        // Our own build starts into a server.
+        started_alone: false,
     };
     let home = crate::play::online_play::package_home(&plan.package);
     let mut progress = |done: u64, total: u64| {
@@ -237,6 +239,12 @@ pub(crate) fn stage_of(stage: Option<Stage>, from: &str, to: &str) -> String {
     }
 }
 
+/// Why the player is back in their story, in the game's words.
+pub(crate) fn words_of(reason: Option<String>) -> String {
+    let said = reason.filter(|reason| !reason.trim().is_empty());
+    said.unwrap_or_else(|| msg_str!("The game could not join the server. Try again.").into())
+}
+
 /// Whether a switch in place is stuck: `at_stage` long at `stage`. The game tells each stage as
 /// it ends, so after `cleared` it waits for the new server to let the player in, which a server
 /// with a queue may hold for as long as it likes: that wait has no limit.
@@ -270,6 +278,11 @@ fn follow(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, id: u64) {
         }
         match pending.stage {
             Some(Stage::Done) => return switched(job, ctx, to),
+            Some(Stage::Refused) => {
+                control.end_switch();
+                control.on_no_server();
+                return refused(job, ctx, to, words_of(pending.reason));
+            }
             Some(Stage::Failed) => {
                 let reason = pending.reason.unwrap_or_default();
                 let line = format!("The switch in place failed ({reason}); restarting the game.");

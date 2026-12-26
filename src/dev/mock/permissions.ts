@@ -21,11 +21,11 @@ const EVERYTHING: Wish[] = [
   ...["cdn.example.com", "radio.example.net", "maps.example.org"].map((site) => wish("site", "hud", "Pictures and the radio stream", { what: `https://${site}` })),
 ]
 
-/** The question before a join: `1` one wish, `files` only files, `many` everything at once. */
+/** The question before a join: `1` one wish, `files` only files, `restart` a restart alone, `many` everything at once. */
 export function joinPrompt(which: string | null): JoinPrompt | null {
   if (!which) return null
-  const wishes = which === "many" ? EVERYTHING : which === "files" ? [] : [MICROPHONE]
-  return { id: "join-1", name: "Vice Roleplay", files: which === "1" ? null : FILES, wishes, email_verified: which !== "unconfirmed", late_files_limit: LATE_FILES_LIMIT }
+  const wishes = which === "many" ? EVERYTHING : which === "files" || which === "restart" ? [] : [MICROPHONE]
+  return { id: "join-1", restart: which === "restart", name: "Vice Roleplay", files: which === "1" || which === "restart" ? null : FILES, wishes, email_verified: which !== "unconfirmed", late_files_limit: LATE_FILES_LIMIT }
 }
 
 export const SAMPLE_PERMISSIONS: ServerPermissions[] = [

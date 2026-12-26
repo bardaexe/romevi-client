@@ -3,14 +3,14 @@
 
 //! Switching servers while the game runs, the launcher's side of the game's pipe.
 //!
-//! The game asks `switch` about once a second (online runs only), telling what it can do now:
+//! The game asks `switch` about once a second, telling what it can do now:
 //! switch in place (`in_place`, or `why` not), whether the player is in a server's world
 //! (`in_world`), how it is connected to its server ([`super::connection`]), and its build's
 //! protocol. The launcher answers `{"switch": null}`, or once the
 //! server the player chose to switch to and how (`way`: `in-place`, the game cleans up and joins
 //! it itself; `restart`, the launcher closes the game and starts it into the new server, the game
 //! only covers the screen until then). The game then tells how far the switch got with
-//! `switch-state` (`covered`, `left`, `cleared`, `joining`, `done`, `failed` with a reason),
+//! `switch-state` (`covered`, `left`, `cleared`, `joining`, `done`, `failed` or `refused` with a reason),
 //! answered `{}`.
 //!
 //! Queuing a switch replaces the link's target at once: from then on a `join` for the old
@@ -26,6 +26,10 @@
 //! A game another launcher started that lost its server for good, or was removed, asks for the same
 //! itself, with the reason for the player (`server-lost`, [`super::attached::lost_server`]).
 //! From `left` on the link is of no server: a `join` is refused until the player chooses one.
+//!
+//! **Joining from single player** in the running game goes as a switch in place, and tells the same stages.
+//! `refused` ends it with a reason for the player: the story was not touched and goes on, and a restart
+//! would not help (the server's own no, a scene that played).
 //!
 //! An older launcher refuses both requests and the game stops asking; an older game never asks,
 //! so the launcher has no word of it and switches by restart.
@@ -77,13 +81,15 @@ pub(crate) enum Stage {
     Loading,
     Done,
     Failed,
+    /// Joining from single player: the player is back in their story, which was not touched.
+    Refused,
 }
 
 impl Stage {
     /// The old server is behind the game.
     pub(crate) fn is_past_the_server(self) -> bool {
         match self {
-            Stage::Covered | Stage::Failed => false,
+            Stage::Covered | Stage::Failed | Stage::Refused => false,
             Stage::Left | Stage::Cleared | Stage::Joining | Stage::Loading | Stage::Done => true,
         }
     }
@@ -103,6 +109,10 @@ pub(crate) struct GameSays {
     /// Whether the player is in a server's world.
     #[serde(default)]
     pub in_world: bool,
+    /// Whether it was started into single player: what a server has for a starting game alone needs a
+    /// restart then.
+    #[serde(default)]
+    pub started_alone: bool,
     /// Whether it can go back to single player in place now, and why not: `mods` when the player's
     /// own were held back for this run.
     #[serde(default)]

@@ -2216,6 +2216,7 @@
       "permissions": {
         "eyebrow": "Antes de unirte",
         "title": "{server} pide lo siguiente",
+        "titleRestart": "Reinicia para unirte a {server}",
         "lead": "Puedes unirte sin permitir nada de esto. Puedes cambiar cada respuesta más tarde en Configuración › General › Privacidad.",
         "serverSays": "El servidor dice",
         "more": {
@@ -2227,6 +2228,8 @@
         "allow": "Permitir para este servidor",
         "cancel": "Cancelar",
         "join": "Unirse",
+        "restartJoin": "Reiniciar y unirse",
+        "restart": "El juego tiene que reiniciarse para este servidor: tiene algo que el juego solo carga al arrancar.",
         "failed": "Tu respuesta no llegó al launcher: {error}",
         "files": "Descargar sus archivos",
         "filesDownload": "Por descargar",
@@ -2262,6 +2265,11 @@
         "sitesMeans": "Las páginas y la radio del servidor pueden acceder a estos sitios. Cada sitio ve tu dirección IP y lo que las páginas le envían.",
         "sitesShow": "Mostrar los sitios",
         "sitesHide": "Ocultar los sitios"
+      },
+      "leaveStory": {
+        "title": "¿Unirte a {server}?",
+        "text": "Tu historia se queda en su último guardado. Lo que no se haya guardado se pierde.",
+        "confirm": "Unirse"
       }
     },
     "club": {

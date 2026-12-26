@@ -492,6 +492,7 @@ fn start_link(
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
+        started_alone: false,
     };
     let allowed = crate::play::asset_ask::allowed(&launch.online, server);
     let mut ask = |question: &crate::online::join_prompt::Question| {

@@ -2216,6 +2216,7 @@
       "permissions": {
         "eyebrow": "Katılmadan önce",
         "title": "{server} şunları istiyor",
+        "titleRestart": "{server} sunucusuna katılmak için yeniden başlat",
         "lead": "Bunların hiçbirine izin vermeden katılabilirsin. Her yanıtı sonra Ayarlar › Genel › Gizlilik bölümünden değiştirebilirsin.",
         "serverSays": "Sunucu diyor ki",
         "more": {
@@ -2227,6 +2228,8 @@
         "allow": "Bu sunucu için izin ver",
         "cancel": "İptal",
         "join": "Katıl",
+        "restartJoin": "Yeniden başlat ve katıl",
+        "restart": "Oyunun bu sunucu için yeniden başlaması gerekiyor: sunucuda oyunun yalnızca açılırken yüklediği bir şey var.",
         "failed": "Yanıtın launcher'a ulaşmadı: {error}",
         "files": "Dosyalarını indir",
         "filesDownload": "İndirilecek",
@@ -2262,6 +2265,11 @@
         "sitesMeans": "Sunucunun sayfaları ve radyosu bu sitelere ulaşabilir. Her site IP adresini ve sayfaların kendisine gönderdiklerini görür.",
         "sitesShow": "Siteleri göster",
         "sitesHide": "Siteleri gizle"
+      },
+      "leaveStory": {
+        "title": "{server} sunucusuna katılınsın mı?",
+        "text": "Hikâyen son kaydında kalır. Kaydedilmemiş olanlar kaybolur.",
+        "confirm": "Katıl"
       }
     },
     "club": {
