@@ -10,7 +10,8 @@
 **What changes**
 - Before your first join you read what ROME VI records while you play on servers, and accept it to play on them. The switch that turned recording off is gone. Nothing is recorded before you accept, and the rest of the launcher works without it.
 - Servers and games of different versions cannot play together. The launcher says which of the two is behind and what to do.
-- Pages of a server reach sites on the web only when you allow them. Settings lists what you allowed.
+- Before you join a server, one window asks what it wants: its files with their size, screenshots or recordings of your game, your microphone, your email address, your about text, and sites on the web. You can join without allowing any of it, and nothing asks you while you play.
+- Settings › General › Privacy lists what each server may do, when it last took a screenshot, and the recordings that run. You can end a recording or change an answer there, also while you play.
 
 **Improved**
 - Join checks the server, your sign-in and the portal before the game starts.
