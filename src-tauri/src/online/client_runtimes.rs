@@ -251,6 +251,14 @@ fn place(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::rename(&part, to)
 }
 
+/// Removes `file`; one that is not there is fine.
+fn take_away(file: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// A name the cache's temporary files get, unique in this process.
 fn temporary(cache: &Path) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -328,7 +336,10 @@ fn download(
 /// Lays every file of `runtimes` in `bin`: kept when already right, else copied from the cache,
 /// else downloaded from the publisher (each address once) into the cache first. Nothing is
 /// placed until every file is in the cache, so a failure leaves the installed files as they
-/// were. `say` hears what is done, for the log; `stage` is told once before the first download.
+/// were. One the package does not require is left out when it cannot be downloaded, or is not the pinned
+/// file: another file in its place is taken away, as the game would load it unchecked; the game runs without
+/// it, and the next check tries again. `say` hears what is done, for the log; `stage` is told once before the
+/// first download.
 pub(crate) fn lay(
     bin: &Path,
     runtimes: &[Runtime],
@@ -361,15 +372,30 @@ pub(crate) fn lay(
     if !by_url.is_empty() {
         stage();
     }
+    let mut left_out: Vec<&Runtime> = Vec::new();
     for (url, entries) in &by_url {
         let name = entries[0].label();
         say(format!("Downloading {name} from {url}"));
-        download(url, entries, cache, fetcher, say)?;
+        if let Err(error) = download(url, entries, cache, fetcher, say) {
+            if entries.iter().any(|runtime| runtime.required) {
+                return Err(error);
+            }
+            say(format!(
+                "{name} is left out, the game runs without it: {error}"
+            ));
+            left_out.extend(entries);
+            continue;
+        }
         say(format!("Checked {name} against its pinned SHA-256."));
         laid.downloaded += 1;
     }
     for runtime in wanted {
         let name = runtime.label();
+        if left_out.contains(&runtime) {
+            take_away(&bin.join(&runtime.path))
+                .map_err(|error| msg!("Could not remove an unchecked file of {name}: {error}"))?;
+            continue;
+        }
         place(&cached(cache, &runtime.sha256), &bin.join(&runtime.path))
             .map_err(|error| msg!("Could not place {name}: {error}"))?;
         laid.copied += 1;
@@ -492,6 +518,72 @@ mod tests {
             copied,
             kept,
         }
+    }
+
+    #[test]
+    fn a_runtime_the_package_does_not_require_never_stops_the_others() {
+        let (mut runtimes, mut files) = pinned(b"dlss", b"interposer");
+        runtimes[0].required = false;
+        files.served.remove(&runtimes[0].url);
+        let root = temp("optional");
+        let (bin, cache) = (root.join("bin"), root.join("cache"));
+        let said = RefCell::new(Vec::new());
+        let say = |line: String| said.borrow_mut().push(line);
+        let done = lay(&bin, &runtimes, &cache, &files, &say, &|| {}).unwrap();
+        assert_eq!(done, laid(1, 2, 0));
+        assert!(!bin.join("dlss/nvngx_dlss.dll").exists());
+        assert!(said.borrow().iter().any(|line| line.contains("left out")));
+        // The same one, required: nothing is placed.
+        runtimes[0].required = true;
+        assert!(lay(&root.join("other"), &runtimes, &cache, &files, &say, &|| {}).is_err());
+        assert!(!root.join("other").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_the_pinned_one_does_not_stay_when_its_runtime_is_left_out() {
+        let (mut runtimes, mut files) = pinned(b"dlss", b"interposer");
+        runtimes[0].required = false;
+        let url = runtimes[0].url.clone();
+        let root = temp("unchecked");
+        let (bin, cache) = (root.join("bin"), root.join("cache"));
+        let dll = bin.join("dlss/nvngx_dlss.dll");
+        let lay_with = |files: &Files| lay(&bin, &runtimes, &cache, files, &|_| {}, &|| {});
+        std::fs::create_dir_all(dll.parent().unwrap()).unwrap();
+        // The publisher does not answer, or gives another file than the pinned one.
+        files.served.remove(&url);
+        std::fs::write(&dll, b"unchecked").unwrap();
+        assert_eq!(lay_with(&files).unwrap(), laid(1, 2, 0));
+        assert!(!dll.exists());
+        files.served.insert(url.clone(), b"another".to_vec());
+        std::fs::write(&dll, b"unchecked").unwrap();
+        assert_eq!(lay_with(&files).unwrap(), laid(0, 0, 2));
+        assert!(!dll.exists());
+        // The pinned one stays without any download, and comes back once it can be had.
+        files.served.insert(url.clone(), b"dlss".to_vec());
+        assert_eq!(lay_with(&files).unwrap(), laid(1, 1, 2));
+        files.served.remove(&url);
+        assert_eq!(lay_with(&files).unwrap(), laid(0, 0, 3));
+        assert_eq!(std::fs::read(&dll).unwrap(), b"dlss");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_required_file_is_laid_when_another_of_its_download_is_left_out() {
+        let (mut runtimes, mut files) = pinned(b"dlss", b"interposer");
+        let root = temp("shared");
+        let (bin, cache) = (root.join("bin"), root.join("cache"));
+        lay(&bin, &runtimes, &cache, &files, &|_| {}, &|| {}).unwrap();
+        // Of the archive's two files, the cache has the required one and lacks the other.
+        runtimes[2].required = false;
+        std::fs::remove_file(cached(&cache, &runtimes[2].sha256)).unwrap();
+        files.served.remove(&runtimes[1].url);
+        let other = root.join("other");
+        let done = lay(&other, &runtimes, &cache, &files, &|_| {}, &|| {}).unwrap();
+        assert_eq!(done, laid(0, 2, 0));
+        assert!(other.join("streamline/sl.interposer.dll").exists());
+        assert!(!other.join("streamline/sl.common.dll").exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

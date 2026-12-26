@@ -254,10 +254,10 @@ impl App {
             *system.lock().unwrap() = Some(info);
             system_ctx.request_repaint();
         });
-        let job = app.jobs.job.clone();
+        // Found once in the background, for the views that ask for them. The job's stage is not touched: a
+        // job may have begun, or ended with its reason, by then.
         std::thread::spawn(move || {
             let _ = crate::build::tools::detect();
-            job.lock().unwrap().state.stage = String::new();
             ctx.request_repaint();
         });
         app
