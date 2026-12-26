@@ -104,7 +104,14 @@ pub(super) enum GameRequest {
         running: Vec<running_captures::Told>,
     },
     /// This server took a screenshot of the player's game just now.
-    CaptureTaken,
+    CaptureTaken {
+        /// The key of the server that took it (`permissions` tells it); empty for the one the game is on.
+        #[serde(default)]
+        server: String,
+        /// How many seconds ago: it is told again until it was answered, also after the game left.
+        #[serde(default)]
+        ago: u64,
+    },
     /// Where the game's socket is seen outside: the portal has the server knock on it.
     Punch {
         outside: String,
@@ -195,8 +202,16 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
         GameRequest::CaptureRunning { running } => {
             Ok(running_captures::told(&site_key(shared), &running))
         }
-        GameRequest::CaptureTaken => {
-            captures::took_screenshot(&site_key(shared));
+        GameRequest::CaptureTaken { server, ago } => {
+            let key = if server.is_empty() {
+                site_key(shared)
+            } else {
+                server
+            };
+            // A game speaks of the servers it was on, and of no other.
+            if shared.was_on(&key) {
+                captures::took_screenshot(&key, ago);
+            }
             Ok(Value::Null)
         }
         GameRequest::Offline { reason } => {
@@ -393,8 +408,8 @@ mod tests {
         let read = |request: Value| -> GameRequest { serde_json::from_value(request).unwrap() };
         let ask = read(json!({ "op": "permissions" }));
         assert!(matches!(ask, GameRequest::Permissions));
-        let taken = read(json!({ "op": "capture-taken" }));
-        assert!(matches!(taken, GameRequest::CaptureTaken));
+        let taken = read(json!({ "op": "capture-taken", "server": "srv", "ago": 60 }));
+        assert!(matches!(taken, GameRequest::CaptureTaken { server, ago: 60 } if server == "srv"));
         let running = read(json!({ "op": "capture-running",
             "running": [{ "id": 4, "kind": "microphone", "seconds": 2 }] }));
         let GameRequest::CaptureRunning { running } = running else {

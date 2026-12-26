@@ -130,28 +130,33 @@ pub(crate) fn answer(key: &str, kind: &str, allow: bool) -> Result<(), String> {
     })
 }
 
-/// Server `key` took a screenshot of the player's game just now, however the player allowed it.
-pub(crate) fn took_screenshot(key: &str) {
+/// The longest ago a screenshot is told of, in seconds: a day. A game tells it within seconds, or once the
+/// launcher answers again.
+const MOST_AGO: u64 = 24 * 60 * 60;
+
+/// Server `key` took a screenshot of the player's game `ago` seconds ago, however the player allowed it.
+pub(crate) fn took_screenshot(key: &str, ago: u64) {
     let name = super::sites::name_of(key);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    with(|servers| ((), taken(servers, key, name.as_deref(), now)));
+    let at = now.saturating_sub(ago.min(MOST_AGO));
+    with(|servers| ((), taken(servers, key, name.as_deref(), at)));
     super::to_front::tell_window();
 }
 
-/// Keeps that server `key` took a screenshot at `now`: whether there was room.
+/// Keeps that server `key` took a screenshot at `at`, if that is its last one: whether something changed.
 fn taken(
     servers: &mut BTreeMap<String, ServerCaptures>,
     key: &str,
     name: Option<&str>,
-    now: u64,
+    at: u64,
 ) -> bool {
     let Some(captures) = entry(servers, key, name) else {
         return false;
     };
-    captures.last_screenshot = Some(now);
-    true
+    let last = captures.last_screenshot.max(Some(at));
+    std::mem::replace(&mut captures.last_screenshot, last) != last
 }
 
 /// What is kept of server `key`, named `name` when the launcher knows it; none when it is new and
@@ -283,6 +288,9 @@ mod tests {
         let mut servers = BTreeMap::new();
         assert!(taken(&mut servers, "srv", Some("Leaf City"), 100));
         assert!(taken(&mut servers, "srv", None, 200));
+        // One told late, or once more, does not set it back.
+        assert!(!taken(&mut servers, "srv", None, 150));
+        assert!(!taken(&mut servers, "srv", None, 200));
         assert_eq!(servers["srv"].last_screenshot, Some(200));
         assert_eq!(servers["srv"].name, "Leaf City");
         record(&mut servers, "srv", None, SCREENSHOTS, true).unwrap();

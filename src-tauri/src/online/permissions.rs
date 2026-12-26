@@ -219,6 +219,7 @@ pub(super) fn for_the_game(key: &str, name: &str) -> Value {
     }
     let answered: BTreeSet<&Permission> = allowed.iter().chain(&no).collect();
     json!({
+        "key": key,
         "server": name,
         "allowed": allowed,
         "answered": answered,

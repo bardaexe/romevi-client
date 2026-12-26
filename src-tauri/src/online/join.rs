@@ -32,7 +32,7 @@
 //! which a queued switch replaces ([`LinkControl::queue_switch`]). What each request is answered
 //! is in [`requests`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -113,6 +113,8 @@ pub(super) struct LinkShared {
     on: Mutex<Target>,
     /// The visit there, by the server's key and the visit's number ([`super::permissions`]).
     visit: Mutex<Option<(String, u64)>>,
+    /// The keys of the servers this run of the game was on.
+    been_on: Mutex<BTreeSet<String>>,
     /// A switch queued for the game, and what the game said it can do ([`super::switch`]).
     pub switching: Mutex<Switching>,
     stop: AtomicBool,
@@ -175,6 +177,7 @@ impl LinkShared {
             *on = target.clone();
         }
         self.visits(visits::visit_of(target));
+        self.is_on(target);
     }
 }
 
@@ -331,6 +334,7 @@ impl GameLink {
             target: Mutex::new(target.clone()),
             on: Mutex::new(target.clone()),
             visit: Mutex::new(visits::visit_of(&target)),
+            been_on: Mutex::new(visits::key_of(&target).into_iter().collect()),
             switching: Mutex::default(),
             stop: AtomicBool::new(false),
             last_request: AtomicU64::new(0),
@@ -1213,6 +1217,8 @@ mod tests {
         let allowed = |counter| {
             let got = game_request(&link, counter, json!({ "op": "permissions" }));
             assert_eq!(got["ok"], true, "{got}");
+            let on_a_server = got["value"]["key"] != "";
+            assert!(!on_a_server || got["value"]["key"] == address, "{got}");
             got["value"]["allowed"].clone()
         };
         assert_eq!(allowed(1), json!([{ "kind": "microphone" }]));
@@ -1229,6 +1235,11 @@ mod tests {
         link.shared.now_on(&Target::default());
         assert_eq!(allowed(5), json!([]));
         assert_eq!(permissions::visit_number(address), None);
+        // What the game says late of the server it left is still that server's; it was on no other, and
+        // is answered all the same, or it would ask again.
+        assert!(link.shared.was_on(address) && !link.shared.was_on("another"));
+        let late = json!({ "op": "capture-taken", "server": "another", "ago": 9 });
+        assert_eq!(game_request(&link, 6, late)["ok"], true);
     }
 
     #[test]

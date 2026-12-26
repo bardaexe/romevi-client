@@ -22,6 +22,26 @@ impl LinkShared {
     }
 }
 
+impl LinkShared {
+    /// Notes that the game was on the server of `target`.
+    pub(super) fn is_on(&self, target: &Target) {
+        if let Ok(mut been_on) = self.been_on.lock() {
+            been_on.extend(key_of(target));
+        }
+    }
+
+    /// Whether this run of the game was on the server with `key`.
+    pub(super) fn was_on(&self, key: &str) -> bool {
+        self.been_on.lock().is_ok_and(|keys| keys.contains(key))
+    }
+}
+
+/// The key the server of `target` is known by; none in single player.
+pub(super) fn key_of(target: &Target) -> Option<String> {
+    let key = sites::key(&target.server_id, &target.server);
+    (!key.is_empty()).then(|| key.to_owned())
+}
+
 /// The visit the launcher let through to the server of `target`.
 pub(super) fn visit_of(target: &Target) -> Option<(String, u64)> {
     let key = sites::key(&target.server_id, &target.server);
