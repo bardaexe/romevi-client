@@ -46,8 +46,9 @@ const MAX_ARGS: usize = 32;
 const MAX_HITS: usize = 20;
 /// The longest line kept in a verdict.
 const LINE_CHARS: usize = 300;
-/// Lines of new crashes.log output kept in a verdict.
-const CRASH_LINES: usize = 40;
+/// Lines of new crashes.log output kept in a verdict: a whole crash report of the game client (its
+/// head, up to 40 frames, 8 lines the game said, and its thread and up to 16 registers).
+const CRASH_LINES: usize = 80;
 /// The most new crashes.log bytes read per file: enough for the game client's two stall
 /// samples of every thread's stack before the crash that follows them.
 const CRASH_BYTES: u64 = 1024 * 1024;
