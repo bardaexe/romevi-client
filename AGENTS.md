@@ -182,15 +182,17 @@ Patch notes:
   change a signature.
 - Run the checks yourself and report their real result lines. Say what you could not run.
 - Keep the diff to what was asked; put other ideas in your report, not in the code.
-- Open design questions go to the owner first. Once the owner has decided, the planning model
-  (Fable) researches and writes the plan, and the implementing model (Opus) carries it out right
-  after, with no second approval. While working, don't stop to ask what you can decide sensibly:
-  decide, and list the decisions in your report.
+- Open design questions go to the owner first. Once the owner has decided, Opus 5.6
+  researches, writes the plan and carries it out right after, with no second approval. While
+  working, don't stop to ask what you can decide sensibly: decide, and list the decisions in your
+  report.
 - Subagents: as many as help, one per coherent piece of work (a repository, a feature, a research
   topic), never one per file. Agents working in parallel each get their own worktree, branch and
   `CARGO_TARGET_DIR`; the coordinating agent merges.
 - Keep parallel builds few and cap their jobs (`-j`): the machine is shared. Bulk repetitive
   content goes to a cheaper model, and its output is reviewed.
+- An agent that only runs tests or checks and reports the result uses a light model (Sonnet, low
+  effort); judging a failure and fixing it stays with Opus.
 - Check long-running subagents regularly; resume work a usage limit stopped once it resets.
 - Stop only processes you started (a dev server you launched included). Never read or print
   secrets.
