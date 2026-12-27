@@ -162,8 +162,12 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     ingame_bar::init(tauri_app.handle().clone());
     social::init(tauri_app.handle().clone());
     answer_other_games(tauri_app.handle().clone());
-    // A server's profile prompts bring the window to the front (romevi/profiles.rs).
-    crate::online::to_front::init(tauri_app.handle().clone());
+    // What a join asks is shown in the window and in Home (online/to_front.rs).
+    let told = tauri_app.handle().clone();
+    crate::online::to_front::init(tauri_app.handle().clone(), move || {
+        let _ = told.emit("launcher://changed", ());
+        social::changed();
+    });
     // WKWebView has no edit shortcuts of its own: Cmd+C/V/X/A/Z and
     // Cmd+Q/H/W only work through a native menu with these items.
     #[cfg(target_os = "macos")]

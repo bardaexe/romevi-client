@@ -136,7 +136,7 @@ pub(crate) fn ask(
     free_bytes: Option<u64>,
     stopped: &dyn Fn() -> bool,
 ) -> Answer {
-    if !super::to_front::has_window() {
+    if !super::to_front::can_ask() {
         return Answer::Unasked;
     }
     let (reply, answers) = mpsc::channel();

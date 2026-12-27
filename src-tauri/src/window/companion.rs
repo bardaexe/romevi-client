@@ -111,6 +111,8 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
         let _ = handle.emit("launcher://changed", ());
         super::social::changed();
     };
+    // What a join asks the player is shown in Home: there is no window here.
+    crate::online::to_front::init_home(changed.clone());
     let told = changed.clone();
     attached::on_change(move || {
         crate::app::attached::tell_discord(false);
