@@ -117,7 +117,7 @@ const SHOTS = [
       s?.querySelector("button[aria-expanded=false]")?.click(); await new Promise((r) => setTimeout(r, 200)); s?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96`,
     wait: 800,
   },
-  // Add a build with a download link: what the link offers, the error, and a build for another card.
+  // Add a build with a download link (Developer mode): what the link offers, the error, and a build for another card.
   ...[
     ["dialog-download-manifest", "manifest"],
     ["dialog-download-offvendor", "single-off-vendor"],
@@ -125,9 +125,12 @@ const SHOTS = [
   ].map(([name, probe]) => ({
     name,
     platforms: ["windows"],
-    query: `probe=${probe}`,
-    run: `(await store()).open({ kind: "import" }); await new Promise((r) => setTimeout(r, 300))
-      const input = document.querySelector("[role=dialog] input")
+    query: `devmode=1&developer=1&probe=${probe}`,
+    // The dialog's code loads when it opens first, which takes a moment on a busy PC.
+    run: `(await store()).open({ kind: "import" })
+      const field = () => document.querySelector("[role=dialog] input")
+      for (let i = 0; i < 50 && !field(); i++) await new Promise((r) => setTimeout(r, 100))
+      const input = field()
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "https://files.example.com/whiplash/index.json")
       input.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 100))
       ;[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("Add to library"))?.click()`,
@@ -456,8 +459,8 @@ async function shoot(cdp, shot, platform) {
   await cdp.send("Page.navigate", { url: `${BASE}/${shot.page ?? ""}?${params}` })
   await sleep(300)
   await waitFor(cdp, "document.readyState === 'complete' && document.getElementById('root')?.childElementCount > 0")
-  // The first snapshot is in when the top nav or the update screen's status line shows.
-  await waitFor(cdp, "!!document.querySelector('nav, [role=status], iframe')")
+  // The first snapshot is in when the top nav or the update screen's status line or the in-game bar shows.
+  await waitFor(cdp, "!!document.querySelector('nav, [role=status], [role=toolbar], iframe')")
   await evaluate(cdp, "document.fonts.ready.then(() => true)")
   if (shot.run) await evaluate(cdp, `(async () => { ${PRELUDE}; ${shot.run}; return true })()`)
   await sleep(900 + (shot.wait ?? 0))
