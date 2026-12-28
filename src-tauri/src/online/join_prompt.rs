@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use super::asset_consent::Survey;
 use super::permissions::{Choice, Permission};
-use super::server_mods::{Asked, ModView};
+use super::server_mods::{Asked, ModView, TokenAsked};
 use super::wishes::Wish;
 
 /// How often a waiting join looks whether the player pressed Stop.
@@ -42,6 +42,15 @@ pub(crate) struct Question {
     pub mods: Option<Asked>,
     /// The programs a game ended right after loading: joining tries them again.
     pub try_again: Option<String>,
+    /// A mod comes only with the player's token for Vice Mods. Joining goes on with the one they saved.
+    pub vice_mods: Option<TokenAsked>,
+}
+
+impl Question {
+    /// Whether there is no join without an answer, as the server's mods hang on it.
+    pub(super) fn is_about_mods(&self) -> bool {
+        self.mods.is_some() || self.try_again.is_some() || self.vice_mods.is_some()
+    }
 }
 
 /// What the player said about the files.
@@ -121,6 +130,7 @@ pub(crate) struct PromptView {
     pub restart: bool,
     pub mods: Option<ModsView>,
     pub try_again: Option<String>,
+    pub vice_mods: Option<TokenAsked>,
     /// The most a server may send while the player plays, on one visit.
     pub late_files_limit: u64,
 }
@@ -187,6 +197,7 @@ fn view_of(name: &str, question: &Question, free_bytes: Option<u64>) -> PromptVi
             free_bytes,
         }),
         try_again: question.try_again.clone(),
+        vice_mods: question.vice_mods,
         late_files_limit: super::asset_game::LATE_FILES_PER_VISIT,
     }
 }

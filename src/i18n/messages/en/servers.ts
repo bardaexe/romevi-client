@@ -260,6 +260,19 @@ export default {
     crashed: "The game closed right after {name} was loaded. Try again?",
     again: "Try again",
   },
+  /** The step before a join that needs a mod from Vice Mods VI, and its form in Settings (vice-mods-token.tsx). */
+  viceMods: {
+    title: "{server} has mods from Vice Mods VI",
+    why: "Vice Mods VI gives its files only to people with an account there. ROME VI downloads them with a token that you create once.",
+    how: "Sign in there, open Settings › Creator tools and create a token with only projects:read ticked, and a lifetime you choose. Vice Mods may ask you to accept its terms first. Then paste the token here.",
+    warn: "Tick nothing else: a token with versions:write could also change mods you publish there. The token stays on this PC and goes only to Vice Mods VI.",
+    ended: "Vice Mods does not accept your last token any more: it has expired or was revoked. Create a new one.",
+    inGame: "Do this in ROME VI's launcher window, not over the game: what you type over the game goes through the game.",
+    field: "Your token",
+    open: "Open Vice Mods VI",
+    save: "Check and save",
+    saved: "Token saved.",
+  },
   link: {
     eyebrow: "Server link",
     title: "Join {name}?",

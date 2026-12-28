@@ -2006,8 +2006,10 @@
           "one": "Alle zusammen, darunter {count} Programm. Aus heißt keine: Der nächste Beitritt fragt wieder, und ein Spiel, das dort läuft, wird geschlossen.",
           "other": "Alle zusammen, darunter {count} Programme. Aus heißt keine: Der nächste Beitritt fragt wieder, und ein Spiel, das dort läuft, wird geschlossen."
         },
-        "viceModsHint": "Der Launcher ist dort für dich angemeldet, um Mods von Servern herunterzuladen.",
-        "viceModsOut": "Von Vice Mods abmelden"
+        "viceModsKept": "Dein Token liegt auf diesem PC, um Mods von Servern herunterzuladen. Entfernen löscht ihn hier; widerrufen kannst du ihn auch bei Vice Mods VI.",
+        "viceModsNone": "Manche Server haben Mods von dort. ROME VI lädt sie mit einem Token herunter, den du erstellst.",
+        "viceModsAdd": "Token hinzufügen",
+        "viceModsRemove": "Entfernen"
       }
     },
     "shell": {
@@ -2326,6 +2328,18 @@
         "needed": "Dieser Server braucht seine Mods.",
         "crashed": "Das Spiel wurde geschlossen, gleich nachdem {name} geladen wurde. Noch einmal versuchen?",
         "again": "Noch einmal versuchen"
+      },
+      "viceMods": {
+        "title": "{server} hat Mods von Vice Mods VI",
+        "why": "Vice Mods VI gibt seine Dateien nur Leuten mit einem Konto dort. ROME VI lädt sie mit einem Token herunter, den du einmal erstellst.",
+        "how": "Melde dich dort an, öffne Settings › Creator tools und erstelle einen Token, bei dem nur projects:read angekreuzt ist, mit einer Laufzeit deiner Wahl. Vice Mods bittet dich vielleicht erst, seinen Bedingungen zuzustimmen. Füge den Token dann hier ein.",
+        "warn": "Kreuze nichts anderes an: Ein Token mit versions:write könnte auch Mods ändern, die du dort veröffentlichst. Der Token bleibt auf diesem PC und geht nur an Vice Mods VI.",
+        "ended": "Vice Mods akzeptiert deinen letzten Token nicht mehr: Er ist abgelaufen oder wurde widerrufen. Erstelle einen neuen.",
+        "inGame": "Mach das im Launcher-Fenster von ROME VI, nicht über dem Spiel: Was du über dem Spiel tippst, geht durch das Spiel.",
+        "field": "Dein Token",
+        "open": "Vice Mods VI öffnen",
+        "save": "Prüfen und speichern",
+        "saved": "Token gespeichert."
       }
     },
     "club": {
@@ -2919,8 +2933,13 @@
     "Vice Mods no longer offers this version": "Vice Mods bietet diese Version nicht mehr an",
     "Vice Mods has another file than the server named": "Vice Mods hat eine andere Datei, als der Server genannt hat",
     "the server does not say which file of Vice Mods it is": "der Server sagt nicht, welche Datei von Vice Mods es ist",
-    "Your sign-in at Vice Mods has ended. Join again.": "Deine Anmeldung bei Vice Mods ist abgelaufen. Tritt noch einmal bei.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Dieser Server braucht seine Mods. Tritt ihm aus dem Fenster von ROME VI bei, das dich danach fragt.",
-    "Not every file of this server's mods could be downloaded. Try again.": "Nicht jede Datei der Mods dieses Servers konnte heruntergeladen werden. Versuche es noch einmal."
+    "Not every file of this server's mods could be downloaded. Try again.": "Nicht jede Datei der Mods dieses Servers konnte heruntergeladen werden. Versuche es noch einmal.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "Das ist kein Token von Vice Mods VI. Er beginnt mit vmpat_.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods akzeptiert diesen Token nicht. Sieh nach, ob du ihn ganz kopiert hast und ob er abgelaufen ist.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods akzeptiert deinen Token nicht mehr: Er ist abgelaufen oder wurde widerrufen.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods hat zu viele Anfragen. Versuche es in {seconds} Sekunden noch einmal.",
+    "Vice Mods does not let this token download mods.": "Vice Mods lässt diesen Token keine Mods herunterladen.",
+    "it needs your token for Vice Mods VI": "dafür braucht es deinen Token für Vice Mods VI"
   }
 }

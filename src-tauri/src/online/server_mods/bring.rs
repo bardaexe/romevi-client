@@ -95,6 +95,12 @@ impl Places<'_> {
         row.deliver == Deliver::Source && !self.has_files(row)
     }
 
+    /// Whether something of `mods` is missing here that only Vice Mods has.
+    pub(super) fn lacks_from_vice_mods(&self, mods: &[Row]) -> bool {
+        mods.iter()
+            .any(|row| self.lacks(row) && ways(row) == [Way::ViceMods])
+    }
+
     /// Looks into the package of `row` at `path`; one that may not be used is deleted.
     fn look(&self, row: &Row, path: &Path) -> Result<Looked, String> {
         let looked = std::fs::read(path)
@@ -462,6 +468,28 @@ mod tests {
         std::fs::remove_file(&kept).unwrap();
         let error = places.bring(&mods, &mut shelf).unwrap_err();
         assert!(error.contains("MENU") && error.contains("not there"));
+    }
+
+    #[test]
+    fn a_token_is_needed_only_for_a_missing_mod_that_is_nowhere_else() {
+        let pc = Pc::new("bring-vicemods");
+        let blocked = today();
+        let places = pc.places(&[], &blocked);
+        let here = a_mod("lamps", true, b"MZ lamps");
+        let only = Row {
+            source: VICE_MODS.into(),
+            ..a_mod("menu", true, b"MZ menu")
+        };
+        let also = Row {
+            second: Some("server".into()),
+            ..only.clone()
+        };
+        assert!(places.lacks_from_vice_mods(&[here.clone(), only.clone()]));
+        assert!(!places.lacks_from_vice_mods(&[here, also]));
+        let kept = packages::path_of(&pc.home, &only.sha256);
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, b"MZ menu").unwrap();
+        assert!(!places.lacks_from_vice_mods(&[only]));
     }
 
     #[test]

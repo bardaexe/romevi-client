@@ -268,6 +268,7 @@ pub(crate) fn check(
             restart,
             mods: asked,
             try_again,
+            vice_mods: None,
         }))
     };
     let keep = |answer: Keep| match answer {
@@ -309,6 +310,10 @@ fn ended(brought: Result<Brought, String>) -> Result<Option<Look>, String> {
         Ok(Brought::Ready) => Ok(None),
         // Looked at anew: this time the player is asked about it as a program.
         Ok(Brought::AskAgain) => Ok(Some(Look::Again)),
+        Ok(Brought::NeedsToken(why)) => Ok(Some(Look::Ask(Question {
+            vice_mods: Some(why),
+            ..Question::default()
+        }))),
         Err(error) if error == crate::net::transfer::STOPPED => Ok(Some(Look::Stopped)),
         Err(error) => Err(error),
     }
@@ -387,7 +392,7 @@ fn joins_asking(
                 return Err(msg_str!("The game has to restart for this server.").into());
             }
             // Without a window only a kept yes joins.
-            Answer::Unasked if question.mods.is_some() || question.try_again.is_some() => {
+            Answer::Unasked if question.is_about_mods() => {
                 return Err(needs_its_mods());
             }
             Answer::Unasked => {

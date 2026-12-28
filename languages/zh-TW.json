@@ -1985,8 +1985,10 @@
         "modsPrograms": {
           "other": "全部一起，其中有 {count} 個程式。關閉表示一個都不允許：下次加入時會再次詢問，正在那裡執行的遊戲會關閉。"
         },
-        "viceModsHint": "啟動器已在那裡為你登入，用於下載伺服器的模組。",
-        "viceModsOut": "登出 Vice Mods"
+        "viceModsKept": "你的權杖保存在這台電腦上，用於下載伺服器的模組。「移除」會在這裡刪除它；你也可以在 Vice Mods VI 撤銷它。",
+        "viceModsNone": "有些伺服器使用來自那裡的模組。ROME VI 使用你建立的權杖來下載它們。",
+        "viceModsAdd": "新增你的權杖",
+        "viceModsRemove": "移除"
       }
     },
     "shell": {
@@ -2275,6 +2277,18 @@
         "needed": "此伺服器需要它的模組。",
         "crashed": "遊戲在載入 {name} 後立即關閉了。要再試一次嗎？",
         "again": "再試一次"
+      },
+      "viceMods": {
+        "title": "{server} 使用來自 Vice Mods VI 的模組",
+        "why": "Vice Mods VI 只向在那裡有帳號的人提供檔案。ROME VI 使用你建立一次的權杖來下載它們。",
+        "how": "在那裡登入，開啟 Settings › Creator tools，建立一個只勾選 projects:read 的權杖，有效期由你選擇。Vice Mods 可能會先請你接受它的條款。然後把權杖貼到這裡。",
+        "warn": "不要勾選其他任何項目：帶有 versions:write 的權杖還能變更你在那裡發布的模組。權杖保存在這台電腦上，只會傳送給 Vice Mods VI。",
+        "ended": "Vice Mods 不再接受你上次的權杖：它已過期或被撤銷。請建立新的權杖。",
+        "inGame": "請在 ROME VI 啟動器視窗中操作，不要在遊戲畫面上操作：你在遊戲畫面上輸入的內容會經過遊戲。",
+        "field": "你的權杖",
+        "open": "開啟 Vice Mods VI",
+        "save": "檢查並儲存",
+        "saved": "權杖已儲存。"
       }
     },
     "club": {
@@ -2865,8 +2879,13 @@
     "Vice Mods no longer offers this version": "Vice Mods 不再提供此版本",
     "Vice Mods has another file than the server named": "Vice Mods 上的檔案與伺服器指定的不同",
     "the server does not say which file of Vice Mods it is": "伺服器沒有說明它是 Vice Mods 的哪個檔案",
-    "Your sign-in at Vice Mods has ended. Join again.": "你在 Vice Mods 的登入已過期。請重新加入。",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "此伺服器需要它的模組。請從 ROME VI 的視窗加入，它會詢問你。",
-    "Not every file of this server's mods could be downloaded. Try again.": "此伺服器的模組檔案未能全部下載。請重試。"
+    "Not every file of this server's mods could be downloaded. Try again.": "此伺服器的模組檔案未能全部下載。請重試。",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "這不是 Vice Mods VI 的權杖。它以 vmpat_ 開頭。",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods 不接受此權杖。請檢查是否完整複製，以及是否已過期。",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods 不再接受你的權杖：它已過期或被撤銷。",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods 的請求過多。請在 {seconds} 秒後重試。",
+    "Vice Mods does not let this token download mods.": "Vice Mods 不允許此權杖下載模組。",
+    "it needs your token for Vice Mods VI": "它需要你的 Vice Mods VI 權杖"
   }
 }

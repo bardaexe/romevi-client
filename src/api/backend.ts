@@ -37,6 +37,8 @@ export interface Backend {
   /** What an address or link leads to; errors are sentences. */
   lookAtAddress(text: string): Promise<AddressFound>
   recentAddresses(): Promise<RecentAddress[]>
+  /** Checks the token at Vice Mods and keeps it on this PC; the launcher's window only. */
+  saveViceModsToken(token: string): Promise<null>
   /** A call of the friends, messages and support views; a refusal is thrown as a `SocialRefusal`. */
   social(call: SocialCall): Promise<unknown>
   accountStatus(): Promise<Account | null>
@@ -93,6 +95,7 @@ const commands = ({ invoke, listen }: Way): Backend => ({
   lanServers: () => invoke("lan_servers"),
   lookAtAddress: (text) => invoke("look_at_address", { text }),
   recentAddresses: () => invoke("recent_addresses"),
+  saveViceModsToken: (token) => invoke("save_vice_mods_token", { token }),
   social: (call) => invoke("social", { call }),
   accountStatus: () => invoke("account_status"),
   accountSignIn: () => invoke("account_sign_in"),

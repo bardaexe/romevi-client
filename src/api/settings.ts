@@ -4,7 +4,7 @@
 // The launcher's own settings.
 // Each function sends one of the launcher's actions (src-tauri/src/api/actions/settings.rs) and answers what it answers.
 
-import { act } from "./backend"
+import { act, backend } from "./backend"
 import type { MacRunnerChoice, ResponsibilityId, SettingsPatch } from "./types/settings"
 import type { MessageTree } from "@/i18n/types"
 
@@ -127,7 +127,12 @@ export function endCapture(server: string, id: number): Promise<null> {
   return act({ area: "settings", type: "end_capture", server, id })
 }
 
-/** Signs the launcher out of Vice Mods, where it downloads servers' mods for the player. */
+/** Forgets the player's access to Vice Mods, where the launcher downloads servers' mods for them. */
 export function signOutViceMods(): Promise<null> {
   return act({ area: "settings", type: "sign_out_vice_mods" })
+}
+
+/** Checks the player's token at Vice Mods and keeps it on this PC; an error says why it does not. */
+export async function saveViceModsToken(token: string): Promise<null> {
+  return (await backend()).saveViceModsToken(token)
 }

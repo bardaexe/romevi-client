@@ -35,7 +35,7 @@ pub(crate) enum SettingsAction {
     SetSaveProtection {
         enabled: bool,
     },
-    /// Signs the launcher out of Vice Mods, where it downloads servers' mods for the player.
+    /// Forgets the player's access to Vice Mods, where the launcher downloads servers' mods for them.
     SignOutViceMods,
     /// Discord shows what the player is doing (discord.rs).
     SetDiscordPresence {

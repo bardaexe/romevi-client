@@ -115,7 +115,7 @@ export const state = {
   warm: false,
   playOnOpen: !!params.get("autoplay"),
   autoplay: (params.get("autoplay") ? SAMPLE[MAIN_SAMPLE]?.repo ?? null : null) as string | null,
-  // A join waiting for the player's answer (online/join_prompt.rs): ?permissionsPrompt=1, files, many, mods, programs, crashed.
+  // A join waiting for the player's answer (online/join_prompt.rs): ?permissionsPrompt=1, files, many, mods, programs, crashed, token.
   joinPrompt: joinPrompt(params.get("permissionsPrompt")) as JoinPrompt | null,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,

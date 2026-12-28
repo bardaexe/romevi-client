@@ -2006,8 +2006,10 @@
           "one": "همه با هم، {count} برنامه میان آن‌هاست. خاموش یعنی هیچ‌کدام: ورود بعدی دوباره می‌پرسد و بازی‌ای که آنجا در حال اجراست بسته می‌شود.",
           "other": "همه با هم، {count} برنامه میان آن‌هاست. خاموش یعنی هیچ‌کدام: ورود بعدی دوباره می‌پرسد و بازی‌ای که آنجا در حال اجراست بسته می‌شود."
         },
-        "viceModsHint": "لانچر آنجا به نام شما وارد شده تا مادهای سرورها را دانلود کند.",
-        "viceModsOut": "خروج از Vice Mods"
+        "viceModsKept": "توکن شما روی این رایانه نگه داشته می‌شود تا مادهای سرورها دانلود شود. «حذف» آن را اینجا پاک می‌کند؛ در Vice Mods VI هم می‌توانید لغوش کنید.",
+        "viceModsNone": "بعضی سرورها مادهایی از آنجا دارند. ROME VI آن‌ها را با توکنی که شما می‌سازید دانلود می‌کند.",
+        "viceModsAdd": "افزودن توکن",
+        "viceModsRemove": "حذف"
       }
     },
     "shell": {
@@ -2301,6 +2303,18 @@
         "needed": "این سرور به مادهایش نیاز دارد.",
         "crashed": "بازی درست پس از بارگذاری {name} بسته شد. دوباره امتحان شود؟",
         "again": "دوباره امتحان کن"
+      },
+      "viceMods": {
+        "title": "{server} مادهایی از Vice Mods VI دارد",
+        "why": "Vice Mods VI فایل‌هایش را فقط به کسانی می‌دهد که آنجا حساب دارند. ROME VI آن‌ها را با توکنی دانلود می‌کند که شما یک بار می‌سازید.",
+        "how": "آنجا وارد شوید، Settings › Creator tools را باز کنید و توکنی بسازید که فقط projects:read در آن علامت خورده باشد، با مدت اعتباری که می‌خواهید. شاید Vice Mods اول بخواهد شرایطش را بپذیرید. سپس توکن را اینجا بچسبانید.",
+        "warn": "چیز دیگری را علامت نزنید: توکنی با versions:write می‌تواند مادهایی را هم که آنجا منتشر می‌کنید تغییر دهد. توکن روی این رایانه می‌ماند و فقط به Vice Mods VI فرستاده می‌شود.",
+        "ended": "Vice Mods دیگر آخرین توکن شما را نمی‌پذیرد: منقضی یا لغو شده است. یکی تازه بسازید.",
+        "inGame": "این کار را در پنجرهٔ لانچر ROME VI انجام دهید، نه روی بازی: آنچه روی بازی تایپ می‌کنید از بازی می‌گذرد.",
+        "field": "توکن شما",
+        "open": "باز کردن Vice Mods VI",
+        "save": "بررسی و ذخیره",
+        "saved": "توکن ذخیره شد."
       }
     },
     "club": {
@@ -2891,8 +2905,13 @@
     "Vice Mods no longer offers this version": "Vice Mods دیگر این نسخه را ارائه نمی‌کند",
     "Vice Mods has another file than the server named": "فایل Vice Mods با آنچه سرور گفته فرق دارد",
     "the server does not say which file of Vice Mods it is": "سرور نمی‌گوید کدام فایل Vice Mods است",
-    "Your sign-in at Vice Mods has ended. Join again.": "ورود شما در Vice Mods به پایان رسیده است. دوباره وارد سرور شوید.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "این سرور به مادهایش نیاز دارد. از پنجرهٔ ROME VI وارد شوید که دربارهٔ آن‌ها از شما می‌پرسد.",
-    "Not every file of this server's mods could be downloaded. Try again.": "همهٔ فایل‌های مادهای این سرور دانلود نشد. دوباره امتحان کنید."
+    "Not every file of this server's mods could be downloaded. Try again.": "همهٔ فایل‌های مادهای این سرور دانلود نشد. دوباره امتحان کنید.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "این توکن Vice Mods VI نیست. آن با vmpat_ شروع می‌شود.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods این توکن را نمی‌پذیرد. ببینید کامل کپی شده باشد و منقضی نشده باشد.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods دیگر توکن شما را نمی‌پذیرد: منقضی یا لغو شده است.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods درخواست‌های زیادی دارد. {seconds} ثانیهٔ دیگر دوباره امتحان کنید.",
+    "Vice Mods does not let this token download mods.": "Vice Mods اجازه نمی‌دهد این توکن ماد دانلود کند.",
+    "it needs your token for Vice Mods VI": "برای آن توکن Vice Mods VI شما لازم است"
   }
 }

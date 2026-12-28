@@ -8,7 +8,8 @@
 //! - [`listing`]: the server's list; [`blocked`], [`block_list`]: what ROME VI blocks everywhere.
 //! - [`judge`]: what a package holds, by its bytes; [`packages`]: the programs kept here.
 //! - [`bring`]: everything onto this PC, from the [`addresses`] a package may have, or from
-//!   [`vice_mods`] (off for now); [`trying`]: a game that ended right after it loaded a program.
+//!   [`vice_mods`] with the player's [`vice_mods_token`] (off until the
+//!   signed list says otherwise); [`trying`]: a game that ended right after it loaded a program.
 //!
 //! A join goes: the list is read on the launcher's own lease ([`Visit::question`]), the player says yes,
 //! the mods come ([`Visit::bring`]) and are [`Ready`]. The game hears the programs on its pipe
@@ -28,6 +29,7 @@ pub(crate) mod listing;
 mod packages;
 mod trying;
 pub(crate) mod vice_mods;
+pub(crate) mod vice_mods_token;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -159,6 +161,18 @@ pub(crate) enum Brought {
     Ready,
     /// A mod the server called files is a program: the player is asked anew.
     AskAgain,
+    /// A mod comes only from Vice Mods, which wants the player's token first.
+    NeedsToken(TokenAsked),
+}
+
+/// Why the player is asked for their token for Vice Mods.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TokenAsked {
+    /// There is none here.
+    Missing,
+    /// Vice Mods does not accept the one there was any more.
+    Ended,
 }
 
 /// A set that is whole on this PC, and what it was made ready for.
@@ -281,6 +295,12 @@ impl<'a> Visit<'a> {
             blocked: self.blocked.get_or_insert_with(block_list::refresh),
             scan: crate::platform::scan,
         };
+        let needs_token =
+            || places.lacks_from_vice_mods(&set.mods) && vice_mods::needs_token(places.blocked);
+        let had_token = vice_mods_token::kept().is_some();
+        if needs_token() {
+            return Ok(Brought::NeedsToken(TokenAsked::Missing));
+        }
         let total = places.missing(&set.mods);
         let free = home.ancestors().find(|folder| folder.is_dir());
         if free
@@ -301,7 +321,16 @@ impl<'a> Visit<'a> {
             done: 0,
             total,
         };
-        let programs = places.bring(&set.mods, &mut net)?;
+        let programs = match places.bring(&set.mods, &mut net) {
+            Err(error) if error != crate::net::transfer::STOPPED && needs_token() => {
+                return Ok(Brought::NeedsToken(if had_token {
+                    TokenAsked::Ended
+                } else {
+                    TokenAsked::Missing
+                }));
+            }
+            brought => brought?,
+        };
         if !programs.is_empty() {
             let hashes = set.mods.iter().filter(|row| programs.contains(&row.id));
             self.found.extend(hashes.map(|row| row.sha256.clone()));
@@ -417,7 +446,7 @@ fn follow(
     };
     match visit.bring(told, joined, protocol, &before.game_home, &mut player)? {
         Brought::Ready => Ok(()),
-        Brought::AskAgain => Err(changed()),
+        Brought::AskAgain | Brought::NeedsToken(_) => Err(changed()),
     }
 }
 

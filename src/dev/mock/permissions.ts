@@ -30,12 +30,13 @@ const MODS = { list: BENCHES, download_bytes: 92_274_688, free_bytes: 103_079_21
 const PROGRAMS = { ...MODS, list: [mod("Trainer menu", { program: true, news: "changed", version: "2.0", size: 4_194_304 }), ...BENCHES] }
 
 /** The question before a join: `1` one wish, `files` only files, `restart` a restart alone, `many` everything at once,
- * `mods` the server's mods, `programs` with a program among them, `crashed` one that ended the game. */
+ * `mods` the server's mods, `programs` with a program among them, `crashed` one that ended the game, `token` the token for Vice Mods. */
 export function joinPrompt(which: string | null): JoinPrompt | null {
   if (!which) return null
-  const alone: JoinPrompt = { id: "join-1", restart: false, name: "Vice Roleplay", files: null, wishes: [], email_verified: true, mods: null, try_again: null, late_files_limit: LATE_FILES_LIMIT }
+  const alone: JoinPrompt = { id: "join-1", restart: false, name: "Vice Roleplay", files: null, wishes: [], email_verified: true, mods: null, try_again: null, vice_mods: null, late_files_limit: LATE_FILES_LIMIT }
   if (which === "mods") return { ...alone, mods: MODS }
   if (which === "programs") return { ...alone, mods: PROGRAMS, wishes: EVERYTHING.filter((one) => one.kind === "site" || one.kind === "screenshots") }
+  if (which === "token") return { ...alone, vice_mods: "missing" }
   if (which === "crashed") return { ...alone, try_again: "Trainer menu" }
   const wishes = which === "many" ? EVERYTHING : which === "files" || which === "restart" ? [] : [MICROPHONE]
   return { ...alone, restart: which === "restart", files: which === "1" || which === "restart" ? null : FILES, wishes, email_verified: which !== "unconfirmed" }

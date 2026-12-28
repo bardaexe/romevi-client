@@ -70,6 +70,7 @@ pub(crate) fn run() {
             crate::api::commands::lan_servers,
             crate::api::commands::look_at_address,
             crate::api::commands::recent_addresses,
+            crate::api::commands::save_vice_mods_token,
             crate::api::commands::social,
             crate::api::commands::account_status,
             crate::api::commands::account_sign_in,

@@ -194,7 +194,7 @@ export interface Snapshot {
   captures_running: RunningCapture[]
   /** The most a server may send while the player plays, on one visit. */
   late_files_limit: number
-  /** The launcher is signed in at Vice Mods for the player. */
+  /** The launcher has the player's access to Vice Mods. */
   vice_mods_signed_in: boolean
 }
 

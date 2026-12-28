@@ -61,6 +61,8 @@ export interface JoinPrompt {
   mods: { list: ServerMod[]; download_bytes: number; free_bytes: number | null } | null
   /** The programs a game ended right after loading; joining tries them again. */
   try_again: string | null
+  /** A mod comes only with the player's token for Vice Mods: there is none, or it ended. Joining goes on once it is saved. */
+  vice_mods: "missing" | "ended" | null
   /** The most a server may send while the player plays, on one visit. */
   late_files_limit: number
 }
