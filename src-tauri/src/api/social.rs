@@ -124,7 +124,9 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The window's commands the overlay does not have, each for a reason.
-    const LEFT_OUT: [&str; 6] = [
+    const LEFT_OUT: [&str; 7] = [
+        // A secret is typed in the launcher's own window only.
+        "save_vice_mods_token",
         // Developer mode.
         "agent_events",
         // Sharing a benchmark: after a session, in the window.
