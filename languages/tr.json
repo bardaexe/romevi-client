@@ -2006,8 +2006,10 @@
           "one": "Hepsi birlikte, aralarında {count} program var. Kapalı, hiçbiri demektir: sonraki katılışta yeniden sorulur ve orada çalışan oyun kapanır.",
           "other": "Hepsi birlikte, aralarında {count} program var. Kapalı, hiçbiri demektir: sonraki katılışta yeniden sorulur ve orada çalışan oyun kapanır."
         },
-        "viceModsHint": "Launcher, sunucuların modlarını indirmek için orada senin adına oturum açtı.",
-        "viceModsOut": "Vice Mods oturumunu kapat"
+        "viceModsKept": "Token'ın, sunucuların modlarını indirmek için bu bilgisayarda durur. Kaldır onu buradan siler; Vice Mods VI'da iptal de edebilirsin.",
+        "viceModsNone": "Bazı sunucuların modları oradan gelir. ROME VI bunları senin oluşturduğun bir token ile indirir.",
+        "viceModsAdd": "Token'ını ekle",
+        "viceModsRemove": "Kaldır"
       }
     },
     "shell": {
@@ -2301,6 +2303,18 @@
         "needed": "Bu sunucunun modlarına ihtiyacı var.",
         "crashed": "Oyun, {name} yüklendikten hemen sonra kapandı. Yeniden denensin mi?",
         "again": "Yeniden dene"
+      },
+      "viceMods": {
+        "title": "{server} sunucusunda Vice Mods VI modları var",
+        "why": "Vice Mods VI dosyalarını yalnızca orada hesabı olanlara verir. ROME VI bunları bir kez oluşturduğun bir token ile indirir.",
+        "how": "Orada oturum aç, Settings › Creator tools sayfasını aç ve yalnızca projects:read işaretli, süresini senin seçtiğin bir token oluştur. Vice Mods önce koşullarını kabul etmeni isteyebilir. Sonra token'ı buraya yapıştır.",
+        "warn": "Başka bir şey işaretleme: versions:write yetkili bir token orada yayımladığın modları da değiştirebilir. Token bu bilgisayarda kalır ve yalnızca Vice Mods VI'ya gider.",
+        "ended": "Vice Mods son token'ını artık kabul etmiyor: süresi doldu veya iptal edildi. Yenisini oluştur.",
+        "inGame": "Bunu oyunun üzerinde değil, ROME VI launcher penceresinde yap: oyunun üzerinde yazdıkların oyundan geçer.",
+        "field": "Token'ın",
+        "open": "Vice Mods VI'yı aç",
+        "save": "Denetle ve kaydet",
+        "saved": "Token kaydedildi."
       }
     },
     "club": {
@@ -2891,8 +2905,13 @@
     "Vice Mods no longer offers this version": "Vice Mods artık bu sürümü sunmuyor",
     "Vice Mods has another file than the server named": "Vice Mods'taki dosya sunucunun belirttiğinden farklı",
     "the server does not say which file of Vice Mods it is": "sunucu bunun hangi Vice Mods dosyası olduğunu söylemiyor",
-    "Your sign-in at Vice Mods has ended. Join again.": "Vice Mods oturumun sona erdi. Yeniden katıl.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Bu sunucunun modlarına ihtiyacı var. Sana bunları soran ROME VI penceresinden katıl.",
-    "Not every file of this server's mods could be downloaded. Try again.": "Bu sunucunun modlarının tüm dosyaları indirilemedi. Yeniden dene."
+    "Not every file of this server's mods could be downloaded. Try again.": "Bu sunucunun modlarının tüm dosyaları indirilemedi. Yeniden dene.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "Bu bir Vice Mods VI token'ı değil. vmpat_ ile başlar.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods bu token'ı kabul etmiyor. Tamamını kopyaladığına ve süresinin dolmadığına bak.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods token'ını artık kabul etmiyor: süresi doldu veya iptal edildi.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods'ta çok fazla istek var. {seconds} saniye sonra yeniden dene.",
+    "Vice Mods does not let this token download mods.": "Vice Mods bu token'ın mod indirmesine izin vermiyor.",
+    "it needs your token for Vice Mods VI": "bunun için Vice Mods VI token'ın gerekiyor"
   }
 }

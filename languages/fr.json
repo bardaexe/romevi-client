@@ -2006,8 +2006,10 @@
           "one": "Tous ensemble, dont {count} programme. Désactivé signifie aucun : la prochaine fois, la question sera reposée, et un jeu en cours sur ce serveur se ferme.",
           "other": "Tous ensemble, dont {count} programmes. Désactivé signifie aucun : la prochaine fois, la question sera reposée, et un jeu en cours sur ce serveur se ferme."
         },
-        "viceModsHint": "Le launcher y est connecté pour vous, afin de télécharger les mods des serveurs.",
-        "viceModsOut": "Se déconnecter de Vice Mods"
+        "viceModsKept": "Votre jeton est conservé sur ce PC pour télécharger les mods des serveurs. Supprimer l’efface ici ; vous pouvez aussi le révoquer sur Vice Mods VI.",
+        "viceModsNone": "Certains serveurs ont des mods de là-bas. ROME VI les télécharge avec un jeton que vous créez.",
+        "viceModsAdd": "Ajouter votre jeton",
+        "viceModsRemove": "Supprimer"
       }
     },
     "shell": {
@@ -2301,6 +2303,18 @@
         "needed": "Ce serveur a besoin de ses mods.",
         "crashed": "Le jeu s’est fermé juste après le chargement de {name}. Réessayer ?",
         "again": "Réessayer"
+      },
+      "viceMods": {
+        "title": "{server} a des mods de Vice Mods VI",
+        "why": "Vice Mods VI ne donne ses fichiers qu’aux personnes qui y ont un compte. ROME VI les télécharge avec un jeton que vous créez une seule fois.",
+        "how": "Connectez-vous là-bas, ouvrez Settings › Creator tools et créez un jeton avec seulement projects:read coché, et la durée de votre choix. Vice Mods peut d’abord vous demander d’accepter ses conditions. Collez ensuite le jeton ici.",
+        "warn": "Ne cochez rien d’autre : un jeton avec versions:write pourrait aussi modifier les mods que vous y publiez. Le jeton reste sur ce PC et n’est envoyé qu’à Vice Mods VI.",
+        "ended": "Vice Mods n’accepte plus votre dernier jeton : il a expiré ou a été révoqué. Créez-en un nouveau.",
+        "inGame": "Faites-le dans la fenêtre du launcher ROME VI, pas par-dessus le jeu : ce que vous tapez par-dessus le jeu passe par le jeu.",
+        "field": "Votre jeton",
+        "open": "Ouvrir Vice Mods VI",
+        "save": "Vérifier et enregistrer",
+        "saved": "Jeton enregistré."
       }
     },
     "club": {
@@ -2891,8 +2905,13 @@
     "Vice Mods no longer offers this version": "Vice Mods ne propose plus cette version",
     "Vice Mods has another file than the server named": "Vice Mods a un autre fichier que celui indiqué par le serveur",
     "the server does not say which file of Vice Mods it is": "le serveur ne dit pas de quel fichier de Vice Mods il s’agit",
-    "Your sign-in at Vice Mods has ended. Join again.": "Votre connexion à Vice Mods a expiré. Rejoignez à nouveau.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Ce serveur a besoin de ses mods. Rejoignez-le depuis la fenêtre de ROME VI, qui vous pose la question.",
-    "Not every file of this server's mods could be downloaded. Try again.": "Certains fichiers des mods de ce serveur n’ont pas pu être téléchargés. Réessayez."
+    "Not every file of this server's mods could be downloaded. Try again.": "Certains fichiers des mods de ce serveur n’ont pas pu être téléchargés. Réessayez.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "Ce n’est pas un jeton de Vice Mods VI. Il commence par vmpat_.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods n’accepte pas ce jeton. Vérifiez que vous l’avez copié en entier et qu’il n’a pas expiré.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods n’accepte plus votre jeton : il a expiré ou a été révoqué.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods reçoit trop de demandes. Réessayez dans {seconds} secondes.",
+    "Vice Mods does not let this token download mods.": "Vice Mods ne laisse pas ce jeton télécharger des mods.",
+    "it needs your token for Vice Mods VI": "il faut votre jeton pour Vice Mods VI"
   }
 }

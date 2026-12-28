@@ -131,6 +131,11 @@ export const online = {
   lanServers: async (): Promise<LocalServer[]> => mockLan(),
   lookAtAddress: mockLook,
   recentAddresses: async (): Promise<RecentAddress[]> => mockRecent,
+  saveViceModsToken: async (token: string): Promise<null> => {
+    if (!token.startsWith("vmpat_")) throw "That is not a token of Vice Mods VI. It begins with vmpat_."
+    state.viceModsSignedIn = true
+    return null
+  },
   // ?link=<id> previews a romevi://connect link that started the launcher; ?join=<id> a Join in Discord.
   takeLink: async (): Promise<ServerLink | null> => {
     const query = new URLSearchParams(location.search)

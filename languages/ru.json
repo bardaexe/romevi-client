@@ -2052,8 +2052,10 @@
           "many": "Все вместе, среди них {count} программ. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется.",
           "other": "Все вместе, среди них {count} программы. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется."
         },
-        "viceModsHint": "Лаунчер вошёл туда от вашего имени, чтобы скачивать моды серверов.",
-        "viceModsOut": "Выйти из Vice Mods"
+        "viceModsKept": "Ваш токен хранится на этом ПК, чтобы скачивать моды серверов. «Удалить» стирает его здесь; отозвать его можно и на Vice Mods VI.",
+        "viceModsNone": "У некоторых серверов есть моды оттуда. ROME VI скачивает их с помощью токена, который вы создаёте.",
+        "viceModsAdd": "Добавить токен",
+        "viceModsRemove": "Удалить"
       }
     },
     "shell": {
@@ -2382,6 +2384,18 @@
         "needed": "Этому серверу нужны его моды.",
         "crashed": "Игра закрылась сразу после загрузки {name}. Попробовать ещё раз?",
         "again": "Попробовать ещё раз"
+      },
+      "viceMods": {
+        "title": "У {server} есть моды с Vice Mods VI",
+        "why": "Vice Mods VI отдаёт файлы только тем, у кого там есть учётная запись. ROME VI скачивает их с помощью токена, который вы создаёте один раз.",
+        "how": "Войдите там, откройте Settings › Creator tools и создайте токен, отметив только projects:read, с любым сроком действия. Возможно, Vice Mods сначала попросит принять свои условия. Затем вставьте токен сюда.",
+        "warn": "Больше ничего не отмечайте: токен с versions:write мог бы менять и моды, которые вы там публикуете. Токен остаётся на этом ПК и передаётся только Vice Mods VI.",
+        "ended": "Vice Mods больше не принимает ваш последний токен: он истёк или был отозван. Создайте новый.",
+        "inGame": "Сделайте это в окне лаунчера ROME VI, а не поверх игры: то, что вы вводите поверх игры, проходит через игру.",
+        "field": "Ваш токен",
+        "open": "Открыть Vice Mods VI",
+        "save": "Проверить и сохранить",
+        "saved": "Токен сохранён."
       }
     },
     "club": {
@@ -2975,8 +2989,13 @@
     "Vice Mods no longer offers this version": "Vice Mods больше не предлагает эту версию",
     "Vice Mods has another file than the server named": "у Vice Mods другой файл, не тот, что назвал сервер",
     "the server does not say which file of Vice Mods it is": "сервер не говорит, какой это файл на Vice Mods",
-    "Your sign-in at Vice Mods has ended. Join again.": "Ваш вход в Vice Mods истёк. Войдите на сервер снова.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Этому серверу нужны его моды. Войдите из окна ROME VI: оно спросит вас о них.",
-    "Not every file of this server's mods could be downloaded. Try again.": "Не все файлы модов этого сервера удалось скачать. Попробуйте ещё раз."
+    "Not every file of this server's mods could be downloaded. Try again.": "Не все файлы модов этого сервера удалось скачать. Попробуйте ещё раз.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "Это не токен Vice Mods VI. Он начинается с vmpat_.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods не принимает этот токен. Проверьте, что он скопирован целиком и не истёк.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods больше не принимает ваш токен: он истёк или был отозван.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "У Vice Mods слишком много запросов. Попробуйте ещё раз через {seconds} с.",
+    "Vice Mods does not let this token download mods.": "Vice Mods не разрешает этому токену скачивать моды.",
+    "it needs your token for Vice Mods VI": "для него нужен ваш токен Vice Mods VI"
   }
 }

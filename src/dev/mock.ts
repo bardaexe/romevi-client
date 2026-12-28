@@ -9,7 +9,7 @@
 // ?builds=none: no installed builds (with ?offline, their drive unplugged), as the Mods tab's setup panel shows it.
 // ?queue=1: a build at work with three projects waiting in the queue (bulk.rs).
 // ?autoplay=1: the launcher opened with Play on open on: the countdown to the installed Belobug.
-// ?permissionsPrompt=1: a join waits for the player's answer (online/join_prompt.rs) about one wish; =files: about files alone; =mods, =programs, =crashed: about the server's mods; =many: about everything.
+// ?permissionsPrompt=1: a join waits for the player's answer (online/join_prompt.rs) about one wish; =files: about files alone; =mods, =programs, =crashed, =token: about the server's mods; =many: about everything.
 // ?profile=larp: the second project is a larp build (its Graphics tab, with ReShade on Windows); &reshade=1 has ReShade installed.
 // ?friends=none · down, ?chat=off: friends, messages and support (mock/social.ts); ?account=signed-out: no sign-in.
 // ?devmode=1: Developer mode on (the Overview's Mods row, Source and Installed from show only then).

@@ -10,7 +10,7 @@ import { ServerPermissionRows, together } from "./server-permissions"
 const LIMIT = 536_870_912
 const state = vi.hoisted(() => ({ snap: { server_permissions: [] as ServerPermissions[], captures_running: [] as RunningCapture[], late_files_limit: 0, vice_mods_signed_in: false } }))
 vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
-vi.mock("@/state/refresh", () => ({ run: vi.fn() }))
+vi.mock("@/state/refresh", () => ({ run: vi.fn(), scheduleRefresh: vi.fn() }))
 
 const html = (text: string) => text.replaceAll("'", "&#x27;")
 const LEAF: ServerPermissions = {
@@ -57,14 +57,14 @@ it("puts the portal's answers with the server's, and lists servers that have onl
   expect(together([LEAF], null)).toHaveLength(1)
 })
 
-it("has one switch for all of a server's mods, and the way out of Vice Mods only when signed in", () => {
+it("has one switch for all of a server's mods, and adds or removes the token for Vice Mods", () => {
   const only = { ...LEAF, answers: [], files_bytes: null, mods: { count: 3, programs: 1 } }
   state.snap = { ...state.snap, server_permissions: [only], captures_running: [] }
   const markup = renderToStaticMarkup(<ServerPermissionRows />)
   expect(markup.match(/role="switch"/g)).toHaveLength(1)
   expect(markup).toContain(html(t("servers.mods.name", { count: 3 })))
   expect(markup).toContain(html(t("settings.permissions.modsPrograms", { count: 1 })))
-  expect(markup).not.toContain(t("settings.permissions.viceModsOut"))
+  expect(markup).toContain(t("settings.permissions.viceModsAdd"))
   state.snap = { ...state.snap, vice_mods_signed_in: true }
-  expect(renderToStaticMarkup(<ServerPermissionRows />)).toContain(t("settings.permissions.viceModsOut"))
+  expect(renderToStaticMarkup(<ServerPermissionRows />)).toContain(t("settings.permissions.viceModsRemove"))
 })

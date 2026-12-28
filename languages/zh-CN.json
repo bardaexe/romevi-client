@@ -1985,8 +1985,10 @@
         "modsPrograms": {
           "other": "全部一起，其中有 {count} 个程序。关闭表示一个都不允许：下次加入时会再次询问，正在那里运行的游戏会关闭。"
         },
-        "viceModsHint": "启动器已在那里为你登录，用于下载服务器的模组。",
-        "viceModsOut": "退出 Vice Mods 登录"
+        "viceModsKept": "你的令牌保存在这台电脑上，用于下载服务器的模组。“移除”会在这里删除它；你也可以在 Vice Mods VI 撤销它。",
+        "viceModsNone": "有些服务器使用来自那里的模组。ROME VI 使用你创建的令牌来下载它们。",
+        "viceModsAdd": "添加你的令牌",
+        "viceModsRemove": "移除"
       }
     },
     "shell": {
@@ -2275,6 +2277,18 @@
         "needed": "此服务器需要它的模组。",
         "crashed": "游戏在加载 {name} 后立即关闭了。要再试一次吗？",
         "again": "再试一次"
+      },
+      "viceMods": {
+        "title": "{server} 使用来自 Vice Mods VI 的模组",
+        "why": "Vice Mods VI 只向在那里有账号的人提供文件。ROME VI 使用你创建一次的令牌来下载它们。",
+        "how": "在那里登录，打开 Settings › Creator tools，创建一个只勾选 projects:read 的令牌，有效期由你选择。Vice Mods 可能会先请你接受它的条款。然后把令牌粘贴到这里。",
+        "warn": "不要勾选其他任何项：带有 versions:write 的令牌还能更改你在那里发布的模组。令牌保存在这台电脑上，只会发送给 Vice Mods VI。",
+        "ended": "Vice Mods 不再接受你上次的令牌：它已过期或被撤销。请创建新的令牌。",
+        "inGame": "请在 ROME VI 启动器窗口中操作，不要在游戏画面上操作：你在游戏画面上输入的内容会经过游戏。",
+        "field": "你的令牌",
+        "open": "打开 Vice Mods VI",
+        "save": "检查并保存",
+        "saved": "令牌已保存。"
       }
     },
     "club": {
@@ -2865,8 +2879,13 @@
     "Vice Mods no longer offers this version": "Vice Mods 不再提供此版本",
     "Vice Mods has another file than the server named": "Vice Mods 上的文件与服务器指定的不同",
     "the server does not say which file of Vice Mods it is": "服务器没有说明它是 Vice Mods 的哪个文件",
-    "Your sign-in at Vice Mods has ended. Join again.": "你在 Vice Mods 的登录已过期。请重新加入。",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "此服务器需要它的模组。请从 ROME VI 的窗口加入，它会询问你。",
-    "Not every file of this server's mods could be downloaded. Try again.": "此服务器的模组文件未能全部下载。请重试。"
+    "Not every file of this server's mods could be downloaded. Try again.": "此服务器的模组文件未能全部下载。请重试。",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "这不是 Vice Mods VI 的令牌。它以 vmpat_ 开头。",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "Vice Mods 不接受此令牌。请检查是否完整复制，以及是否已过期。",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "Vice Mods 不再接受你的令牌：它已过期或被撤销。",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "Vice Mods 的请求过多。请在 {seconds} 秒后重试。",
+    "Vice Mods does not let this token download mods.": "Vice Mods 不允许此令牌下载模组。",
+    "it needs your token for Vice Mods VI": "它需要你的 Vice Mods VI 令牌"
   }
 }

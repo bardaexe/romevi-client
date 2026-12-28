@@ -33,7 +33,7 @@ afterEach(() => {
 const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("'", "&#x27;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 const wish = (kind: Wish["kind"], what?: string, reason = "because"): Wish => ({ kind, ...(what ? { what } : {}), reasons: [{ resource: "hud", reason }], more: 0 })
 const FILES = { download_bytes: 1_932_735_283, files: 412, total_bytes: 2_469_606_195, free_bytes: 103_079_215_104 }
-const ask = (change: Partial<JoinPrompt>): JoinPrompt => ({ id: "join-1", name: "Leaf City", files: null, wishes: [], email_verified: true, restart: false, mods: null, try_again: null, late_files_limit: 536_870_912, ...change })
+const ask = (change: Partial<JoinPrompt>): JoinPrompt => ({ id: "join-1", name: "Leaf City", files: null, wishes: [], email_verified: true, restart: false, mods: null, try_again: null, vice_mods: null, late_files_limit: 536_870_912, ...change })
 const shown = (prompt: JoinPrompt): string => {
   state.snap.job.join_prompt = prompt
   return renderToStaticMarkup(<PermissionsPromptDialog />)

@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
 import { Switch } from "@/components/ui/switch"
 import { formatBytes, intlLocale, useT } from "@/i18n"
+import { ViceModsDialog } from "@/features/shared/vice-mods-token"
 import { wholeMegabytes } from "@/lib/whole-megabytes"
-import { run } from "@/state/refresh"
+import { run, scheduleRefresh } from "@/state/refresh"
 import { useStore } from "@/state/store"
 
 /** The words for each kind that is one thing; a site is named by itself. */
@@ -146,6 +147,20 @@ function useProfileShares() {
   return { shares, failed, share }
 }
 
+/** The player's token for Vice Mods: whether there is one, and adding or removing it. Never the token itself. */
+function ViceModsRow({ there }: { there: boolean }) {
+  const t = useT()
+  const [adding, setAdding] = useState(false)
+  return (
+    <Row label={t("settings.permissions.viceMods")} hint={t(there ? "settings.permissions.viceModsKept" : "settings.permissions.viceModsNone")}>
+      {there
+        ? <Button size="sm" onClick={() => void run(signOutViceMods())}>{t("settings.permissions.viceModsRemove")}</Button>
+        : <Button size="sm" onClick={() => setAdding(true)}>{t("settings.permissions.viceModsAdd")}</Button>}
+      {adding && <ViceModsDialog title={t("settings.permissions.viceMods")} ended={false} onSaved={() => { setAdding(false); scheduleRefresh() }} onCancel={() => setAdding(false)} />}
+    </Row>
+  )
+}
+
 /** The rows of Settings › General › Privacy about servers, in a Group: the recordings that run now, then every server with the player's answers, all of which can change at once, also while they play there. */
 export function ServerPermissionRows() {
   const t = useT()
@@ -167,11 +182,7 @@ export function ServerPermissionRows() {
       </section>
       {servers.map(({ entry, fields }) => <ServerCard key={entry.server} entry={entry} fields={fields} onShare={share} />)}
       {servers.length === 0 && <p className="py-3 text-secondary text-fg-3">{t("settings.permissions.none")}</p>}
-      {viceMods && (
-        <Row label={t("settings.permissions.viceMods")} hint={t("settings.permissions.viceModsHint")}>
-          <Button size="sm" onClick={() => void run(signOutViceMods())}>{t("settings.permissions.viceModsOut")}</Button>
-        </Row>
-      )}
+      <ViceModsRow there={viceMods} />
       {failed && <p className="py-3 text-secondary text-fg-3">{t("settings.permissions.portalDown")}</p>}
     </>
   )

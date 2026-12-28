@@ -507,6 +507,10 @@ nothing is asked. What has an answer is not asked again, and with nothing to ask
   it, creator, source, version, size and license, *Its page* and *Report this mod*. The files row is not shown
   beside them. The button is *Allow all and join*, in focus; with a program *Allow all and join (Risky)* (danger),
   and *Cancel* is in focus. Cancel says "This server needs its mods."
+- A server whose mods come from Vice Mods VI, with no token of the player's kept: a step of its own after the
+  yes (`vice-mods-token.tsx`): why, how to make the token, one field that hides what is typed, *Open Vice Mods
+  VI* and *Check and save*. Over the game there is no field: it says to go to the launcher's window. Settings ›
+  General › Privacy has the same form, and *Remove*.
 - A game that ended right after it loaded a program asks "The game closed right after … was loaded. Try again?",
   *Cancel* in focus.
 - Footer: *Join* (primary; it takes no press in the first second) and *Cancel* (ghost, at the start), which ends
@@ -514,7 +518,7 @@ nothing is asked. What has an answer is not asked again, and with nothing to ask
 - Up and down go from row to row, left and right along a choice, Ctrl+Enter joins; Enter on a choice never does.
 - The window comes to the front, above every other window, and flashes in the taskbar until it is
   answered. A join from Home shows it in Home, over the game, and leaves the window where it is.
-- Mock: `?permissionsPrompt=1` (one wish), `files`, `many`, `unconfirmed`, `mods`, `programs`, `crashed`.
+- Mock: `?permissionsPrompt=1` (one wish), `files`, `many`, `unconfirmed`, `mods`, `programs`, `crashed`, `token`.
 
 ![Before a join, one wish](design/screens/servers-permissions-one-windows.png)
 ![Before a join, everything at once](design/screens/servers-permissions-many-windows.png)

@@ -16,6 +16,7 @@ import { useStore } from "@/state/store"
 import { hasPrograms, ModsBlock } from "./mods-block"
 import { moveRows, PermissionRow } from "./permission-row"
 import { ServerWords } from "./server-words"
+import { ViceModsDialog } from "@/features/shared/vice-mods-token"
 
 /** Join takes no press for this long after the window comes up: a press meant for something else is no answer. */
 export const ARMED_AFTER_MS = 1000
@@ -60,7 +61,22 @@ export function sharedChoice(sites: Wish[], chosen: Record<string, PermissionCho
 export function PermissionsPromptDialog() {
   const prompt = useStore((s) => s.snap?.job.join_prompt ?? null)
   if (!prompt) return null
+  if (prompt.vice_mods) return <TokenStep key={prompt.id} prompt={prompt} ended={prompt.vice_mods === "ended"} />
   return <PermissionsDialog key={prompt.id} prompt={prompt} />
+}
+
+/** The step for the player's token for Vice Mods: the join goes on once it is saved. */
+function TokenStep({ prompt, ended }: { prompt: JoinPrompt; ended: boolean }) {
+  const t = useT()
+  const answer = async (cancel: boolean) => {
+    try {
+      await joinAnswer({ id: prompt.id, cancel, files: null, wishes: [] })
+      if (cancel) toast(t("servers.mods.needed"))
+    } catch (error) {
+      toast.error(t("servers.permissions.failed", { error: String(error) }))
+    }
+  }
+  return <ViceModsDialog title={t("servers.viceMods.title", { server: prompt.name })} ended={ended} onSaved={() => void answer(false)} onCancel={() => void answer(true)} />
 }
 
 export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {

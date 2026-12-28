@@ -107,6 +107,8 @@ match = [
     "src-tauri/src/play/install_lock.rs",
     "src/features/servers/other-mods.tsx",
     "src/features/servers/mods-block.tsx",
+    "src/features/shared/vice-mods-token.tsx",
+    "src/features/shared/vice-mods-token.test.tsx",
     "src/features/servers/other-mods.test.tsx",
     "src-tauri/src/online/quic/data.rs",
     "src-tauri/src/online/quic/failure.rs",

@@ -2006,8 +2006,10 @@
           "one": "Mind együtt, köztük {count} program. Kikapcsolva egyik sem: a következő csatlakozás újra megkérdez, és az ott futó játék bezárul.",
           "other": "Mind együtt, köztük {count} program. Kikapcsolva egyik sem: a következő csatlakozás újra megkérdez, és az ott futó játék bezárul."
         },
-        "viceModsHint": "A launcher be van ott jelentkezve helyetted, hogy letöltse a szerverek modjait.",
-        "viceModsOut": "Kijelentkezés a Vice Modsból"
+        "viceModsKept": "A tokened ezen a gépen van, hogy letölthesse a szerverek modjait. Az Eltávolítás itt törli; a Vice Mods VI-nál vissza is vonhatod.",
+        "viceModsNone": "Egyes szervereknek onnan vannak modjaik. A ROME VI egy általad létrehozott tokennel tölti le őket.",
+        "viceModsAdd": "Token hozzáadása",
+        "viceModsRemove": "Eltávolítás"
       }
     },
     "shell": {
@@ -2326,6 +2328,18 @@
         "needed": "Ennek a szervernek szüksége van a modjaira.",
         "crashed": "A játék bezárult közvetlenül a(z) {name} betöltése után. Megpróbálod újra?",
         "again": "Újra"
+      },
+      "viceMods": {
+        "title": "A(z) {server} szervernek Vice Mods VI-os modjai vannak",
+        "why": "A Vice Mods VI csak azoknak ad fájlokat, akiknek van ott fiókjuk. A ROME VI egy tokennel tölti le őket, amelyet egyszer hozol létre.",
+        "how": "Jelentkezz be ott, nyisd meg a Settings › Creator tools oldalt, és hozz létre egy tokent, amelynél csak a projects:read van bejelölve, tetszőleges érvényességgel. Lehet, hogy a Vice Mods előbb a feltételei elfogadását kéri. Ezután illeszd be ide a tokent.",
+        "warn": "Mást ne jelölj be: egy versions:write jogú token az ott közzétett modjaidat is megváltoztathatná. A token ezen a gépen marad, és csak a Vice Mods VI-hoz jut el.",
+        "ended": "A Vice Mods már nem fogadja el a legutóbbi tokenedet: lejárt vagy visszavonták. Hozz létre egy újat.",
+        "inGame": "Ezt a ROME VI launcher ablakában tedd meg, ne a játék fölött: amit a játék fölött gépelsz, az átmegy a játékon.",
+        "field": "A tokened",
+        "open": "Vice Mods VI megnyitása",
+        "save": "Ellenőrzés és mentés",
+        "saved": "Token elmentve."
       }
     },
     "club": {
@@ -2919,8 +2933,13 @@
     "Vice Mods no longer offers this version": "a Vice Mods már nem kínálja ezt a verziót",
     "Vice Mods has another file than the server named": "a Vice Modsnál más fájl van, mint amit a szerver megadott",
     "the server does not say which file of Vice Mods it is": "a szerver nem mondja meg, melyik Vice Mods-fájl az",
-    "Your sign-in at Vice Mods has ended. Join again.": "A bejelentkezésed a Vice Modsba lejárt. Csatlakozz újra.",
     "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Ennek a szervernek szüksége van a modjaira. Csatlakozz a ROME VI ablakából, amely megkérdez róluk.",
-    "Not every file of this server's mods could be downloaded. Try again.": "A szerver modjainak nem minden fájlját sikerült letölteni. Próbáld újra."
+    "Not every file of this server's mods could be downloaded. Try again.": "A szerver modjainak nem minden fájlját sikerült letölteni. Próbáld újra.",
+    "That is not a token of Vice Mods VI. It begins with vmpat_.": "Ez nem Vice Mods VI-token. Az így kezdődik: vmpat_.",
+    "Vice Mods does not accept this token. Look whether you copied all of it and whether it has expired.": "A Vice Mods nem fogadja el ezt a tokent. Nézd meg, hogy a teljes tokent másoltad-e, és nem járt-e le.",
+    "Vice Mods does not accept your token any more: it has expired or was revoked.": "A Vice Mods már nem fogadja el a tokenedet: lejárt vagy visszavonták.",
+    "Vice Mods has too many requests. Try again in {seconds} seconds.": "A Vice Mods túl sok kérést kap. Próbáld újra {seconds} másodperc múlva.",
+    "Vice Mods does not let this token download mods.": "A Vice Mods nem engedi, hogy ez a token modokat töltsön le.",
+    "it needs your token for Vice Mods VI": "ehhez a Vice Mods VI-tokenedre van szükség"
   }
 }
