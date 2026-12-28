@@ -192,6 +192,19 @@ impl ProcessProbe {
     pub(crate) fn peak(&self) -> ProcessPeak {
         self.peak
     }
+
+    /// The processes of the game's tree the samples saw (Windows; elsewhere none): the game a
+    /// start script runs is one of them.
+    pub(crate) fn processes(&self) -> Vec<u32> {
+        #[cfg(windows)]
+        {
+            self.inner.seen.clone()
+        }
+        #[cfg(not(windows))]
+        {
+            Vec::new()
+        }
+    }
 }
 
 /// The processes started by `root`, directly or not, from (pid, parent pid) pairs; `root` first.

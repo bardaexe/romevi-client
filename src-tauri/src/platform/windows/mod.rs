@@ -4,6 +4,7 @@
 //! Windows: console hiding, `taskkill`/`tasklist`, drive letters, `fsutil`.
 //!
 //! - [`build_tools`]: Visual Studio's build tools and the Windows SDK.
+//! - [`fault_event`]: Windows' note of a program that faulted, from its Application log.
 //! - [`files`]: files, junctions and drives.
 //! - [`gpu`]: the per-program GPU choice in the registry.
 //! - [`network`]: this PC's own connection.
@@ -13,6 +14,7 @@
 //! - [`shell`]: links, the screen, the console, the registry.
 
 pub(crate) mod build_tools;
+pub(crate) mod fault_event;
 pub(crate) mod files;
 pub(crate) mod gpu;
 pub(crate) mod jobs;
@@ -23,6 +25,7 @@ pub(crate) mod process;
 pub(crate) mod shell;
 
 pub(crate) use build_tools::*;
+pub(crate) use fault_event::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;
 pub(crate) use jobs::*;

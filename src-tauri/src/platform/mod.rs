@@ -12,6 +12,7 @@
 //!
 //! - [`audio`]: the microphones and speakers Settings › Voice offers.
 //! - [`build_tools`]: Git's certificates and Visual Studio's build tools.
+//! - [`fault_event`]: Windows' own note of a program that faulted.
 //! - [`files`]: links, free space, where games are found, program kinds.
 //! - [`gpu`]: the graphics card and the per-program GPU choice.
 //! - [`ipc`]: the game's private pipe and Discord's IPC.
@@ -22,6 +23,7 @@
 
 pub(crate) mod audio;
 pub(crate) mod build_tools;
+pub(crate) mod fault_event;
 pub(crate) mod files;
 pub(crate) mod gpu;
 pub(crate) mod ipc;
@@ -32,6 +34,7 @@ pub(crate) mod window;
 
 pub(crate) use audio::*;
 pub(crate) use build_tools::*;
+pub(crate) use fault_event::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;
 pub(crate) use ipc::*;

@@ -93,9 +93,13 @@ pub(crate) fn read<J: JobParts>(
     })
 }
 
+/// How a waited-for program ended: its status, its memory's peak, and its processes (the
+/// program's own first, then those it started that a sample saw).
+pub(crate) type Waited = (Result<ExitStatus, String>, ProcessPeak, Vec<u32>);
+
 /// Waits for `child`. With `sample` (a Play's game, not through a Mac runner, whose process is
 /// not the game's) its memory is sampled about every 2 s, and once more after it exited.
-pub(crate) fn wait(child: &mut Child, sample: bool) -> (Result<ExitStatus, String>, ProcessPeak) {
+pub(crate) fn wait(child: &mut Child, sample: bool) -> Waited {
     let sampler = sample.then(|| {
         let done = Arc::new(AtomicBool::new(false));
         let pid = child.id();
@@ -113,19 +117,22 @@ pub(crate) fn wait(child: &mut Child, sample: bool) -> (Result<ExitStatus, Strin
                     }
                 }
                 probe.sample();
-                probe.peak()
+                (probe.peak(), probe.processes())
             })
         };
         (done, thread)
     });
     let status = child.wait().map_err(|e| e.to_string());
-    let peak = sampler
+    let (peak, mut processes) = sampler
         .and_then(|(done, thread)| {
             done.store(true, Ordering::Relaxed);
             thread.join().ok()
         })
         .unwrap_or_default();
-    (status, peak)
+    if !processes.contains(&child.id()) {
+        processes.insert(0, child.id());
+    }
+    (status, peak, processes)
 }
 
 /// Notes the job's program, so Stop can end it. A Stop pressed while it was starting found no
