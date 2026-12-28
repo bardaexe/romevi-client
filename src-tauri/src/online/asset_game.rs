@@ -136,6 +136,8 @@ fn may_take(
 
 /// The answer to `assets-consent` from the game on the server `key`, named `name`.
 pub(crate) fn consent(key: &str, name: &str, question: &Question) -> Value {
+    // The yes to a server's mods is one to its files too, as both are in one list.
+    let with_mods = super::server_mods::are_ready(key);
     let refused_for_good = asset_consent::remembered(key).is_some_and(|kept| !kept.allow);
     let late = takes_late_files(key);
     let visit = {
@@ -145,7 +147,7 @@ pub(crate) fn consent(key: &str, name: &str, question: &Question) -> Value {
         *visit
     };
     let may = may_take(choice(), refused_for_good, late, &visit, question);
-    let decision = if may {
+    let decision = if may || with_mods {
         Decision::Download
     } else {
         Decision::Without

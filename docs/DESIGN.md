@@ -500,15 +500,21 @@ nothing is asked. What has an answer is not asked again, and with nothing to ask
   time*, *Allow for this server*. Profile fields have no *Only this time*: what a server got cannot be taken back.
 - The server's words stand in a quote (`border-s-2 border-line`) under "The server says": the resource, then its
   reason, as plain text, never a link, at most four and "and n more resources".
-- **Nothing is allowed beforehand**: every row starts on *Don't allow*. The files row starts on nothing, and
-  *Join* waits for it ("Choose what to do about the files first."). There is no button that allows everything;
-  only the sites share one choice, and opened each has its own.
+- Rows start on *Don't allow*, but for the sites on the web (*Allow for this server*) and the files (*Always
+  download for this server*). The sites share one choice, and opened each has its own.
+- **The server's mods** come first and are one thing, allowed all together or not at all (`mods-block.tsx`):
+  programs in a `border-warn` box under one plain warning, then the files; each with its name, what is new about
+  it, creator, source, version, size and license, *Its page* and *Report this mod*. The files row is not shown
+  beside them. The button is *Allow all and join*, in focus; with a program *Allow all and join (Risky)* (danger),
+  and *Cancel* is in focus. Cancel says "This server needs its mods."
+- A game that ended right after it loaded a program asks "The game closed right after … was loaded. Try again?",
+  *Cancel* in focus.
 - Footer: *Join* (primary; it takes no press in the first second) and *Cancel* (ghost, at the start), which ends
   the join and keeps nothing, as closing does. No time limit; Stop on the job cancels too.
 - Up and down go from row to row, left and right along a choice, Ctrl+Enter joins; Enter on a choice never does.
 - The window comes to the front, above every other window, and flashes in the taskbar until it is
   answered. A join from Home shows it in Home, over the game, and leaves the window where it is.
-- Mock: `?permissionsPrompt=1` (one wish), `files`, `many`, `unconfirmed`.
+- Mock: `?permissionsPrompt=1` (one wish), `files`, `many`, `unconfirmed`, `mods`, `programs`, `crashed`.
 
 ![Before a join, one wish](design/screens/servers-permissions-one-windows.png)
 ![Before a join, everything at once](design/screens/servers-permissions-many-windows.png)

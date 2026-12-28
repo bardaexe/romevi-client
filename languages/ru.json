@@ -2044,7 +2044,16 @@
         "noScreenshot": "Ни разу не делал",
         "lateFiles": "{used} из {limit} за этот визит",
         "onPortal": "Хранится на портале. Полученное сервером нельзя вернуть.",
-        "portalDown": "Не удалось прочитать с портала ответы вашего профиля."
+        "portalDown": "Не удалось прочитать с портала ответы вашего профиля.",
+        "mods": "Все вместе. Выключено — значит ни одного: при следующем входе вас спросят снова.",
+        "modsPrograms": {
+          "one": "Все вместе, среди них {count} программа. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется.",
+          "few": "Все вместе, среди них {count} программы. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется.",
+          "many": "Все вместе, среди них {count} программ. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется.",
+          "other": "Все вместе, среди них {count} программы. Выключено — значит ни одного: при следующем входе вас спросят снова, а игра на этом сервере закроется."
+        },
+        "viceModsHint": "Лаунчер вошёл туда от вашего имени, чтобы скачивать моды серверов.",
+        "viceModsOut": "Выйти из Vice Mods"
       }
     },
     "shell": {
@@ -2311,12 +2320,10 @@
         "filesSize": "{size} (файлов: {files})",
         "filesTotal": "Все файлы этого сервера",
         "filesFree": "Свободно на этом диске",
-        "filesMeans": "Это текстуры, модели и файлы карты. Каждый файл проверяется, прежде чем игра его использует, и ни один сервер не может присылать программы. Без них там, где у сервера своё, вы видите обычное из игры.",
         "filesNoRoom": "На этом диске для них нет места. Освободите место или войдите без них.",
         "filesWithout": "Войти без них",
         "filesOnce": "Скачать в этот раз",
         "filesAlways": "Всегда скачивать для этого сервера",
-        "filesFirst": "Сначала выберите, что делать с файлами.",
         "microphone": "Записывать ваш микрофон",
         "microphoneMeans": "Сервер может записывать то, что слышит ваш микрофон, пока вы там играете, а ваш голос может попасть в записи игры других игроков.",
         "screen": "Записывать картинку и звук вашей игры",
@@ -2341,12 +2348,40 @@
         },
         "sitesMeans": "Страницы и радио сервера могут обращаться к этим сайтам. Каждый сайт видит ваш IP-адрес и то, что ему отправляют страницы.",
         "sitesShow": "Показать сайты",
-        "sitesHide": "Скрыть сайты"
+        "sitesHide": "Скрыть сайты",
+        "filesChecked": "Это текстуры, модели и файлы карты. Каждый файл проверяется, прежде чем игра его использует, и ни один из них не программа. Без них там, где у сервера своё, вы видите обычное из игры."
       },
       "leaveStory": {
         "title": "Войти на {server}?",
         "text": "Ваша история останется на последнем сохранении. Всё несохранённое будет потеряно.",
         "confirm": "Войти"
+      },
+      "mods": {
+        "name": {
+          "one": "Моды этого сервера ({count})",
+          "few": "Моды этого сервера ({count})",
+          "many": "Моды этого сервера ({count})",
+          "other": "Моды этого сервера ({count})"
+        },
+        "lead": "Без его модов войти нельзя. Всё остальное ниже можно не разрешать. Каждый ответ можно позже изменить в «Настройки → Общие → Приватность».",
+        "together": "Здесь все играют с одними и теми же модами. Вы разрешаете их все вместе или не входите. До вашего разрешения ничего не скачивается.",
+        "programs": "Программы",
+        "programsWarn": "Программы работают на вашем ПК со всеми вашими правами: они могут читать, менять и отправлять ваши файлы, пароли и учётные записи. ROME VI не может проверить, что они безопасны.",
+        "files": "Файлы для игры",
+        "filesMeans": "Модели, текстуры и файлы карты; каждый проверяется, прежде чем игра его использует. Их новые версии приходят без повторного вопроса.",
+        "own": "от владельца сервера",
+        "new": "Новый",
+        "changed": "Изменился с вашего последнего визита",
+        "page": "Его страница",
+        "report": "Пожаловаться на мод",
+        "download": "Скачать: {size}",
+        "free": "Свободно на этом диске: {size}",
+        "noRoom": "На этом диске для них нет места. Сначала освободите место.",
+        "join": "Разрешить все и войти",
+        "joinRisky": "Разрешить все и войти (рискованно)",
+        "needed": "Этому серверу нужны его моды.",
+        "crashed": "Игра закрылась сразу после загрузки {name}. Попробовать ещё раз?",
+        "again": "Попробовать ещё раз"
       }
     },
     "club": {
@@ -2909,6 +2944,39 @@
     "Downloading the server's assets ({size})": "Скачивание файлов сервера ({size})",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "Этот сервер работает на другой версии ROME VI, и войти на него с этим лаунчером нельзя.",
     "The ROME VI portal does not know this server.": "Портал ROME VI не знает этот сервер.",
-    "That is not a permission.": "Это не разрешение."
+    "That is not a permission.": "Это не разрешение.",
+    "its address leads to a place ROME VI does not download mods from": "его адрес ведёт туда, откуда ROME VI не скачивает моды",
+    "the site answered {status}": "сайт ответил {status}",
+    "ROME VI blocked it": "ROME VI его заблокировал",
+    "Vice Mods does not let ROME VI download for players yet": "Vice Mods пока не разрешает ROME VI скачивать для игроков",
+    "The mod {name} is blocked on every server: {why}": "Мод {name} заблокирован на всех серверах: {why}",
+    "The list of blocked mods cannot be read right now.": "Список заблокированных модов сейчас нельзя прочитать.",
+    "This server's mod {name} cannot be downloaded: {why}": "Мод {name} этого сервера нельзя скачать: {why}",
+    "the files in it are not the ones the server named": "файлы в нём не те, что назвал сервер",
+    "the download ended by itself": "загрузка прервалась сама",
+    "the server does not hand it out": "сервер его не отдаёт",
+    "The server's list of mods is not valid.": "Список модов сервера неверен.",
+    "This server's mods have programs in them, which run on Windows only.": "Среди модов этого сервера есть программы, а они работают только в Windows.",
+    "There is not enough free space for this server's mods on the drive they go to.": "На диске, куда они сохраняются, не хватает места для модов этого сервера.",
+    "This server changed its mods. Join it again from ROME VI.": "Этот сервер изменил свои моды. Войдите на него снова из ROME VI.",
+    "You took back your yes to this server's mods.": "Вы отозвали разрешение на моды этого сервера.",
+    "it is not the file the server named": "это не тот файл, который назвал сервер",
+    "the virus scanner on this PC says that it is harmful": "антивирус на этом ПК считает его вредоносным",
+    "ROME VI cannot load its files yet ({what})": "ROME VI пока не умеет загружать его файлы ({what})",
+    "Could not start the sign-in.": "Не удалось начать вход.",
+    "Vice Mods answered {status}.": "Vice Mods ответил {status}.",
+    "Vice Mods cannot be reached right now.": "Vice Mods сейчас недоступен.",
+    "Vice Mods did not sign you in. Try again.": "Vice Mods не выполнил вход. Попробуйте ещё раз.",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "Вы не вошли в Vice Mods, поэтому моды оттуда нельзя скачать.",
+    "Could not start the sign-in: {error}": "Не удалось начать вход: {error}",
+    "The sign-in timed out. Try again.": "Вход занял слишком много времени. Попробуйте ещё раз.",
+    "Vice Mods shows it only to accounts that allow mature content": "Vice Mods показывает его только учётным записям, где разрешён контент для взрослых",
+    "Vice Mods took this file back": "Vice Mods отозвал этот файл",
+    "Vice Mods no longer offers this version": "Vice Mods больше не предлагает эту версию",
+    "Vice Mods has another file than the server named": "у Vice Mods другой файл, не тот, что назвал сервер",
+    "the server does not say which file of Vice Mods it is": "сервер не говорит, какой это файл на Vice Mods",
+    "Your sign-in at Vice Mods has ended. Join again.": "Ваш вход в Vice Mods истёк. Войдите на сервер снова.",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Этому серверу нужны его моды. Войдите из окна ROME VI: оно спросит вас о них.",
+    "Not every file of this server's mods could be downloaded. Try again.": "Не все файлы модов этого сервера удалось скачать. Попробуйте ещё раз."
   }
 }

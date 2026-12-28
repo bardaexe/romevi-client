@@ -11,7 +11,8 @@
 //! `LoadLibrary`, so the folder is a Windows one; elsewhere there is none.
 //!
 //! A mod is native code run inside the game with the player's rights. The launcher only moves
-//! files: it never downloads a mod, and it never runs one itself.
+//! files here: it never runs a mod itself, and what it downloads for a server ([`crate::online::server_mods`])
+//! never goes into this folder.
 //!
 //! - [`reshade`]: ReShade, offered on a larp build's Graphics tab.
 //! - [`reshade_depth`]: ReShade without the depth buffer beside the anti-cheat.

@@ -126,3 +126,8 @@ export function forgetServer(server: string): Promise<null> {
 export function endCapture(server: string, id: number): Promise<null> {
   return act({ area: "settings", type: "end_capture", server, id })
 }
+
+/** Signs the launcher out of Vice Mods, where it downloads servers' mods for the player. */
+export function signOutViceMods(): Promise<null> {
+  return act({ area: "settings", type: "sign_out_vice_mods" })
+}

@@ -70,6 +70,7 @@ export type SettingsAction =
   | { type: "set_discord_server"; value: boolean }
   | { type: "accept_telemetry_notice" }
   | { type: "change_permission"; server: string; kind: string; what?: string; allow: boolean }
+  | { type: "sign_out_vice_mods" }
   | { type: "take_permission_back"; server: string; kind: string; what?: string }
   | { type: "forget_server"; server: string }
   | { type: "end_capture"; server: string; id: number }

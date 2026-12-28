@@ -3,7 +3,7 @@
 
 // What servers may do, in the mock: a join's question of each size, and the answers in Settings.
 
-import type { JoinPrompt, ProfileShares, ServerPermissions, Wish } from "@/api/types/permissions"
+import type { JoinPrompt, ProfileShares, ServerMod, ServerPermissions, Wish } from "@/api/types/permissions"
 
 const VICE = "0193b7d2-aaaa-7000-8000-000000000001"
 const LATE_FILES_LIMIT = 512 * 1024 * 1024
@@ -21,11 +21,24 @@ const EVERYTHING: Wish[] = [
   ...["cdn.example.com", "radio.example.net", "maps.example.org"].map((site) => wish("site", "hud", "Pictures and the radio stream", { what: `https://${site}` })),
 ]
 
-/** The question before a join: `1` one wish, `files` only files, `restart` a restart alone, `many` everything at once. */
+const mod = (name: string, change: Partial<ServerMod>): ServerMod => {
+  const id = name.toLowerCase().replaceAll(" ", "-")
+  return { id, name, version: "1.4.0", creator: "example-maker", license: "MIT", source: "github", page: "https://github.com/example/mod", program: false, size: 18_874_368, news: "new", report: "https://portal.romevi.net/report-mod", ...change }
+}
+const BENCHES = [mod("Better benches", {}), mod("Neon signs", { source: "own", license: "", page: "", news: null, size: 73_400_320 })]
+const MODS = { list: BENCHES, download_bytes: 92_274_688, free_bytes: 103_079_215_104 }
+const PROGRAMS = { ...MODS, list: [mod("Trainer menu", { program: true, news: "changed", version: "2.0", size: 4_194_304 }), ...BENCHES] }
+
+/** The question before a join: `1` one wish, `files` only files, `restart` a restart alone, `many` everything at once,
+ * `mods` the server's mods, `programs` with a program among them, `crashed` one that ended the game. */
 export function joinPrompt(which: string | null): JoinPrompt | null {
   if (!which) return null
+  const alone: JoinPrompt = { id: "join-1", restart: false, name: "Vice Roleplay", files: null, wishes: [], email_verified: true, mods: null, try_again: null, late_files_limit: LATE_FILES_LIMIT }
+  if (which === "mods") return { ...alone, mods: MODS }
+  if (which === "programs") return { ...alone, mods: PROGRAMS, wishes: EVERYTHING.filter((one) => one.kind === "site" || one.kind === "screenshots") }
+  if (which === "crashed") return { ...alone, try_again: "Trainer menu" }
   const wishes = which === "many" ? EVERYTHING : which === "files" || which === "restart" ? [] : [MICROPHONE]
-  return { id: "join-1", restart: which === "restart", name: "Vice Roleplay", files: which === "1" || which === "restart" ? null : FILES, wishes, email_verified: which !== "unconfirmed", late_files_limit: LATE_FILES_LIMIT }
+  return { ...alone, restart: which === "restart", files: which === "1" || which === "restart" ? null : FILES, wishes, email_verified: which !== "unconfirmed" }
 }
 
 export const SAMPLE_PERMISSIONS: ServerPermissions[] = [
@@ -40,6 +53,7 @@ export const SAMPLE_PERMISSIONS: ServerPermissions[] = [
       { kind: "site", what: "https://tracker.example.net", allowed: false, visit: false },
     ],
     files_bytes: 2_469_606_195,
+    mods: { count: 3, programs: 1 },
     last_screenshot: 1_798_200_000,
     late_files_bytes: 41_943_040,
   },

@@ -120,6 +120,11 @@ pub(crate) fn ask<J: JobParts>(
                 crate::online::asset_download::size_text(files.total),
             ));
         }
+        for one in question.mods.iter().flat_map(|asked| &asked.set.mods) {
+            let what = if one.program { "program" } else { "files" };
+            let line = format!("The server's mod: {} {} ({what})", one.name, one.version);
+            state.log.push(line);
+        }
         for wish in &question.wishes {
             let what = wish.permission.what.as_deref().unwrap_or_default();
             let line = format!("The server asks for: {} {what}", wish.permission.kind);

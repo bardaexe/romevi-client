@@ -3,6 +3,7 @@
 
 //! Windows: console hiding, `taskkill`/`tasklist`, drive letters, `fsutil`.
 //!
+//! - [`antimalware`]: the installed virus scanner (AMSI).
 //! - [`build_tools`]: Visual Studio's build tools and the Windows SDK.
 //! - [`files`]: files, junctions and drives.
 //! - [`gpu`]: the per-program GPU choice in the registry.
@@ -12,6 +13,7 @@
 //! - [`process`]: consoles, elevation, `taskkill`/`tasklist`, process trees.
 //! - [`shell`]: links, the screen, the console, the registry.
 
+pub(crate) mod antimalware;
 pub(crate) mod build_tools;
 pub(crate) mod files;
 pub(crate) mod gpu;
@@ -22,6 +24,7 @@ pub(crate) mod priority;
 pub(crate) mod process;
 pub(crate) mod shell;
 
+pub(crate) use antimalware::*;
 pub(crate) use build_tools::*;
 pub(crate) use files::*;
 pub(crate) use gpu::*;

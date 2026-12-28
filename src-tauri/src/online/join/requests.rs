@@ -10,7 +10,8 @@
 //! `permissions` tells the game what its server may do now, as the player answered before the join
 //! ([`crate::online::permissions`]), and `assets-consent` whether it may take the server's files
 //! ([`crate::online::asset_game`]). Neither ever asks the player. `capture-taken` says that the server just
-//! took a screenshot, `capture-running` which recordings run ([`crate::online::running_captures`]).
+//! took a screenshot, `capture-running` which recordings run ([`crate::online::running_captures`]), and
+//! `mods` hands the game its server's programs ([`crate::online::server_mods`]).
 //!
 //! A request that names no server belongs to one all the same. A `join` and its `punch` go to the
 //! link's target, which a queued switch replaces at once. Telemetry tokens and the answers about
@@ -98,6 +99,11 @@ pub(super) enum GameRequest {
     },
     /// What the server the game is on may do now (permissions.rs), asked every two seconds.
     Permissions,
+    /// The programs of the server this game was started for, one at a time (server_mods).
+    Mods {
+        #[serde(default)]
+        at: usize,
+    },
     /// Whether the game may take the server's files it lacks now (asset_game.rs).
     AssetsConsent(crate::online::asset_game::Question),
     /// Every recording of the player that runs now (running_captures.rs); none when the last ended.
@@ -196,6 +202,10 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             let (key, name) = playing_on(shared);
             Ok(crate::online::permissions::for_the_game(&key, &name))
         }
+        GameRequest::Mods { at } => Ok(crate::online::server_mods::for_the_game(
+            &shared.target(),
+            at,
+        )),
         GameRequest::AssetsConsent(question) => {
             let (key, name) = playing_on(shared);
             Ok(crate::online::asset_game::consent(&key, &name, &question))
@@ -338,6 +348,9 @@ fn join(shared: &LinkShared, address: &str, protocol: Option<&str>) -> Result<Va
         target.punch.as_deref(),
     );
     let joined = (shared.join)(resolve(address)?, id, pinned, protocol, stun).map_err(refused)?;
+    let key = sites::key(&target.server_id, &target.server);
+    let speaks = protocol.unwrap_or(&joined.protocol);
+    crate::online::server_mods::confirm(key, &joined, speaks)?;
     // A game that joins is on this server from now on, whatever it told of a switch.
     shared.now_on(&target);
     // A key the portal named for the next join (the game joins again after a server restart);

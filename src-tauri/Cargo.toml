@@ -44,6 +44,9 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["std"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
 # A server's streamed assets (online/assets.rs): the hash every file is kept and checked under.
 blake3 = { version = "1", features = ["pure"] }
+# What a server's mod holds (online/server_mods/judge): a package's entries, bounded, and its refusals.
+flate2 = "1"
+thiserror = "2"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
@@ -60,7 +63,7 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "rin
 [target.'cfg(windows)'.dependencies]
 # The icon near the clock while ROME VI runs beside a game another launcher started.
 tauri = { version = "2", features = ["tray-icon"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Time", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Registry", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Authorization", "Win32_System_Environment", "Win32_System_JobObjects", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_Antimalware", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Time", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Registry", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_IO", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Authorization", "Win32_System_Environment", "Win32_System_JobObjects", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 
 # Direct3D 12 feature queries (platform/d3d12.rs): windows-sys has no COM interfaces.
 # The microphones and speakers of Settings › Voice (platform/audio.rs).

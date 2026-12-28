@@ -3591,6 +3591,7 @@ version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
+ "flate2",
  "if-addrs",
  "quinn",
  "rcgen",
@@ -3609,6 +3610,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
+ "thiserror 2.0.21",
  "tokio",
  "ureq",
  "url",

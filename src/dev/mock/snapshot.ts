@@ -319,7 +319,7 @@ export function snapshot(): Snapshot {
     system,
     autoplay: state.autoplay,
     server_permissions: state.serverPermissions,
-    late_files_limit: LATE_FILES_LIMIT,
+    late_files_limit: LATE_FILES_LIMIT, vice_mods_signed_in: state.viceModsSignedIn,
     captures_running: state.capturesRunning,
   }
 }

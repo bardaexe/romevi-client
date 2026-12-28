@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { ChevronDown } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { joinAnswer } from "@/api/play"
 import type { FilesChoice, JoinPrompt, PermissionChoice, Wish, WishAnswer } from "@/api/types/permissions"
@@ -13,6 +13,7 @@ import { formatBytes, formatNumber, useT } from "@/i18n"
 import { wholeMegabytes } from "@/lib/whole-megabytes"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/state/store"
+import { hasPrograms, ModsBlock } from "./mods-block"
 import { moveRows, PermissionRow } from "./permission-row"
 import { ServerWords } from "./server-words"
 
@@ -33,23 +34,28 @@ type RowName = keyof typeof ROWS
 /** A wish's name here: its kind, or which one of it. */
 const nameOf = (wish: Wish): string => wish.what ?? wish.kind
 
-/** The answers sent for `wishes`: a no where the player chose nothing, and none for what cannot be given. */
+/** What a wish starts on: the web is allowed, as servers' pages and radio live there; everything else is not. */
+const preset = (wish: Wish): PermissionChoice => (wish.kind === "site" ? "allow" : "refuse")
+const choiceOf = (wish: Wish, chosen: Record<string, PermissionChoice>): PermissionChoice => chosen[nameOf(wish)] ?? preset(wish)
+
+/** The answers sent for `wishes`: the preset where the player chose nothing, and none for what cannot be given. */
 export function answersFor(prompt: JoinPrompt, chosen: Record<string, PermissionChoice>): WishAnswer[] {
   return prompt.wishes
     .filter((wish) => wish.what !== "email" || prompt.email_verified)
-    .map((wish) => ({ kind: wish.kind, ...(wish.what ? { what: wish.what } : {}), choice: chosen[nameOf(wish)] ?? "refuse" }))
+    .map((wish) => ({ kind: wish.kind, ...(wish.what ? { what: wish.what } : {}), choice: choiceOf(wish, chosen) }))
 }
 
 /** The one choice `sites` share, or null when they differ. */
 export function sharedChoice(sites: Wish[], chosen: Record<string, PermissionChoice>): PermissionChoice | null {
-  const choices = new Set(sites.map((site) => chosen[nameOf(site)] ?? "refuse"))
+  const choices = new Set(sites.map((site) => choiceOf(site, chosen)))
   return choices.size === 1 ? [...choices][0] : null
 }
 
 /**
  * The one window before a join (src-tauri/src/online/join_prompt.rs): the files to download, and everything
- * the server asks the player to allow, each on its own. Nothing is chosen as allowed beforehand, and no
- * button allows everything. While the player plays nothing is asked.
+ * the server asks the player to allow, each on its own. The web and the server's files are allowed beforehand,
+ * nothing else is. The server's mods are one thing: joining allows all of them, Cancel none, and with programs
+ * among them the focus is on Cancel. While the player plays nothing is asked.
  */
 export function PermissionsPromptDialog() {
   const prompt = useStore((s) => s.snap?.job.join_prompt ?? null)
@@ -59,7 +65,7 @@ export function PermissionsPromptDialog() {
 
 export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const t = useT()
-  const [files, setFiles] = useState<FilesChoice | null>(null)
+  const [files, setFiles] = useState<FilesChoice | null>(prompt.files && "always")
   const [chosen, setChosen] = useState<Record<string, PermissionChoice>>({})
   const [busy, setBusy] = useState(false)
   const [armed, setArmed] = useState(false)
@@ -68,11 +74,21 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
     return () => clearTimeout(timer)
   }, [])
 
-  const ready = armed && !busy && (prompt.files === null || files !== null)
+  const risky = hasPrograms(prompt) || prompt.try_again !== null
+  const cancelButton = useCallback((button: HTMLButtonElement | null) => { if (risky) button?.focus() }, [risky])
+  const joinButton = useRef<HTMLButtonElement>(null)
+  const joinFirst = prompt.mods !== null && !risky
+  // It takes the focus once it takes a press, unless the player is at something else by then.
+  useEffect(() => {
+    if (armed && joinFirst && !document.activeElement?.closest("button, a, input")) joinButton.current?.focus()
+  }, [armed, joinFirst])
+
+  const ready = armed && !busy
   const send = async (cancel: boolean) => {
     setBusy(true)
     try {
       await joinAnswer(cancel ? { id: prompt.id, cancel, files: null, wishes: [] } : { id: prompt.id, cancel, files, wishes: answersFor(prompt, chosen) })
+      if (cancel && prompt.mods) toast(t("servers.mods.needed"))
     } catch (error) {
       toast.error(t("servers.permissions.failed", { error: String(error) }))
       setBusy(false)
@@ -81,7 +97,16 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const choose = (wishes: Wish[], choice: PermissionChoice) => setChosen((now) => ({ ...now, ...Object.fromEntries(wishes.map((wish) => [nameOf(wish), choice])) }))
   const rows = prompt.wishes.filter((wish) => nameOf(wish) in ROWS)
   const sites = prompt.wishes.filter((wish) => wish.kind === "site")
-  const asks = prompt.files !== null || prompt.wishes.length > 0
+  const asks = prompt.files !== null || prompt.mods !== null || prompt.wishes.length > 0
+  const title = () => {
+    if (prompt.try_again !== null) return t("servers.mods.crashed", { name: prompt.try_again })
+    return t(asks ? "servers.permissions.title" : "servers.permissions.titleRestart", { server: prompt.name })
+  }
+  const joinText = () => {
+    if (prompt.mods) return t(risky ? "servers.mods.joinRisky" : "servers.mods.join")
+    if (prompt.try_again !== null) return t("servers.mods.again")
+    return t(prompt.restart ? "servers.permissions.restartJoin" : "servers.permissions.join")
+  }
 
   return (
     <Dialog
@@ -89,16 +114,15 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
       onOpenChange={(open) => !open && !busy && void send(true)}
       className="w-[min(680px,calc(100vw-48px))]"
       eyebrow={t("servers.permissions.eyebrow")}
-      title={t(asks ? "servers.permissions.title" : "servers.permissions.titleRestart", { server: prompt.name })}
-      description={prompt.wishes.length > 0 ? t("servers.permissions.lead") : undefined}
+      title={title()}
+      description={prompt.wishes.length > 0 ? t(prompt.mods ? "servers.mods.lead" : "servers.permissions.lead") : undefined}
       footer={
         <>
-          <Button variant="primary" disabled={!ready} onClick={() => void send(false)}>
+          <Button ref={joinButton} variant={risky ? "danger" : "primary"} disabled={!ready} onClick={() => void send(false)}>
             {busy && <Spinner />}
-            {prompt.restart ? t("servers.permissions.restartJoin") : t("servers.permissions.join")}
+            {joinText()}
           </Button>
-          {prompt.files !== null && files === null && <span className="text-secondary text-fg-3">{t("servers.permissions.filesFirst")}</span>}
-          <Button variant="ghost" className="me-auto" disabled={busy} onClick={() => void send(true)}>{t("servers.permissions.cancel")}</Button>
+          <Button ref={cancelButton} variant={risky ? "secondary" : "ghost"} className="me-auto" disabled={busy} onClick={() => void send(true)}>{t("servers.permissions.cancel")}</Button>
         </>
       }
     >
@@ -110,9 +134,10 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
           else moveRows(event)
         }}
       >
+        {prompt.mods && <ModsBlock mods={prompt.mods} />}
         {prompt.files && <FilesRow files={prompt.files} value={files} onChange={setFiles} />}
         {rows.map((wish, index) => (
-          <WishRow key={nameOf(wish)} wish={wish} prompt={prompt} first={!prompt.files && index === 0} value={chosen[nameOf(wish)] ?? "refuse"} onChange={(choice) => choose([wish], choice)} />
+          <WishRow key={nameOf(wish)} wish={wish} prompt={prompt} first={!prompt.files && index === 0} value={choiceOf(wish, chosen)} onChange={(choice) => choose([wish], choice)} />
         ))}
         {sites.length > 0 && <SitesRow sites={sites} chosen={chosen} first={!prompt.files && rows.length === 0} onChange={choose} />}
       </div>
@@ -130,7 +155,7 @@ function SizeLine({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** The files of this join. Nothing is chosen beforehand, and Join waits for it. */
+/** The files of this join: always, unless the player chooses otherwise. */
 function FilesRow({ files, value, onChange }: { files: NonNullable<JoinPrompt["files"]>; value: FilesChoice | null; onChange(choice: FilesChoice): void }) {
   const t = useT()
   const options = [
@@ -155,7 +180,7 @@ function FilesRow({ files, value, onChange }: { files: NonNullable<JoinPrompt["f
       options={options}
       onChange={onChange}
     >
-      <p className="mt-1 text-caption text-fg-3">{t("servers.permissions.filesMeans")}</p>
+      <p className="mt-1 text-caption text-fg-3">{t("servers.permissions.filesChecked")}</p>
     </PermissionRow>
   )
 }
@@ -211,7 +236,7 @@ function SitesRow({ sites, chosen, first, onChange }: { sites: Wish[]; chosen: R
         </button>
       </PermissionRow>
       {open && sites.map((site) => (
-        <PermissionRow key={site.what} name={(site.what ?? "").replace("https://", "")} means={null} value={chosen[nameOf(site)] ?? "refuse"} options={choices} onChange={(choice) => onChange([site], choice)}>
+        <PermissionRow key={site.what} name={(site.what ?? "").replace("https://", "")} means={null} value={choiceOf(site, chosen)} options={choices} onChange={(choice) => onChange([site], choice)}>
           <ServerWords wish={site} />
         </PermissionRow>
       ))}

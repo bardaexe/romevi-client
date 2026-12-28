@@ -103,6 +103,15 @@ pub(crate) fn over(
     settle(&mut line, &files, home, allowed, yes, player)
 }
 
+/// An error while files of the server are still missing: on one with mods the game does without none.
+pub(crate) fn whole(joined: &Joined, protocol: &str, home: &Path) -> Result<(), String> {
+    let files = index(joined, protocol)?.map_or_else(Vec::new, |(files, _)| files);
+    if Cache::new(home).missing(&files) == 0 {
+        return Ok(());
+    }
+    Err(msg_str!("Not every file of this server's mods could be downloaded. Try again.").into())
+}
+
 /// What the player is told, and nothing else.
 fn said(line: String) -> Prepared {
     Prepared {

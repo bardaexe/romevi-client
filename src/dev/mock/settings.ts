@@ -24,7 +24,12 @@ export async function actSettings(action: Action): Promise<unknown> {
         ? entry
         : action.kind === "files"
           ? { ...entry, files_bytes: null }
+          : action.kind === "mods"
+          ? { ...entry, mods: null }
           : { ...entry, answers: entry.answers.map((answer) => (answer.kind === action.kind && answer.what === action.what ? { ...answer, allowed: action.allow, visit: false } : answer)) })
+      break
+    case "sign_out_vice_mods":
+      state.viceModsSignedIn = false
       break
     case "take_permission_back":
       state.serverPermissions = state.serverPermissions.map((entry) => entry.server !== action.server

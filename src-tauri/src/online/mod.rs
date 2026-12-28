@@ -40,6 +40,8 @@
 //!   asks for, [`join_prompt`] the one question about it all, [`profile_shares`] the answers the portal keeps.
 //! - [`remembered`]: the last known server list, friends and messages, shown before the portal
 //!   answers.
+//! - [`server_mods`]: the mods a server picks for everybody on it: asked about as one, checked and
+//!   brought before the join.
 //! - [`server_info`]: what a server says about itself (`PUBLIC 1`).
 //! - [`vouched`]: which servers the portal vouched for when they were last joined.
 //! - [`build_protocol`]: the session protocol a game client build speaks, from its mark.
@@ -87,6 +89,7 @@ pub(crate) mod remembered;
 pub(crate) mod running_captures;
 mod sealed;
 pub(crate) mod server_info;
+pub(crate) mod server_mods;
 pub(crate) mod servers;
 pub(crate) mod sign_in;
 pub(crate) mod sites;
