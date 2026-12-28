@@ -76,6 +76,8 @@ pub(crate) struct Library {
     pub(crate) kept_synced: bool,
     /// When every installed project was last checked for updates.
     pub(crate) last_auto_check: Option<Instant>,
+    /// How often each installed project's newest version was asked for again since then, by repo.
+    pub(crate) asked_again: std::collections::HashMap<String, u32>,
     /// When an update of each ROME VI build last began by itself, by repo.
     pub(crate) auto_updated: std::collections::HashMap<String, Instant>,
 }

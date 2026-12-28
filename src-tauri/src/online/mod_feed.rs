@@ -38,10 +38,10 @@ const TURN_WAIT: Duration = Duration::from_secs(1);
 /// How many versions stay: the newest, and the one to go back to.
 const KEPT: usize = 2;
 
-/// How soon a version that could not be brought is tried for again while the game runs, and how often
-/// a long game looks for the next one.
+/// How soon a version that could not be brought is tried for again while the game runs, and how many
+/// tries a game's start has.
 const AGAIN: Duration = Duration::from_secs(5 * 60);
-const LOOKS_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
+const TRIES: u32 = 5;
 /// How often a wait looks whether the game still runs.
 const LOOK: Duration = Duration::from_secs(1);
 
@@ -128,10 +128,10 @@ impl Drop for Brings {
     }
 }
 
-/// Looks for a newer version than the one in `folder`, which a game runs, on a thread of its own:
-/// now, again after a failure, and every few hours, for as long as a game is `there` and no other
-/// one asked for the same. What is being brought when the game ends is brought to its end. `changed` hears of every step. A
-/// version made on this PC follows no channel.
+/// Looks for a newer version than the one in `folder`, which a game that just started runs, on a thread
+/// of its own: once, and a few times again after a failure ([`TRIES`]), for as long as a game is
+/// `there` and no other one asked for the same. What is being brought when the game ends is brought to
+/// its end. `changed` hears of every step. A version made on this PC follows no channel.
 pub(crate) fn follow(
     folder: &Path,
     changed: impl Fn() + Send + 'static,
@@ -147,49 +147,58 @@ pub(crate) fn follow(
         crate::platform::let_others_first();
         is_now(None);
         let turn = FOLLOWS.fetch_add(1, Ordering::AcqRel) + 1;
-        loop {
-            let wait = look(channel, &keys, &changed);
+        tries(&|| look(channel, &keys, &changed), &|| {
             let since = Instant::now();
-            while since.elapsed() < wait {
+            while since.elapsed() < AGAIN {
                 if !there() || FOLLOWS.load(Ordering::Acquire) != turn {
-                    return;
+                    return false;
                 }
                 std::thread::sleep(LOOK);
             }
-        }
+            true
+        });
     });
 }
 
-/// One look for a newer version, which is brought if there is one; how long to wait before the next.
-fn look(channel: Channel, keys: &[&str], changed: &dyn Fn()) -> Duration {
+/// `look` once, and again while it fails and `goes_on` after its wait: [`TRIES`] in all.
+fn tries(look: &dyn Fn() -> bool, goes_on: &dyn Fn() -> bool) {
+    for tried in 1..=TRIES {
+        if look() || tried == TRIES || !goes_on() {
+            return;
+        }
+    }
+}
+
+/// One look for a newer version, which is brought if there is one. Whether it was no failure.
+fn look(channel: Channel, keys: &[&str], changed: &dyn Fn()) -> bool {
     let _brings = Brings::begin();
     let begins = || {
         is_now(Some(Update::Downloading));
         changed();
     };
-    let wait = match bring(&mod_home::home(), channel, keys, &Portal, &begins) {
+    let done = match bring(&mod_home::home(), channel, keys, &Portal, &begins) {
         // What an earlier look brought is still there for the next start.
         Ok(None) => {
             if !matches!(update(), Some(Update::Ready { .. })) {
                 is_now(None);
             }
-            LOOKS_EVERY
+            true
         }
         Ok(Some(version)) => {
             is_now(Some(Update::Ready { version }));
             // The game may have ended meanwhile, with the older first DLL left in its folder.
             super::attached::after::renew_first_dll();
-            LOOKS_EVERY
+            true
         }
         Err(why) => {
             eprintln!("ROME VI for other launchers was not updated: {why}");
             let why = crate::core::i18n::localize(&why);
             is_now(Some(Update::Failed { why }));
-            AGAIN
+            false
         }
     };
     changed();
-    wait
+    done
 }
 
 /// Brings a complete version when there is none, and puts back what is wrong of the newest one:

@@ -199,8 +199,8 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         handle.state::<Shared>().app.lock().unwrap().advance_bulk();
     });
     // The launcher looks for updates of installed projects on its own: this loop is the
-    // only caller of auto_check, which decides when a check is due (at start, then every
-    // 15 minutes), so it looks often enough to catch the first one soon after start.
+    // only caller of auto_check, which decides when a check is due (at start; projects of others
+    // every 15 minutes too), so it looks often enough to catch the first one soon after start.
     let handle = tauri_app.handle().clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(AUTO_CHECK_TICK);

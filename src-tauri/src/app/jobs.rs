@@ -49,7 +49,8 @@ impl ProjectBuilds {
     }
 }
 
-/// How often installed projects are checked for updates: every 15 minutes.
+/// How often installed projects of others are checked for updates: every 15 minutes. ROME VI's own
+/// builds are only at start (`auto_check.rs`).
 pub(crate) const AUTO_CHECK_SECS: f64 = 15.0 * 60.0;
 
 /// What the background job does.

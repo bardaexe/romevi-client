@@ -333,6 +333,24 @@ fn only_our_own_first_dll_is_renewed_and_never_by_its_name() {
 }
 
 #[test]
+fn a_games_start_looks_once_and_a_few_times_more_after_failures() {
+    let looks = |answers: &dyn Fn(u32) -> bool, there: bool| {
+        let count = std::cell::Cell::new(0);
+        let look = || {
+            count.set(count.get() + 1);
+            answers(count.get())
+        };
+        tries(&look, &|| there);
+        count.get()
+    };
+    assert_eq!(looks(&|_| true, true), 1);
+    assert_eq!(looks(&|look| look == 3, true), 3);
+    assert_eq!(looks(&|_| false, true), TRIES);
+    // The game ended while it waited.
+    assert_eq!(looks(&|_| false, false), 1);
+}
+
+#[test]
 fn only_the_channel_followed_counts() {
     let home = Home::new("channel");
     let key = TestKey::new();

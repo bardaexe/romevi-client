@@ -13,8 +13,8 @@ const LOOK_MS = 5 * 60 * 1000
 /**
  * The launcher always runs its newest release: a newer one is installed as soon as it is found
  * (the update screen downloads it and restarts into it), once no game or job is running, so a
- * session is never cut off. Checked at start (src-tauri/src/app/library.rs) and every 30 minutes
- * here; whatever fails is tried again every 5. Linux opens the release's page instead (no
+ * session is never cut off. Checked at start only (src-tauri/src/app/library.rs); whatever fails is
+ * tried again here every 5 minutes, a few times. Linux opens the release's page instead (no
  * self-update), so there the sidebar card stays.
  */
 export function useForcedUpdate() {
@@ -38,12 +38,14 @@ export function useForcedUpdate() {
   }, [state, tag, self, busy])
 
   useEffect(() => {
-    let looks = 0
+    let tried = 0
     const timer = window.setInterval(() => {
-      looks += 1
       const snap = useStore.getState().snap
-      const step = snap && nextStep(snap.updater, isBusy(snap), looks, Date.now())
-      if (step === "check") void checkUpdate().catch(() => undefined)
+      const step = snap && nextStep(snap.updater, isBusy(snap), tried, Date.now())
+      if (step === "check") {
+        tried += 1
+        void checkUpdate().catch(() => undefined)
+      }
       if (step === "install") void updateNow().catch(() => undefined)
     }, LOOK_MS)
     return () => window.clearInterval(timer)

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest"
 import type { Snapshot } from "@/lib/types"
-import { nextStep } from "./update-step"
+import { MOST_TRIES, nextStep } from "./update-step"
 
 const NOW = 1_000_000
 
@@ -23,14 +23,14 @@ const updater = (over: Partial<Snapshot["updater"]>): Snapshot["updater"] => ({
 })
 
 describe("the launcher's update", () => {
-  it("is looked for every sixth look", () => {
-    const steps = [1, 2, 3, 4, 5, 6].map((look) => nextStep(updater({}), false, look, NOW))
-    expect(steps).toEqual([null, null, null, null, null, "check"])
+  it("is looked for at the launcher's start only", () => {
+    for (const state of ["idle", "current"] as const) expect(nextStep(updater({ state }), false, 0, NOW)).toBeNull()
   })
 
-  it("is tried again at every look after a failure, but not before the portal's time", () => {
-    expect(nextStep(updater({ state: "failed", tag: "3.0.1" }), false, 1, NOW)).toBe("check")
-    expect(nextStep(updater({ state: "failed", limited_until: NOW + 1 }), false, 6, NOW)).toBeNull()
+  it("is tried again a few times after a failure, but not before the portal's time", () => {
+    expect(nextStep(updater({ state: "failed", tag: "3.0.1" }), false, 0, NOW)).toBe("check")
+    expect(nextStep(updater({ state: "failed" }), false, MOST_TRIES, NOW)).toBeNull()
+    expect(nextStep(updater({ state: "failed", limited_until: NOW + 1 }), false, 1, NOW)).toBeNull()
     expect(nextStep(updater({ state: "failed", limited_until: NOW - 1 }), false, 1, NOW)).toBe("check")
   })
 
