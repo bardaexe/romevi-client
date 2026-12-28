@@ -11,11 +11,14 @@ use std::time::Duration;
 /// How long a download that nobody can stop goes on without a byte.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
 
+/// Tells the one a download runs for that it waits, and why, or that it goes on.
+type Waits = Box<dyn Fn(Option<&str>)>;
+
 pub(crate) struct Hooks {
     /// Whether the player stopped it.
     pub stopped: Box<dyn Fn() -> bool>,
     /// It waits for the connection, and why; none: bytes come (again).
-    pub waits: Box<dyn Fn(Option<&str>)>,
+    pub waits: Waits,
     /// A download began or ended: Stop works in between.
     pub downloading: Box<dyn Fn(bool)>,
     /// How long it goes on without a byte; none: until it is stopped.

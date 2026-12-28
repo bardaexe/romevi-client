@@ -137,6 +137,8 @@ fn in_own_process(test: &str) -> Option<PathBuf> {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .env(SNAPSHOT_ROOT, &root)
         .env("LOCALAPPDATA", &root)
+        // The player's own answers to servers are kept there: not a test's to read.
+        .env("APPDATA", &root)
         .args(["--exact", test, "--nocapture"])
         .output();
     let _ = std::fs::remove_dir_all(&root);

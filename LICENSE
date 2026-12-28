@@ -42,7 +42,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
 
      scripts/check-licenses.py, scripts/license-map.toml, scripts/third-party-notices.mjs,
        src-tauri/about.toml, src-tauri/about.hbs, src-tauri/deny.toml
-     scripts/last-tag.sh, scripts/next-version.sh, scripts/publish-to-portal.py,
+     scripts/last-tag.sh, scripts/next-version.sh, scripts/part.py,
+       scripts/publish-to-portal.py, scripts/test_part.py, scripts/test_publish_to_portal.py,
        scripts/release-notes.py
      src-tauri/src/core/i18n/scan.rs, core/i18n/pack.rs,
        src-tauri/src/play/options.rs, play/second_start.rs, play/channel_crashes.rs,
@@ -50,7 +51,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        src-tauri/src/build/source/package_swap.rs, build/source/package_swap_tests.rs,
        build/source/player_files.rs,
        src-tauri/src/fix/diagnose/stall.rs, fix/diagnose/exit_code.rs,
-       src-tauri/src/net/release_manifest.rs, src-tauri/src/selfupdate/confirm.rs,
+       src-tauri/src/net/release_manifest.rs, src-tauri/src/net/transfer.rs, net/transfer/
+       (every file), net/transfer_tests.rs, src-tauri/src/selfupdate/confirm.rs,
+       src/features/shared/update-step.ts, src/features/shared/update-step.test.ts,
        src-tauri/src/game_settings/bindings.rs, game_settings/package_features.rs,
        game_settings/pc.rs
      src-tauri/src/online/ (every file: account.rs, channels.rs, client.rs,
