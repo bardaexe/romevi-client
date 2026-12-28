@@ -204,7 +204,8 @@
     "updater.tag",
     "updater.total",
     "updater.waits",
-    "version"
+    "version",
+    "vice_mods_signed_in"
   ],
   "full": [
     "active_builds",
@@ -606,6 +607,7 @@
     "updater.tag",
     "updater.total",
     "updater.waits",
-    "version"
+    "version",
+    "vice_mods_signed_in"
   ]
 }

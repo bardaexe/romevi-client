@@ -115,7 +115,7 @@ export const state = {
   warm: false,
   playOnOpen: !!params.get("autoplay"),
   autoplay: (params.get("autoplay") ? SAMPLE[MAIN_SAMPLE]?.repo ?? null : null) as string | null,
-  // A join waiting for the player's answer (online/join_prompt.rs): ?permissionsPrompt=1, files, many, late.
+  // A join waiting for the player's answer (online/join_prompt.rs): ?permissionsPrompt=1, files, many, mods, programs, crashed.
   joinPrompt: joinPrompt(params.get("permissionsPrompt")) as JoinPrompt | null,
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
@@ -138,6 +138,7 @@ export const state = {
   // The player's answers for servers (online/permissions.rs), and what the portal keeps (profile_shares.rs).
   serverPermissions: SAMPLE_PERMISSIONS,
   profileShares: SAMPLE_SHARES,
+  viceModsSignedIn: params.has("viceMods"),
   // The recordings that run now (romevi/running_captures.rs).
   capturesRunning: (params.has("recording")
     ? [{ server: "0193b7d2-aaaa-7000-8000-000000000001", id: 4, name: "Vice Roleplay", kind: "microphone", since: Math.floor(Date.now() / 1000) - 75 }]

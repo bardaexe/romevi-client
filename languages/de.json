@@ -2000,7 +2000,14 @@
         "noScreenshot": "Noch nie einen gemacht",
         "lateFiles": "{used} von {limit} in diesem Besuch",
         "onPortal": "Im Portal gespeichert. Was der Server bekommen hat, lässt sich nicht zurücknehmen.",
-        "portalDown": "Deine Antworten im Profil konnten nicht aus dem Portal gelesen werden."
+        "portalDown": "Deine Antworten im Profil konnten nicht aus dem Portal gelesen werden.",
+        "mods": "Alle zusammen. Aus heißt keine: Der nächste Beitritt fragt wieder.",
+        "modsPrograms": {
+          "one": "Alle zusammen, darunter {count} Programm. Aus heißt keine: Der nächste Beitritt fragt wieder, und ein Spiel, das dort läuft, wird geschlossen.",
+          "other": "Alle zusammen, darunter {count} Programme. Aus heißt keine: Der nächste Beitritt fragt wieder, und ein Spiel, das dort läuft, wird geschlossen."
+        },
+        "viceModsHint": "Der Launcher ist dort für dich angemeldet, um Mods von Servern herunterzuladen.",
+        "viceModsOut": "Von Vice Mods abmelden"
       }
     },
     "shell": {
@@ -2261,12 +2268,10 @@
         "filesSize": "{size} (Dateien: {files})",
         "filesTotal": "Alle Dateien dieses Servers",
         "filesFree": "Frei auf diesem Laufwerk",
-        "filesMeans": "Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und kein Server kann Programme schicken. Ohne sie siehst du die Sachen des Spiels dort, wo der Server eigene nutzt.",
         "filesNoRoom": "Auf diesem Laufwerk ist nicht genug Platz dafür. Schaffe Platz oder tritt ohne sie bei.",
         "filesWithout": "Ohne sie beitreten",
         "filesOnce": "Diesmal herunterladen",
         "filesAlways": "Immer für diesen Server herunterladen",
-        "filesFirst": "Wähle zuerst, was mit den Dateien geschehen soll.",
         "microphone": "Dein Mikrofon aufnehmen",
         "microphoneMeans": "Der Server kann aufnehmen, was dein Mikrofon hört, während du dort spielst, und deine Stimme kann in Aufnahmen der Spiele anderer Spieler sein.",
         "screen": "Bild und Ton deines Spiels aufnehmen",
@@ -2289,12 +2294,38 @@
         },
         "sitesMeans": "Die Seiten und das Radio des Servers dürfen diese Websites erreichen. Jede Website sieht deine IP-Adresse und was die Seiten ihr senden.",
         "sitesShow": "Websites anzeigen",
-        "sitesHide": "Websites ausblenden"
+        "sitesHide": "Websites ausblenden",
+        "filesChecked": "Texturen, Modelle und Kartendateien. Jede Datei wird geprüft, bevor das Spiel sie nutzt, und keine davon ist ein Programm. Ohne sie siehst du die Sachen des Spiels dort, wo der Server eigene nutzt."
       },
       "leaveStory": {
         "title": "{server} beitreten?",
         "text": "Deine Story bleibt auf dem letzten Speicherstand. Was nicht gespeichert ist, geht verloren.",
         "confirm": "Beitreten"
+      },
+      "mods": {
+        "name": {
+          "one": "Mod dieses Servers ({count})",
+          "other": "Mods dieses Servers ({count})"
+        },
+        "lead": "Ohne seine Mods kannst du nicht beitreten. Alles andere unten kannst du weglassen. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
+        "together": "Hier spielen alle mit denselben Mods. Du erlaubst alle zusammen, oder du trittst nicht bei. Vorher wird nichts heruntergeladen.",
+        "programs": "Programme",
+        "programsWarn": "Programme laufen auf deinem PC mit all deinen Rechten: Sie können deine Dateien, Passwörter und Konten lesen, ändern oder verschicken. ROME VI kann nicht prüfen, ob sie sicher sind.",
+        "files": "Dateien für das Spiel",
+        "filesMeans": "Modelle, Texturen und Kartendateien, jede geprüft, bevor das Spiel sie nutzt. Neue Versionen davon kommen, ohne dich noch einmal zu fragen.",
+        "own": "vom Besitzer des Servers",
+        "new": "Neu",
+        "changed": "Geändert seit deinem letzten Besuch",
+        "page": "Ihre Seite",
+        "report": "Diese Mod melden",
+        "download": "Herunterzuladen: {size}",
+        "free": "Frei auf diesem Laufwerk: {size}",
+        "noRoom": "Auf diesem Laufwerk ist kein Platz dafür. Gib zuerst Platz frei.",
+        "join": "Alle erlauben und beitreten",
+        "joinRisky": "Alle erlauben und beitreten (riskant)",
+        "needed": "Dieser Server braucht seine Mods.",
+        "crashed": "Das Spiel wurde geschlossen, gleich nachdem {name} geladen wurde. Noch einmal versuchen?",
+        "again": "Noch einmal versuchen"
       }
     },
     "club": {
@@ -2857,6 +2888,39 @@
     "Downloading the server's assets ({size})": "Dateien des Servers werden heruntergeladen ({size})",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "Dieser Server läuft mit einer anderen Version von ROME VI, und mit diesem Launcher kann man ihm nicht beitreten.",
     "The ROME VI portal does not know this server.": "Das ROME-VI-Portal kennt diesen Server nicht.",
-    "That is not a permission.": "Das ist keine Berechtigung."
+    "That is not a permission.": "Das ist keine Berechtigung.",
+    "its address leads to a place ROME VI does not download mods from": "ihre Adresse führt an einen Ort, von dem ROME VI keine Mods herunterlädt",
+    "the site answered {status}": "die Seite antwortete {status}",
+    "ROME VI blocked it": "ROME VI hat sie gesperrt",
+    "Vice Mods does not let ROME VI download for players yet": "Vice Mods lässt ROME VI noch nicht für Spieler herunterladen",
+    "The mod {name} is blocked on every server: {why}": "Die Mod {name} ist auf jedem Server gesperrt: {why}",
+    "The list of blocked mods cannot be read right now.": "Die Liste der gesperrten Mods kann gerade nicht gelesen werden.",
+    "This server's mod {name} cannot be downloaded: {why}": "Die Mod {name} dieses Servers kann nicht heruntergeladen werden: {why}",
+    "the files in it are not the ones the server named": "die Dateien darin sind nicht die, die der Server genannt hat",
+    "the download ended by itself": "der Download endete von selbst",
+    "the server does not hand it out": "der Server gibt sie nicht heraus",
+    "The server's list of mods is not valid.": "Die Mod-Liste des Servers ist ungültig.",
+    "This server's mods have programs in them, which run on Windows only.": "Unter den Mods dieses Servers sind Programme, die nur unter Windows laufen.",
+    "There is not enough free space for this server's mods on the drive they go to.": "Auf dem Laufwerk ist nicht genug Platz für die Mods dieses Servers.",
+    "This server changed its mods. Join it again from ROME VI.": "Dieser Server hat seine Mods geändert. Tritt ihm aus ROME VI noch einmal bei.",
+    "You took back your yes to this server's mods.": "Du hast dein Ja zu den Mods dieses Servers zurückgenommen.",
+    "it is not the file the server named": "es ist nicht die Datei, die der Server genannt hat",
+    "the virus scanner on this PC says that it is harmful": "der Virenscanner auf diesem PC sagt, dass sie schädlich ist",
+    "ROME VI cannot load its files yet ({what})": "ROME VI kann ihre Dateien noch nicht laden ({what})",
+    "Could not start the sign-in.": "Die Anmeldung konnte nicht gestartet werden.",
+    "Vice Mods answered {status}.": "Vice Mods antwortete {status}.",
+    "Vice Mods cannot be reached right now.": "Vice Mods ist gerade nicht erreichbar.",
+    "Vice Mods did not sign you in. Try again.": "Vice Mods hat dich nicht angemeldet. Versuche es noch einmal.",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "Du hast dich nicht bei Vice Mods angemeldet, daher können Mods von dort nicht heruntergeladen werden.",
+    "Could not start the sign-in: {error}": "Die Anmeldung konnte nicht gestartet werden: {error}",
+    "The sign-in timed out. Try again.": "Die Anmeldung hat zu lange gedauert. Versuche es noch einmal.",
+    "Vice Mods shows it only to accounts that allow mature content": "Vice Mods zeigt sie nur Konten, die Inhalte für Erwachsene erlauben",
+    "Vice Mods took this file back": "Vice Mods hat diese Datei zurückgezogen",
+    "Vice Mods no longer offers this version": "Vice Mods bietet diese Version nicht mehr an",
+    "Vice Mods has another file than the server named": "Vice Mods hat eine andere Datei, als der Server genannt hat",
+    "the server does not say which file of Vice Mods it is": "der Server sagt nicht, welche Datei von Vice Mods es ist",
+    "Your sign-in at Vice Mods has ended. Join again.": "Deine Anmeldung bei Vice Mods ist abgelaufen. Tritt noch einmal bei.",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Dieser Server braucht seine Mods. Tritt ihm aus dem Fenster von ROME VI bei, das dich danach fragt.",
+    "Not every file of this server's mods could be downloaded. Try again.": "Nicht jede Datei der Mods dieses Servers konnte heruntergeladen werden. Versuche es noch einmal."
   }
 }

@@ -1980,7 +1980,13 @@
         "noScreenshot": "從未截過",
         "lateFiles": "本次造訪已用 {used}，上限 {limit}",
         "onPortal": "保存在入口網站上。伺服器已取得的內容無法收回。",
-        "portalDown": "無法從入口網站讀取你個人檔案中的回答。"
+        "portalDown": "無法從入口網站讀取你個人檔案中的回答。",
+        "mods": "全部一起。關閉表示一個都不允許：下次加入時會再次詢問。",
+        "modsPrograms": {
+          "other": "全部一起，其中有 {count} 個程式。關閉表示一個都不允許：下次加入時會再次詢問，正在那裡執行的遊戲會關閉。"
+        },
+        "viceModsHint": "啟動器已在那裡為你登入，用於下載伺服器的模組。",
+        "viceModsOut": "登出 Vice Mods"
       }
     },
     "shell": {
@@ -2213,12 +2219,10 @@
         "filesSize": "{size}（檔案數：{files}）",
         "filesTotal": "此伺服器的全部檔案",
         "filesFree": "此磁碟機可用空間",
-        "filesMeans": "它們是貼圖、模型和地圖檔案。每個檔案在遊戲使用前都會經過檢查，任何伺服器都不能傳送程式。沒有這些檔案時，伺服器使用自有內容的地方會顯示遊戲原本的內容。",
         "filesNoRoom": "此磁碟機空間不足。請騰出空間，或不帶這些檔案加入。",
         "filesWithout": "不帶這些檔案加入",
         "filesOnce": "這次下載",
         "filesAlways": "一律為此伺服器下載",
-        "filesFirst": "請先選擇如何處理這些檔案。",
         "microphone": "錄製你的麥克風",
         "microphoneMeans": "你在該伺服器上遊玩時，伺服器可以錄下你的麥克風聽到的聲音，你的聲音也可能出現在其他玩家的遊戲錄影中。",
         "screen": "錄製你遊戲的畫面和聲音",
@@ -2240,12 +2244,37 @@
         },
         "sitesMeans": "伺服器的頁面和電台可以存取這些網站。每個網站都能看到你的 IP 位址以及頁面傳給它的內容。",
         "sitesShow": "顯示網站",
-        "sitesHide": "隱藏網站"
+        "sitesHide": "隱藏網站",
+        "filesChecked": "它們是貼圖、模型和地圖檔案。每個檔案在遊戲使用前都會檢查，其中沒有任何程式。沒有這些檔案時，伺服器使用自有內容的地方會顯示遊戲原本的內容。"
       },
       "leaveStory": {
         "title": "加入 {server}？",
         "text": "你的故事會停留在上次存檔。未儲存的內容將會遺失。",
         "confirm": "加入"
+      },
+      "mods": {
+        "name": {
+          "other": "此伺服器的模組（{count}）"
+        },
+        "lead": "沒有它的模組就無法加入。下面的其他項目都可以不允許。每個回答之後都可以在「設定 › 一般 › 隱私」中更改。",
+        "together": "這裡的所有人都使用相同的模組。你要嘛全部允許，要嘛不加入。在你允許之前不會下載任何東西。",
+        "programs": "程式",
+        "programsWarn": "程式會以你的全部權限在你的電腦上執行：它們可以讀取、變更或傳送你的檔案、密碼和帳號。ROME VI 無法檢查它們是否安全。",
+        "files": "遊戲檔案",
+        "filesMeans": "模型、材質和地圖檔案，每個在遊戲使用前都會檢查。它們的新版本會直接更新，不再詢問你。",
+        "own": "來自伺服器擁有者",
+        "new": "新",
+        "changed": "自你上次造訪後有變更",
+        "page": "它的頁面",
+        "report": "檢舉此模組",
+        "download": "需下載：{size}",
+        "free": "此磁碟機可用空間：{size}",
+        "noRoom": "此磁碟機空間不足。請先騰出空間。",
+        "join": "全部允許並加入",
+        "joinRisky": "全部允許並加入（有風險）",
+        "needed": "此伺服器需要它的模組。",
+        "crashed": "遊戲在載入 {name} 後立即關閉了。要再試一次嗎？",
+        "again": "再試一次"
       }
     },
     "club": {
@@ -2805,6 +2834,39 @@
     "Downloading the server's assets ({size})": "正在下載伺服器的檔案（{size}）",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "此伺服器執行的是另一個版本的 ROME VI，無法用此啟動器加入。",
     "The ROME VI portal does not know this server.": "ROME VI 入口網站不認識此伺服器。",
-    "That is not a permission.": "那不是一項權限。"
+    "That is not a permission.": "那不是一項權限。",
+    "its address leads to a place ROME VI does not download mods from": "它的網址指向 ROME VI 不會下載模組的地方",
+    "the site answered {status}": "網站回應了 {status}",
+    "ROME VI blocked it": "ROME VI 已將其封鎖",
+    "Vice Mods does not let ROME VI download for players yet": "Vice Mods 尚未允許 ROME VI 為玩家下載",
+    "The mod {name} is blocked on every server: {why}": "模組 {name} 已在所有伺服器上被封鎖：{why}",
+    "The list of blocked mods cannot be read right now.": "目前無法讀取被封鎖模組的清單。",
+    "This server's mod {name} cannot be downloaded: {why}": "無法下載此伺服器的模組 {name}：{why}",
+    "the files in it are not the ones the server named": "其中的檔案不是伺服器指定的檔案",
+    "the download ended by itself": "下載自行中斷了",
+    "the server does not hand it out": "伺服器不提供它",
+    "The server's list of mods is not valid.": "伺服器的模組清單無效。",
+    "This server's mods have programs in them, which run on Windows only.": "此伺服器的模組中有程式，它們只能在 Windows 上執行。",
+    "There is not enough free space for this server's mods on the drive they go to.": "存放此伺服器模組的磁碟機可用空間不足。",
+    "This server changed its mods. Join it again from ROME VI.": "此伺服器變更了它的模組。請從 ROME VI 重新加入。",
+    "You took back your yes to this server's mods.": "你收回了對此伺服器模組的允許。",
+    "it is not the file the server named": "它不是伺服器指定的檔案",
+    "the virus scanner on this PC says that it is harmful": "這台電腦上的病毒掃描程式認為它有害",
+    "ROME VI cannot load its files yet ({what})": "ROME VI 還無法載入它的檔案（{what}）",
+    "Could not start the sign-in.": "無法開始登入。",
+    "Vice Mods answered {status}.": "Vice Mods 回應了 {status}。",
+    "Vice Mods cannot be reached right now.": "目前無法連線到 Vice Mods。",
+    "Vice Mods did not sign you in. Try again.": "Vice Mods 沒有讓你登入。請重試。",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "你沒有登入 Vice Mods，因此無法下載那裡的模組。",
+    "Could not start the sign-in: {error}": "無法開始登入：{error}",
+    "The sign-in timed out. Try again.": "登入逾時。請重試。",
+    "Vice Mods shows it only to accounts that allow mature content": "Vice Mods 只向允許成人內容的帳號顯示它",
+    "Vice Mods took this file back": "Vice Mods 已撤回此檔案",
+    "Vice Mods no longer offers this version": "Vice Mods 不再提供此版本",
+    "Vice Mods has another file than the server named": "Vice Mods 上的檔案與伺服器指定的不同",
+    "the server does not say which file of Vice Mods it is": "伺服器沒有說明它是 Vice Mods 的哪個檔案",
+    "Your sign-in at Vice Mods has ended. Join again.": "你在 Vice Mods 的登入已過期。請重新加入。",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "此伺服器需要它的模組。請從 ROME VI 的視窗加入，它會詢問你。",
+    "Not every file of this server's mods could be downloaded. Try again.": "此伺服器的模組檔案未能全部下載。請重試。"
   }
 }

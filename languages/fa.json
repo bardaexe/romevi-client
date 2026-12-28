@@ -2000,7 +2000,14 @@
         "noScreenshot": "هرگز نگرفته است",
         "lateFiles": "{used} از {limit} در این بار حضور",
         "onPortal": "در پورتال نگه‌داری می‌شود. آنچه سرور گرفته پس گرفته نمی‌شود.",
-        "portalDown": "پاسخ‌های نمایهٔ شما از پورتال خوانده نشد."
+        "portalDown": "پاسخ‌های نمایهٔ شما از پورتال خوانده نشد.",
+        "mods": "همه با هم. خاموش یعنی هیچ‌کدام: ورود بعدی دوباره می‌پرسد.",
+        "modsPrograms": {
+          "one": "همه با هم، {count} برنامه میان آن‌هاست. خاموش یعنی هیچ‌کدام: ورود بعدی دوباره می‌پرسد و بازی‌ای که آنجا در حال اجراست بسته می‌شود.",
+          "other": "همه با هم، {count} برنامه میان آن‌هاست. خاموش یعنی هیچ‌کدام: ورود بعدی دوباره می‌پرسد و بازی‌ای که آنجا در حال اجراست بسته می‌شود."
+        },
+        "viceModsHint": "لانچر آنجا به نام شما وارد شده تا مادهای سرورها را دانلود کند.",
+        "viceModsOut": "خروج از Vice Mods"
       }
     },
     "shell": {
@@ -2236,12 +2243,10 @@
         "filesSize": "{size} (فایل: {files})",
         "filesTotal": "همهٔ فایل‌های این سرور",
         "filesFree": "فضای آزاد این درایو",
-        "filesMeans": "بافت، مدل و فایل نقشه. هر فایل پیش از استفادهٔ بازی بررسی می‌شود و هیچ سروری نمی‌تواند برنامه بفرستد. بدون آن‌ها، جایی که سرور از چیزهای خودش استفاده می‌کند، چیزهای خود بازی را می‌بینید.",
         "filesNoRoom": "این درایو برای آن‌ها جا ندارد. فضا آزاد کنید یا بدون آن‌ها وارد شوید.",
         "filesWithout": "ورود بدون آن‌ها",
         "filesOnce": "این بار دانلود کن",
         "filesAlways": "همیشه برای این سرور دانلود کن",
-        "filesFirst": "ابتدا انتخاب کنید با فایل‌ها چه شود.",
         "microphone": "ضبط میکروفون شما",
         "microphoneMeans": "سرور می‌تواند آنچه میکروفون شما می‌شنود را ضبط کند، تا وقتی آنجا بازی می‌کنید، و صدای شما می‌تواند در ضبط‌های بازی بازیکنان دیگر باشد.",
         "screen": "ضبط تصویر و صدای بازی شما",
@@ -2264,12 +2269,38 @@
         },
         "sitesMeans": "صفحه‌ها و رادیوی سرور می‌توانند به این سایت‌ها دسترسی داشته باشند. هر سایت نشانی IP شما و آنچه صفحه‌ها برایش می‌فرستند را می‌بیند.",
         "sitesShow": "نمایش سایت‌ها",
-        "sitesHide": "پنهان کردن سایت‌ها"
+        "sitesHide": "پنهان کردن سایت‌ها",
+        "filesChecked": "بافت، مدل و فایل نقشه. هر فایل پیش از آنکه بازی از آن استفاده کند بررسی می‌شود و هیچ‌کدام برنامه نیست. بدون آن‌ها، جایی که سرور از چیزهای خودش استفاده می‌کند، چیزهای خود بازی را می‌بینید."
       },
       "leaveStory": {
         "title": "به {server} می‌پیوندید؟",
         "text": "داستان شما روی آخرین ذخیره می‌ماند. هر چه ذخیره نشده باشد از دست می‌رود.",
         "confirm": "پیوستن"
+      },
+      "mods": {
+        "name": {
+          "one": "ماد این سرور ({count})",
+          "other": "مادهای این سرور ({count})"
+        },
+        "lead": "بدون مادهایش نمی‌توانید وارد شوید. بقیهٔ موارد زیر را می‌توانید اجازه ندهید. هر پاسخ را بعداً می‌توانید در تنظیمات › عمومی › حریم خصوصی تغییر دهید.",
+        "together": "اینجا همه با مادهای یکسان بازی می‌کنند. یا همه را با هم اجازه می‌دهید یا وارد نمی‌شوید. پیش از اجازهٔ شما چیزی دانلود نمی‌شود.",
+        "programs": "برنامه‌ها",
+        "programsWarn": "برنامه‌ها روی رایانهٔ شما با همهٔ دسترسی‌های شما اجرا می‌شوند: می‌توانند فایل‌ها، گذرواژه‌ها و حساب‌های شما را بخوانند، تغییر دهند یا بفرستند. ROME VI نمی‌تواند بررسی کند که امن هستند.",
+        "files": "فایل‌های بازی",
+        "filesMeans": "مدل‌ها، بافت‌ها و فایل‌های نقشه؛ هر کدام پیش از استفادهٔ بازی بررسی می‌شود. نسخه‌های جدید آن‌ها بدون پرسش دوباره می‌آیند.",
+        "own": "از صاحب سرور",
+        "new": "جدید",
+        "changed": "از آخرین بازدید شما تغییر کرده",
+        "page": "صفحهٔ آن",
+        "report": "گزارش این ماد",
+        "download": "برای دانلود: {size}",
+        "free": "فضای خالی این درایو: {size}",
+        "noRoom": "این درایو جای کافی ندارد. اول کمی فضا خالی کنید.",
+        "join": "اجازه به همه و ورود",
+        "joinRisky": "اجازه به همه و ورود (پرخطر)",
+        "needed": "این سرور به مادهایش نیاز دارد.",
+        "crashed": "بازی درست پس از بارگذاری {name} بسته شد. دوباره امتحان شود؟",
+        "again": "دوباره امتحان کن"
       }
     },
     "club": {
@@ -2829,6 +2860,39 @@
     "Downloading the server's assets ({size})": "در حال دانلود فایل‌های سرور ({size})",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "این سرور نسخهٔ دیگری از ROME VI را اجرا می‌کند و با این لانچر نمی‌توان وارد آن شد.",
     "The ROME VI portal does not know this server.": "پورتال ROME VI این سرور را نمی‌شناسد.",
-    "That is not a permission.": "این یک مجوز نیست."
+    "That is not a permission.": "این یک مجوز نیست.",
+    "its address leads to a place ROME VI does not download mods from": "نشانی آن به جایی می‌رود که ROME VI از آن ماد دانلود نمی‌کند",
+    "the site answered {status}": "سایت پاسخ داد {status}",
+    "ROME VI blocked it": "ROME VI آن را مسدود کرده است",
+    "Vice Mods does not let ROME VI download for players yet": "Vice Mods هنوز اجازه نمی‌دهد ROME VI برای بازیکنان دانلود کند",
+    "The mod {name} is blocked on every server: {why}": "ماد {name} در همهٔ سرورها مسدود است: {why}",
+    "The list of blocked mods cannot be read right now.": "فهرست مادهای مسدود اکنون خوانده نمی‌شود.",
+    "This server's mod {name} cannot be downloaded: {why}": "ماد {name} این سرور دانلود نمی‌شود: {why}",
+    "the files in it are not the ones the server named": "فایل‌های درون آن همان‌هایی نیست که سرور گفته است",
+    "the download ended by itself": "دانلود خودبه‌خود تمام شد",
+    "the server does not hand it out": "سرور آن را نمی‌دهد",
+    "The server's list of mods is not valid.": "فهرست مادهای سرور معتبر نیست.",
+    "This server's mods have programs in them, which run on Windows only.": "میان مادهای این سرور برنامه‌هایی هست که فقط در ویندوز اجرا می‌شوند.",
+    "There is not enough free space for this server's mods on the drive they go to.": "در درایوی که مادهای این سرور به آن می‌روند فضای خالی کافی نیست.",
+    "This server changed its mods. Join it again from ROME VI.": "این سرور مادهایش را تغییر داد. دوباره از ROME VI وارد شوید.",
+    "You took back your yes to this server's mods.": "شما اجازهٔ مادهای این سرور را پس گرفتید.",
+    "it is not the file the server named": "این همان فایلی نیست که سرور گفته است",
+    "the virus scanner on this PC says that it is harmful": "ضدویروس این رایانه می‌گوید زیان‌بار است",
+    "ROME VI cannot load its files yet ({what})": "ROME VI هنوز نمی‌تواند فایل‌های آن را بارگذاری کند ({what})",
+    "Could not start the sign-in.": "ورود به حساب آغاز نشد.",
+    "Vice Mods answered {status}.": "Vice Mods پاسخ داد {status}.",
+    "Vice Mods cannot be reached right now.": "Vice Mods اکنون در دسترس نیست.",
+    "Vice Mods did not sign you in. Try again.": "Vice Mods شما را وارد نکرد. دوباره امتحان کنید.",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "شما در Vice Mods وارد نشدید، پس مادهای آن دانلود نمی‌شود.",
+    "Could not start the sign-in: {error}": "ورود به حساب آغاز نشد: {error}",
+    "The sign-in timed out. Try again.": "ورود به حساب بیش از حد طول کشید. دوباره امتحان کنید.",
+    "Vice Mods shows it only to accounts that allow mature content": "Vice Mods آن را فقط به حساب‌هایی نشان می‌دهد که محتوای بزرگسالان را مجاز کرده‌اند",
+    "Vice Mods took this file back": "Vice Mods این فایل را پس گرفته است",
+    "Vice Mods no longer offers this version": "Vice Mods دیگر این نسخه را ارائه نمی‌کند",
+    "Vice Mods has another file than the server named": "فایل Vice Mods با آنچه سرور گفته فرق دارد",
+    "the server does not say which file of Vice Mods it is": "سرور نمی‌گوید کدام فایل Vice Mods است",
+    "Your sign-in at Vice Mods has ended. Join again.": "ورود شما در Vice Mods به پایان رسیده است. دوباره وارد سرور شوید.",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "این سرور به مادهایش نیاز دارد. از پنجرهٔ ROME VI وارد شوید که دربارهٔ آن‌ها از شما می‌پرسد.",
+    "Not every file of this server's mods could be downloaded. Try again.": "همهٔ فایل‌های مادهای این سرور دانلود نشد. دوباره امتحان کنید."
   }
 }

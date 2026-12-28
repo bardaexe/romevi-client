@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use super::{asset_consent, asset_game, captures, sites};
+use super::{asset_consent, asset_game, captures, server_mods, sites};
 
 pub(crate) const SCREENSHOTS: &str = "screenshots";
 pub(crate) const MICROPHONE: &str = "microphone";
@@ -30,6 +30,8 @@ pub(crate) const PROFILE: &str = "profile";
 pub(crate) const SITE: &str = "site";
 /// Not a wish: the files of a join, listed beside the others.
 const FILES: &str = "files";
+/// Not one either: the server's mods, all of them together.
+const MODS: &str = "mods";
 /// The kinds in the window's order, the most sensitive first.
 const KINDS: [&str; 6] = [MICROPHONE, SCREEN, SCREENSHOTS, PROFILE, LATE_FILES, SITE];
 /// The profile fields a server may ask for; picture, username and nickname go to every server.
@@ -178,6 +180,13 @@ pub(crate) fn change(key: &str, kind: &str, what: Option<&str>, allow: bool) -> 
         }
         return Ok(());
     }
+    if kind == MODS {
+        // Allowed only before a join, with the list there.
+        if !allow {
+            server_mods::take_back(key);
+        }
+        return Ok(());
+    }
     // Profile fields are changed on the portal, which takes a moment ([`super::profile_shares::set`]).
     let permission = Permission::of(kind, what)
         .filter(|permission| permission.kind != PROFILE)
@@ -199,6 +208,7 @@ pub(crate) fn forget(key: &str) {
     sites::forget(key, None);
     captures::forget(key, None);
     asset_consent::forget(key);
+    server_mods::take_back(key);
     if let Some(visit) = visits().now.get_mut(key) {
         visit.allowed.clear();
     }
@@ -252,6 +262,13 @@ pub(crate) struct AnswerView {
     pub visit: bool,
 }
 
+/// The mods of a yes, in numbers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct ModsView {
+    pub count: usize,
+    pub programs: usize,
+}
+
 /// One server's answers, for Settings › Privacy.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub(crate) struct ServerView {
@@ -261,6 +278,8 @@ pub(crate) struct ServerView {
     pub answers: Vec<AnswerView>,
     /// The size the player allowed a join to download without asking.
     pub files_bytes: Option<u64>,
+    /// The server's mods the player allows; none without such a yes.
+    pub mods: Option<ModsView>,
     /// When it last took a screenshot, in Unix seconds.
     pub last_screenshot: Option<u64>,
     /// The bytes of files that came while playing on this visit.
@@ -282,6 +301,14 @@ pub(crate) fn list() -> Vec<ServerView> {
     for entry in asset_consent::list().into_iter().filter(|kept| kept.allow) {
         names.insert(entry.server.clone(), entry.name);
         servers.entry(entry.server).or_default().files_bytes = Some(entry.approved_bytes);
+    }
+    for (server, yes) in server_mods::consent::list() {
+        names.insert(server.clone(), yes.name);
+        let programs = yes.mods.iter().filter(|one| one.program).count();
+        servers.entry(server).or_default().mods = Some(ModsView {
+            count: yes.mods.len(),
+            programs,
+        });
     }
     let visiting: BTreeMap<String, Visit> = visits().now.clone();
     for (key, visit) in &visiting {

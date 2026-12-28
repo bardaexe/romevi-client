@@ -67,6 +67,8 @@ pub(crate) struct ConsentView {
     captures_running: Vec<crate::online::running_captures::RunningCapture>,
     /// The most a server may send while the player plays, on one visit (online/asset_game.rs).
     late_files_limit: u64,
+    /// The launcher is signed in at Vice Mods for the player (online/server_mods/vice_mods.rs).
+    vice_mods_signed_in: bool,
 }
 
 #[derive(Serialize)]
@@ -206,6 +208,7 @@ impl App {
                 server_permissions: crate::online::permissions::list(),
                 captures_running: crate::online::running_captures::running(),
                 late_files_limit: crate::online::asset_game::LATE_FILES_PER_VISIT,
+                vice_mods_signed_in: crate::online::server_mods::vice_mods::signed_in(),
             },
         }
     }

@@ -31,9 +31,10 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -41,6 +42,7 @@ use super::goodbye::{closing, Why};
 use super::quic::{identity_mismatch, Failure, Key, Line, Link, Trust, FRAME_LIMIT};
 use super::sealed::Sealed;
 use super::server_info::server_info;
+use super::server_mods::listing::{self, Set};
 use super::wishes::{self, Wish};
 
 /// How long each answer may take.
@@ -146,12 +148,17 @@ pub(crate) fn sign_in(
 /// Discord `presence` in them); none when the lease ended.
 pub(super) type Heard = Box<dyn Fn(Option<&Value>) + Send>;
 
+/// A request on a lease's line, and who waits for its answer.
+type Call = (Value, Sender<Result<Value, String>>);
+
 /// The server's launcher lease, kept alive on its own thread until dropped (then closed, and the
 /// connection with it).
 pub(crate) struct Lease {
     pub token: String,
     /// What the server asks the player's permission for, read for a [`Purpose::Look`].
     pub wishes: Vec<Wish>,
+    /// The mods every player there has ([`super::server_mods`]).
+    pub mods: Set,
     /// The server has something a game takes in only while it starts.
     pub needs_start: bool,
     /// The server asked for it: the game joins with it, and is off the server without it. One a
@@ -163,6 +170,7 @@ pub(crate) struct Lease {
     starts: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     lost: Arc<AtomicBool>,
+    calls: Sender<Call>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -226,11 +234,7 @@ impl Lease {
         if !reply["wishes"].is_object() {
             return Err(other_version());
         }
-        let token = reply["lease"]
-            .as_str()
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| msg_str!("The server did not answer.").to_string())?
-            .to_owned();
+        let token = token_of(&reply)?;
         heard(Some(&reply));
         let wishes = match purpose {
             Purpose::Game => Vec::new(),
@@ -239,7 +243,12 @@ impl Lease {
                 lease_call(&sealed, &mut stream, &ask)
             }),
         };
+        let mods = listing::read(&reply["mods"], |at| {
+            let ask = json!({ "op": "mods", "at": at });
+            lease_call(&sealed, &mut stream, &ask)
+        })?;
         let needs_start = needs_start(&reply);
+        let (calls, called) = channel::<Call>();
         let stop = Arc::new(AtomicBool::new(false));
         let lost = Arc::new(AtomicBool::new(false));
         let why: Arc<Mutex<Option<Why>>> = Arc::default();
@@ -251,20 +260,27 @@ impl Lease {
                 .name("romevi-lease".into())
                 .spawn(move || {
                     let mut sequence = 0u64;
-                    let mut waited = Duration::ZERO;
+                    let mut renewed = Instant::now();
                     let tell_start = |stream: &mut Line| {
                         if starts.swap(false, Ordering::AcqRel) {
                             let _ = lease_call(&sealed, stream, &json!({ "op": "start" }));
                         }
                     };
                     while !stop.load(Ordering::Acquire) {
-                        std::thread::sleep(LEASE_TICK);
-                        waited += LEASE_TICK;
+                        match called.recv_timeout(LEASE_TICK) {
+                            Ok((request, answers)) => {
+                                let answer = lease_call(&sealed, &mut stream, &request);
+                                let _ = answers.send(answer);
+                            }
+                            Err(RecvTimeoutError::Timeout) => {}
+                            // Nobody can ask any more.
+                            Err(RecvTimeoutError::Disconnected) => std::thread::sleep(LEASE_TICK),
+                        }
                         tell_start(&mut stream);
-                        if waited < LEASE_PING {
+                        if renewed.elapsed() < LEASE_PING {
                             continue;
                         }
-                        waited = Duration::ZERO;
+                        renewed = Instant::now();
                         sequence += 1;
                         let ping = json!({ "op": "ping", "sequence": sequence });
                         match lease_call(&sealed, &mut stream, &ping) {
@@ -288,14 +304,25 @@ impl Lease {
         Ok(Self {
             token,
             wishes,
+            mods,
             needs_start,
             asked: true,
             why,
             starts,
             stop,
             lost,
+            calls,
             thread: Some(thread),
         })
+    }
+
+    /// Asks the server `request` on the lease's own line.
+    pub(super) fn call(&self, request: Value) -> Result<Value, String> {
+        let silent = || msg_str!("The server did not answer.").to_owned();
+        let (answers, answer) = channel();
+        self.calls.send((request, answers)).map_err(|_| silent())?;
+        // The line's own limit, and that of a renewal it may be busy with.
+        answer.recv_timeout(TIMEOUT * 2).map_err(|_| silent())?
     }
 
     /// The game starts for this server now: the server hears of the player from here on.
@@ -312,6 +339,13 @@ impl Lease {
     pub(crate) fn lost(&self) -> bool {
         self.lost.load(Ordering::Acquire)
     }
+}
+
+/// The token of an opened lease.
+fn token_of(reply: &Value) -> Result<String, String> {
+    let token = reply["lease"].as_str().filter(|token| !token.is_empty());
+    let token = token.ok_or_else(|| msg_str!("The server did not answer.").to_owned())?;
+    Ok(token.to_owned())
 }
 
 /// Whether the server that answered an opened lease has something a game takes in only while it starts:

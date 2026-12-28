@@ -194,6 +194,8 @@ export interface Snapshot {
   captures_running: RunningCapture[]
   /** The most a server may send while the player plays, on one visit. */
   late_files_limit: number
+  /** The launcher is signed in at Vice Mods for the player. */
+  vice_mods_signed_in: boolean
 }
 
 /** The game that was started into a server: which one it is on, and where it goes (src-tauri/src/api/actions/switch.rs). Back in single player it is on none: `address` and `name` are empty (lib/play.ts `onServer`). */

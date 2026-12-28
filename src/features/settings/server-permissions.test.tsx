@@ -8,7 +8,7 @@ import { t } from "@/i18n"
 import { ServerPermissionRows, together } from "./server-permissions"
 
 const LIMIT = 536_870_912
-const state = vi.hoisted(() => ({ snap: { server_permissions: [] as ServerPermissions[], captures_running: [] as RunningCapture[], late_files_limit: 0 } }))
+const state = vi.hoisted(() => ({ snap: { server_permissions: [] as ServerPermissions[], captures_running: [] as RunningCapture[], late_files_limit: 0, vice_mods_signed_in: false } }))
 vi.mock("@/state/store", () => ({ useStore: (select: (s: typeof state) => unknown) => select(state) }))
 vi.mock("@/state/refresh", () => ({ run: vi.fn() }))
 
@@ -23,6 +23,7 @@ const LEAF: ServerPermissions = {
     { kind: "site", what: "https://cdn.example.com", allowed: true, visit: false },
   ],
   files_bytes: 9_000_000,
+  mods: null,
   last_screenshot: 1_798_200_000,
   late_files_bytes: 1_048_576,
 }
@@ -34,7 +35,7 @@ it("says so when no server has an answer and none records", () => {
 })
 
 it("lists each server's answers with a switch, a visit's with Take back, and what runs with End", () => {
-  state.snap = { server_permissions: [LEAF], late_files_limit: LIMIT, captures_running: [{ server: "srv", id: 4, name: "Leaf City", kind: "screen", since: 1_798_200_000 }] }
+  state.snap = { vice_mods_signed_in: false, server_permissions: [LEAF], late_files_limit: LIMIT, captures_running: [{ server: "srv", id: 4, name: "Leaf City", kind: "screen", since: 1_798_200_000 }] }
   const markup = renderToStaticMarkup(<ServerPermissionRows />)
   expect(markup.match(/role="switch"/g)).toHaveLength(4)
   expect(markup.match(/aria-checked="false"/g)).toHaveLength(1)
@@ -54,4 +55,16 @@ it("puts the portal's answers with the server's, and lists servers that have onl
   expect(all.map(({ entry }) => entry.name)).toEqual(["Bay", "Leaf City"])
   expect(all[1].fields).toEqual({ email: "refused" })
   expect(together([LEAF], null)).toHaveLength(1)
+})
+
+it("has one switch for all of a server's mods, and the way out of Vice Mods only when signed in", () => {
+  const only = { ...LEAF, answers: [], files_bytes: null, mods: { count: 3, programs: 1 } }
+  state.snap = { ...state.snap, server_permissions: [only], captures_running: [] }
+  const markup = renderToStaticMarkup(<ServerPermissionRows />)
+  expect(markup.match(/role="switch"/g)).toHaveLength(1)
+  expect(markup).toContain(html(t("servers.mods.name", { count: 3 })))
+  expect(markup).toContain(html(t("settings.permissions.modsPrograms", { count: 1 })))
+  expect(markup).not.toContain(t("settings.permissions.viceModsOut"))
+  state.snap = { ...state.snap, vice_mods_signed_in: true }
+  expect(renderToStaticMarkup(<ServerPermissionRows />)).toContain(t("settings.permissions.viceModsOut"))
 })

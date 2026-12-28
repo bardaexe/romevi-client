@@ -154,14 +154,14 @@ fn key_with_id(keys: &[&str], id: &str) -> Option<Vec<u8>> {
         })
 }
 
-/// Checks a manifest's signature against `keys` and reads it.
-pub(crate) fn open(manifest: &str, keys: &[&str]) -> Result<Manifest, Refused> {
-    let (input, signature) = manifest.trim().rsplit_once('.').ok_or(Refused::Invalid)?;
+/// Checks the signature of `text`, a compact JWS of type `typ`, against `keys`: what it says.
+pub(crate) fn signed(text: &str, typ: &str, keys: &[&str]) -> Result<Vec<u8>, Refused> {
+    let (input, signature) = text.trim().rsplit_once('.').ok_or(Refused::Invalid)?;
     let (header, payload) = input.split_once('.').ok_or(Refused::Invalid)?;
     let header: Header = decode(header)
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .ok_or(Refused::Invalid)?;
-    if header.alg != "EdDSA" || header.typ != MANIFEST_TYPE {
+    if header.alg != "EdDSA" || header.typ != typ {
         return Err(Refused::Invalid);
     }
     let key = key_with_id(keys, &header.kid).ok_or(Refused::UnknownKey)?;
@@ -169,8 +169,13 @@ pub(crate) fn open(manifest: &str, keys: &[&str]) -> Result<Manifest, Refused> {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(input.as_bytes(), &signature)
         .map_err(|_| Refused::Invalid)?;
-    decode(payload)
-        .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
+    decode(payload).ok_or(Refused::Invalid)
+}
+
+/// Checks a manifest's signature against `keys` and reads it.
+pub(crate) fn open(manifest: &str, keys: &[&str]) -> Result<Manifest, Refused> {
+    serde_json::from_slice::<Manifest>(&signed(manifest, MANIFEST_TYPE, keys)?)
+        .ok()
         .filter(|manifest| manifest.format == MANIFEST_FORMAT)
         .ok_or(Refused::Invalid)
 }

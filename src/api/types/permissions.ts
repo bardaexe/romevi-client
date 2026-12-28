@@ -19,6 +19,25 @@ export type PermissionChoice = "allow" | "visit" | "refuse"
 /** Join without the files, download them this time, or without asking from now on. */
 export type FilesChoice = "without" | "once" | "always"
 
+/** One mod of a server's, as the launcher read it from the server: texts to show, never markup. */
+export interface ServerMod {
+  id: string
+  name: string
+  version: string
+  creator: string
+  license: string
+  source: string
+  /** Its page there; empty without one. */
+  page: string
+  /** Runs on the player's PC, unlike files the game loads. */
+  program: boolean
+  size: number
+  /** Why it is asked about; null: the player allowed it before. */
+  news: "new" | "changed" | null
+  /** The portal's form to report it. */
+  report: string
+}
+
 /** The join that waits for the player's answer. The server is named as the launcher knows it, never by text it sent. */
 export interface JoinPrompt {
   id: string
@@ -38,6 +57,10 @@ export interface JoinPrompt {
   email_verified: boolean
   /** The game runs and restarts to join: this server has something a game takes in only while it starts. */
   restart: boolean
+  /** The server's mods, when they need a yes: joining allows all of them. */
+  mods: { list: ServerMod[]; download_bytes: number; free_bytes: number | null } | null
+  /** The programs a game ended right after loading; joining tries them again. */
+  try_again: string | null
   /** The most a server may send while the player plays, on one visit. */
   late_files_limit: number
 }
@@ -64,6 +87,8 @@ export interface ServerPermissions {
   answers: { kind: Wish["kind"]; what?: string; allowed: boolean; visit: boolean }[]
   /** The size a join may download without asking. */
   files_bytes: number | null
+  /** The server's mods the player allows, all of them together. */
+  mods: { count: number; programs: number } | null
   /** When it last took a screenshot, in Unix seconds. */
   last_screenshot: number | null
   /** The bytes of files that came while playing on this visit. */

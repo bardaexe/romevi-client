@@ -2000,7 +2000,14 @@
         "noScreenshot": "Még nem készített",
         "lateFiles": "{used} / {limit} ebben a látogatásban",
         "onPortal": "A portálon van tárolva. Amit a szerver megkapott, azt nem lehet visszavenni.",
-        "portalDown": "A profilod válaszait nem sikerült beolvasni a portálról."
+        "portalDown": "A profilod válaszait nem sikerült beolvasni a portálról.",
+        "mods": "Mind együtt. Kikapcsolva egyik sem: a következő csatlakozás újra megkérdez.",
+        "modsPrograms": {
+          "one": "Mind együtt, köztük {count} program. Kikapcsolva egyik sem: a következő csatlakozás újra megkérdez, és az ott futó játék bezárul.",
+          "other": "Mind együtt, köztük {count} program. Kikapcsolva egyik sem: a következő csatlakozás újra megkérdez, és az ott futó játék bezárul."
+        },
+        "viceModsHint": "A launcher be van ott jelentkezve helyetted, hogy letöltse a szerverek modjait.",
+        "viceModsOut": "Kijelentkezés a Vice Modsból"
       }
     },
     "shell": {
@@ -2261,12 +2268,10 @@
         "filesSize": "{size} (fájlok: {files})",
         "filesTotal": "A szerver összes fájlja",
         "filesFree": "Szabad hely ezen a meghajtón",
-        "filesMeans": "Textúrák, modellek és térképfájlok. Minden fájlt ellenőrzünk, mielőtt a játék használja, és egyetlen szerver sem küldhet programot. Nélkülük a játék sajátjait látod ott, ahol a szerver a magáét használja.",
         "filesNoRoom": "Ezen a meghajtón nincs elég hely. Szabadíts fel helyet, vagy csatlakozz nélkülük.",
         "filesWithout": "Csatlakozás nélkülük",
         "filesOnce": "Letöltés most",
         "filesAlways": "Mindig letölt ennél a szervernél",
-        "filesFirst": "Előbb válaszd ki, mi legyen a fájlokkal.",
         "microphone": "A mikrofonod rögzítése",
         "microphoneMeans": "A szerver rögzítheti, amit a mikrofonod hall, amíg ott játszol, és a hangod rajta lehet más játékosok játékának felvételein.",
         "screen": "A játékod képének és hangjának rögzítése",
@@ -2289,12 +2294,38 @@
         },
         "sitesMeans": "A szerver oldalai és rádiója elérhetik ezeket a weboldalakat. Minden oldal látja az IP-címedet és azt, amit az oldalak küldenek neki.",
         "sitesShow": "Oldalak megjelenítése",
-        "sitesHide": "Oldalak elrejtése"
+        "sitesHide": "Oldalak elrejtése",
+        "filesChecked": "Textúrák, modellek és térképfájlok. Minden fájlt ellenőrzünk, mielőtt a játék használná, és egyik sem program. Nélkülük a játék sajátjait látod ott, ahol a szerver a magáét használja."
       },
       "leaveStory": {
         "title": "Csatlakozol ide: {server}?",
         "text": "A történeted a legutóbbi mentésnél marad. Ami nincs elmentve, elvész.",
         "confirm": "Csatlakozás"
+      },
+      "mods": {
+        "name": {
+          "one": "A szerver modja ({count})",
+          "other": "A szerver modjai ({count})"
+        },
+        "lead": "A modjai nélkül nem tudsz csatlakozni. Minden mást lentebb kihagyhatsz. Minden választ később megváltoztathatsz a Beállítások › Általános › Adatvédelem részben.",
+        "together": "Itt mindenki ugyanazokkal a modokkal játszik. Mindet együtt engedélyezed, vagy nem csatlakozol. Amíg nem engedélyezed, semmi sem töltődik le.",
+        "programs": "Programok",
+        "programsWarn": "A programok minden jogoddal futnak a gépeden: elolvashatják, módosíthatják vagy elküldhetik a fájljaidat, jelszavaidat és fiókjaidat. A ROME VI nem tudja ellenőrizni, hogy biztonságosak-e.",
+        "files": "Fájlok a játékhoz",
+        "filesMeans": "Modellek, textúrák és térképfájlok; mindegyiket ellenőrizzük, mielőtt a játék használná. Az új verzióik újabb kérdés nélkül érkeznek.",
+        "own": "a szerver tulajdonosától",
+        "new": "Új",
+        "changed": "Megváltozott a legutóbbi látogatásod óta",
+        "page": "Az oldala",
+        "report": "Mod jelentése",
+        "download": "Letöltendő: {size}",
+        "free": "Szabad hely ezen a meghajtón: {size}",
+        "noRoom": "Ezen a meghajtón nincs elég hely. Előbb szabadíts fel helyet.",
+        "join": "Összes engedélyezése és csatlakozás",
+        "joinRisky": "Összes engedélyezése és csatlakozás (kockázatos)",
+        "needed": "Ennek a szervernek szüksége van a modjaira.",
+        "crashed": "A játék bezárult közvetlenül a(z) {name} betöltése után. Megpróbálod újra?",
+        "again": "Újra"
       }
     },
     "club": {
@@ -2857,6 +2888,39 @@
     "Downloading the server's assets ({size})": "A szerver fájljainak letöltése ({size})",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "Ez a szerver a ROME VI egy másik verzióját futtatja, és ezzel a launcherrel nem lehet csatlakozni hozzá.",
     "The ROME VI portal does not know this server.": "A ROME VI portál nem ismeri ezt a szervert.",
-    "That is not a permission.": "Ez nem engedély."
+    "That is not a permission.": "Ez nem engedély.",
+    "its address leads to a place ROME VI does not download mods from": "a címe olyan helyre vezet, ahonnan a ROME VI nem tölt le modokat",
+    "the site answered {status}": "az oldal válasza: {status}",
+    "ROME VI blocked it": "a ROME VI letiltotta",
+    "Vice Mods does not let ROME VI download for players yet": "a Vice Mods még nem engedi, hogy a ROME VI letöltsön a játékosoknak",
+    "The mod {name} is blocked on every server: {why}": "A(z) {name} mod minden szerveren le van tiltva: {why}",
+    "The list of blocked mods cannot be read right now.": "A letiltott modok listája most nem olvasható.",
+    "This server's mod {name} cannot be downloaded: {why}": "A szerver {name} modja nem tölthető le: {why}",
+    "the files in it are not the ones the server named": "a benne lévő fájlok nem azok, amelyeket a szerver megadott",
+    "the download ended by itself": "a letöltés magától leállt",
+    "the server does not hand it out": "a szerver nem adja ki",
+    "The server's list of mods is not valid.": "A szerver modlistája érvénytelen.",
+    "This server's mods have programs in them, which run on Windows only.": "A szerver modjai között programok is vannak, amelyek csak Windowson futnak.",
+    "There is not enough free space for this server's mods on the drive they go to.": "Nincs elég szabad hely a szerver modjainak azon a meghajtón, ahová kerülnek.",
+    "This server changed its mods. Join it again from ROME VI.": "Ez a szerver megváltoztatta a modjait. Csatlakozz újra a ROME VI-ból.",
+    "You took back your yes to this server's mods.": "Visszavontad az engedélyt a szerver modjaira.",
+    "it is not the file the server named": "ez nem az a fájl, amelyet a szerver megadott",
+    "the virus scanner on this PC says that it is harmful": "a gép víruskeresője szerint káros",
+    "ROME VI cannot load its files yet ({what})": "a ROME VI még nem tudja betölteni a fájljait ({what})",
+    "Could not start the sign-in.": "Nem sikerült elindítani a bejelentkezést.",
+    "Vice Mods answered {status}.": "A Vice Mods válasza: {status}.",
+    "Vice Mods cannot be reached right now.": "A Vice Mods most nem érhető el.",
+    "Vice Mods did not sign you in. Try again.": "A Vice Mods nem jelentkeztetett be. Próbáld újra.",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "Nem jelentkeztél be a Vice Modsba, ezért a modjai nem tölthetők le.",
+    "Could not start the sign-in: {error}": "Nem sikerült elindítani a bejelentkezést: {error}",
+    "The sign-in timed out. Try again.": "A bejelentkezés túl sokáig tartott. Próbáld újra.",
+    "Vice Mods shows it only to accounts that allow mature content": "a Vice Mods csak a felnőtt tartalmat engedélyező fiókoknak mutatja",
+    "Vice Mods took this file back": "a Vice Mods visszavonta ezt a fájlt",
+    "Vice Mods no longer offers this version": "a Vice Mods már nem kínálja ezt a verziót",
+    "Vice Mods has another file than the server named": "a Vice Modsnál más fájl van, mint amit a szerver megadott",
+    "the server does not say which file of Vice Mods it is": "a szerver nem mondja meg, melyik Vice Mods-fájl az",
+    "Your sign-in at Vice Mods has ended. Join again.": "A bejelentkezésed a Vice Modsba lejárt. Csatlakozz újra.",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Ennek a szervernek szüksége van a modjaira. Csatlakozz a ROME VI ablakából, amely megkérdez róluk.",
+    "Not every file of this server's mods could be downloaded. Try again.": "A szerver modjainak nem minden fájlját sikerült letölteni. Próbáld újra."
   }
 }

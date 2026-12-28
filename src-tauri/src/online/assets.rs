@@ -24,7 +24,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The most bytes of one piece (the server's own limit, romevi-session's `ASSET_CHUNK`).
-const PIECE: usize = 256 * 1024;
+pub(crate) const PIECE: usize = 256 * 1024;
 /// The largest index the launcher reads.
 const MAX_INDEX: u64 = 4 * 1024 * 1024;
 /// The largest file the launcher fetches.
@@ -73,8 +73,10 @@ pub(crate) struct Listed {
 }
 
 #[derive(Deserialize)]
-struct Resource {
-    files: Vec<Listed>,
+pub(crate) struct Resource {
+    #[serde(default)]
+    pub name: String,
+    pub files: Vec<Listed>,
 }
 
 #[derive(Deserialize)]
@@ -104,6 +106,17 @@ pub(crate) fn open(source: &mut dyn Source, protocol: &str, lease: &str) -> Resu
 
 /// The files the server streams now, each once; none when it streams none.
 pub(crate) fn index(source: &mut dyn Source) -> Result<Vec<Listed>, String> {
+    let mut seen = BTreeSet::new();
+    let files = resources(source)?
+        .into_iter()
+        .flat_map(|resource| resource.files);
+    Ok(files
+        .filter(|file| seen.insert(file.hash.clone()))
+        .collect())
+}
+
+/// The resources that stream files, with their files.
+pub(crate) fn resources(source: &mut dyn Source) -> Result<Vec<Resource>, String> {
     let answer = source.line("ASSETS")?;
     let fields: Vec<&str> = answer.split_whitespace().collect();
     let (size, hash) = match fields.as_slice() {
@@ -126,21 +139,11 @@ pub(crate) fn index(source: &mut dyn Source) -> Result<Vec<Listed>, String> {
         return Err(bad());
     }
     let index: Index = serde_json::from_slice(&bytes).map_err(|_| bad())?;
-    let mut seen = BTreeSet::new();
-    let mut files = Vec::new();
-    for file in index
-        .resources
-        .into_iter()
-        .flat_map(|resource| resource.files)
-    {
-        if !valid_hash(&file.hash) || file.size > MAX_FILE {
-            return Err(bad());
-        }
-        if seen.insert(file.hash.clone()) {
-            files.push(file);
-        }
+    let mut files = index.resources.iter().flat_map(|resource| &resource.files);
+    if files.any(|file| !valid_hash(&file.hash) || file.size > MAX_FILE) {
+        return Err(bad());
     }
-    Ok(files)
+    Ok(index.resources)
 }
 
 fn bad() -> String {
@@ -161,6 +164,17 @@ impl Cache {
 
     fn path(&self, hash: &str) -> PathBuf {
         self.blobs.join(&hash[..SHARD_DIGITS]).join(hash)
+    }
+
+    /// Keeps `bytes`, which came another way than from the server ([`super::server_mods`]).
+    pub(crate) fn put(&self, bytes: &[u8]) -> std::io::Result<()> {
+        let path = self.path(blake3::hash(bytes).to_hex().as_str());
+        if let Some(folder) = path.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let new = path.with_extension("new");
+        std::fs::write(&new, bytes)?;
+        std::fs::rename(&new, &path)
     }
 
     /// Whether the file is kept, by its size (the game hashes it before using it).

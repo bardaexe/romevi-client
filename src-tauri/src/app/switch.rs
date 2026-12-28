@@ -74,9 +74,10 @@ pub(crate) fn begin(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: OnlineServer, plan: Pl
 
 fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
     guard_again(job, plan);
-    if let Err(error) = check(job, ctx, to, plan) {
-        return refused(job, ctx, to, error);
-    }
+    let starts_anew = match check(job, ctx, to, plan) {
+        Ok(starts_anew) => starts_anew,
+        Err(error) => return refused(job, ctx, to, error),
+    };
     let Some(control) = job
         .lock()
         .unwrap()
@@ -89,7 +90,11 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) {
         return;
     };
     let (_, game) = control.switch_now();
-    let (way, why) = way_of(game.as_ref());
+    let (way, why) = if starts_anew {
+        (Way::Restart, "programs load only as it starts".into())
+    } else {
+        way_of(game.as_ref())
+    };
     job.lock().unwrap().state.log.push(match (way, why) {
         (Way::InPlace, _) => format!("Switching to {} in place.", to.name),
         (Way::Restart, why) => format!("Switching to {} by restarting the game ({why}).", to.name),
@@ -134,8 +139,9 @@ fn guard_again(job: &Arc<Mutex<Job>>, plan: &Plan) {
     }
 }
 
-/// The new server checked as before a start, its streamed assets downloaded.
-fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Result<(), String> {
+/// The new server checked as before a start, its streamed assets downloaded. Whether the game has to start
+/// anew for it, as its mods have programs in them.
+fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Result<bool, String> {
     use crate::job::progress::Phase;
     let protocol = crate::online::build_protocol::of_package(&plan.package);
     let target = preflight::Target {
@@ -147,6 +153,7 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         protocol: protocol.as_deref(),
         // Our own build starts into a server.
         started_alone: false,
+        game_runs: true,
     };
     let home = crate::play::online_play::package_home(&plan.package);
     let mut progress = |done: u64, total: u64| {
@@ -174,7 +181,7 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
     };
     let prepared = preflight::before_switch(&target, &home, assets, &mut player)?;
     job.lock().unwrap().state.log.extend(prepared.log);
-    Ok(())
+    Ok(prepared.restart)
 }
 
 /// The switch was refused, or cancelled by the player, before the game heard of it: the game stays

@@ -68,6 +68,7 @@ pub(crate) const ACTIONS: [(&str, &[&str]); 3] = [
             "set_language",
             "set_settings",
             "set_system_languages",
+            "sign_out_vice_mods",
             "take_permission_back",
         ],
     ),

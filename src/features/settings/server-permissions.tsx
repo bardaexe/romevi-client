@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { profileShare, profileShares } from "@/api/account"
-import { changePermission, endCapture, forgetServer, takePermissionBack } from "@/api/settings"
+import { changePermission, endCapture, forgetServer, signOutViceMods, takePermissionBack } from "@/api/settings"
 import type { ProfileField, ProfileShares, RunningCapture, ServerPermissions } from "@/api/types/permissions"
 import { Button } from "@/components/ui/button"
 import { Row } from "@/components/ui/group"
@@ -40,7 +40,7 @@ export function together(here: ServerPermissions[], shares: ProfileShares | null
   const known = new Set(here.map((entry) => entry.server))
   const only = answered
     .filter((one) => !known.has(one.server_id))
-    .map((one): ServerPermissions => ({ server: one.server_id, name: one.name, answers: [], files_bytes: null, last_screenshot: null, late_files_bytes: null }))
+    .map((one): ServerPermissions => ({ server: one.server_id, name: one.name, answers: [], files_bytes: null, mods: null, last_screenshot: null, late_files_bytes: null }))
   return [...here, ...only].map((entry) => ({ entry, fields: fieldsOf.get(entry.server) ?? {} })).sort((a, b) => a.entry.name.localeCompare(b.entry.name))
 }
 
@@ -76,6 +76,17 @@ function AnswerLine({ entry, answer }: { entry: ServerPermissions; answer: Answe
   )
 }
 
+/** The yes to the server's mods, taken back as a whole. */
+function ModsLine({ server, mods }: { server: string; mods: NonNullable<ServerPermissions["mods"]> }) {
+  const t = useT()
+  const name = t("servers.mods.name", { count: mods.count })
+  return (
+    <Line name={name} note={mods.programs > 0 ? t("settings.permissions.modsPrograms", { count: mods.programs }) : t("settings.permissions.mods")}>
+      <Switch checked onCheckedChange={() => void run(changePermission(server, "mods", undefined, false))} aria-label={name} />
+    </Line>
+  )
+}
+
 function ServerCard({ entry, fields, onShare }: { entry: ServerPermissions; fields: Fields; onShare(server: string, field: ProfileField, allow: boolean): void }) {
   const t = useT()
   const shots = entry.last_screenshot !== null && !entry.answers.some((answer) => answer.kind === "screenshots")
@@ -91,6 +102,7 @@ function ServerCard({ entry, fields, onShare }: { entry: ServerPermissions; fiel
             <Switch checked onCheckedChange={() => void run(changePermission(entry.server, "files", undefined, false))} aria-label={t("servers.permissions.files")} />
           </Line>
         )}
+        {entry.mods && <ModsLine server={entry.server} mods={entry.mods} />}
         {entry.answers.map((answer) => <AnswerLine key={`${answer.kind} ${answer.what ?? ""}`} entry={entry} answer={answer} />)}
         {FIELDS.filter((field) => fields[field]).map((field) => (
           <Line key={field} name={t(NAMES[field])} note={t("settings.permissions.onPortal")}>
@@ -139,6 +151,7 @@ export function ServerPermissionRows() {
   const t = useT()
   const here = useStore((x) => x.snap!.server_permissions)
   const running = useStore((x) => x.snap!.captures_running)
+  const viceMods = useStore((x) => x.snap!.vice_mods_signed_in)
   const { shares, failed, share } = useProfileShares()
   const servers = together(here, shares)
   return (
@@ -154,6 +167,11 @@ export function ServerPermissionRows() {
       </section>
       {servers.map(({ entry, fields }) => <ServerCard key={entry.server} entry={entry} fields={fields} onShare={share} />)}
       {servers.length === 0 && <p className="py-3 text-secondary text-fg-3">{t("settings.permissions.none")}</p>}
+      {viceMods && (
+        <Row label={t("settings.permissions.viceMods")} hint={t("settings.permissions.viceModsHint")}>
+          <Button size="sm" onClick={() => void run(signOutViceMods())}>{t("settings.permissions.viceModsOut")}</Button>
+        </Row>
+      )}
       {failed && <p className="py-3 text-secondary text-fg-3">{t("settings.permissions.portalDown")}</p>}
     </>
   )

@@ -40,6 +40,21 @@ pub(crate) fn begin(job: &Arc<Mutex<Job>>, ctx: &Ctx) -> Result<(), String> {
     Ok(())
 }
 
+/// Leaves the server with this key for `reason`, which the player reads: its mods may not be used any more.
+pub(crate) fn for_mods(job: &Arc<Mutex<Job>>, ctx: &Ctx, key: &str, reason: String) {
+    {
+        let mut locked = job.lock().unwrap();
+        let online = locked.play.online.as_mut().filter(|online| !online.left);
+        let there = online.filter(|on| crate::play::asset_ask::key_of(&on.server) == key);
+        let Some(online) = there else {
+            return;
+        };
+        online.refused(reason.clone());
+        locked.state.log.push(reason);
+    }
+    let _ = begin(job, ctx);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

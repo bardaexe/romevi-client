@@ -58,7 +58,10 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        permissions.rs, quic.rs, quic/data.rs, servers.rs, asset_download.rs, assets.rs,
        social.rs, tickets.rs, choices.rs, and the others)
      src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs,
-     src-tauri/src/platform/windows/jobs.rs
+     src-tauri/src/platform/windows/jobs.rs,
+     src-tauri/src/platform/antimalware.rs,
+     src-tauri/src/platform/windows/antimalware.rs,
+     src-tauri/src/online/server_mods/ (every file)
      src/api/social.ts, src/api/social.test.ts, src/api/types/social.ts,
        src/api/live-chat.ts, src/api/live-chat.test.ts, src/api/remembered.ts,
        src/api/overlay-visibility.ts, src/api/overlay-visibility.test.ts,
@@ -68,6 +71,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
       src-tauri/src/window/companion.rs, src-tauri/src/app/attached.rs, src-tauri/src/play/attached_start.rs,
         src-tauri/src/play/install_lock.rs,
         src/features/servers/other-mods.tsx, src/features/servers/other-mods.test.tsx,
+        src/features/servers/mods-block.tsx,
      src-tauri/src/api/social.rs, src-tauri/src/settings/overlay.rs, src/lib/shell.ts, src/lib/play.ts,
        src/features/shared/quit-game.tsx, src-tauri/src/app/leave.rs,
        src/api/social-link.ts, src/api/social-link.test.ts,

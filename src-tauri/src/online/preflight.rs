@@ -22,6 +22,7 @@
 //! The portal's join ticket is asked every time and never kept: while the portal cannot be
 //! reached, no server can be joined ([`portal_down`]).
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::net::SocketAddr;
@@ -35,6 +36,8 @@ use super::join::{Joined, Lease, Purpose};
 use super::join_prompt::{Answer, FilesChoice, Question, Said};
 use super::permissions::{self, Choice as Allowed, Permission, PROFILE};
 use super::profile_shares::{self, Mine};
+use super::server_mods::listing::Set;
+use super::server_mods::{self, Ask, Asked, Brought};
 use super::wishes::Wish;
 
 /// The server a start goes to: where it is, the id the portal knows it by, its key, the STUN
@@ -51,6 +54,8 @@ pub(crate) struct Target<'a> {
     /// The game runs, was started into single player and joins as it runs: a server that has something only
     /// a starting game takes in needs a restart, which the player is asked about.
     pub started_alone: bool,
+    /// A game runs already: a server with programs among its mods needs it to start anew.
+    pub game_runs: bool,
 }
 
 /// What the player allows of a server's streamed assets, their kept answer for the server, and
@@ -150,6 +155,7 @@ fn visit(
     let (prepared, lease) = check(target, &launchers_join(target), home, assets, player)?;
     asset_game::begins(server, &prepared.agreed);
     permissions::begins(server, &prepared.this_visit);
+    server_mods::watch(server);
     Ok((prepared, lease))
 }
 
@@ -173,6 +179,8 @@ enum Look {
     Done(Prepared, Option<Lease>),
     /// The player must say first: nothing was downloaded.
     Ask(Question),
+    /// Something else is to be asked now than when it began: a new look.
+    Again,
     /// The player pressed Stop while the files came down.
     Stopped,
 }
@@ -181,6 +189,10 @@ enum Look {
 enum Keep<'a> {
     Wish(&'a Permission, bool),
     Files(&'a Survey),
+    /// All of the server's mods.
+    Mods(&'a Asked),
+    /// The program that ended the game is tried again.
+    TryAgain,
 }
 
 /// The join made, the assets downloaded on its connection: what the game starts with, and the
@@ -197,6 +209,7 @@ pub(crate) fn check(
     let mut assets = assets;
     // The portal is asked about profile fields once, and only for a server it knows that wants some.
     let mut shares: Option<Option<Mine>> = None;
+    let mods = RefCell::new(server_mods::Visit::to(key, target.name));
     let look = |so_far: &SoFar, player: &mut Player| {
         let mut joined = join(address, target.server_id, target.key, target.protocol)?;
         let wishes = joined.lease.as_mut().map(|l| std::mem::take(&mut l.wishes));
@@ -211,30 +224,50 @@ pub(crate) fn check(
         };
         let wishes = to_ask(wishes, key, mine, &answered);
         let needs_start = joined.lease.as_ref().is_some_and(|lease| lease.needs_start);
-        let restart = target.started_alone && needs_start && !so_far.restart;
-        let asks = restart || !wishes.is_empty();
+        let mut mods = mods.borrow_mut();
+        let (told, mut asked, try_again) = about_mods(&mut joined, &mut mods)?;
+        let programs = target.game_runs && asked.as_ref().is_some_and(|a| a.set.has_programs());
+        let restart = (programs || target.started_alone && needs_start) && !so_far.restart;
+        let asks = restart || !wishes.is_empty() || asked.is_some() || try_again.is_some();
         // After the check the build's protocol and the server's are the same; an unknown build
         // asks at the server's.
         let protocol = target.protocol.unwrap_or(&joined.protocol).to_owned();
         assets.remembered = super::asset_consent::remembered(key);
+        if !told.is_empty() {
+            assets = with_mods(assets, asked.is_some());
+        }
+        if !asks && !told.is_empty() {
+            if let Some(ended) = ended(mods.bring(&told, &joined, &protocol, home, player))? {
+                return Ok(ended);
+            }
+        }
         let yes = (so_far.approved.as_ref(), asks);
         let over = asset_download::over(&joined, &protocol, home, &assets, yes, player);
+        if !asks && !told.is_empty() && matches!(over, Over::Done(_)) {
+            asset_download::whole(&joined, &protocol, home)?;
+        }
         // The game makes its own join, on a connection of its own. A lease that is not handed on closes
         // before the player is asked anything.
         let lease = joined.lease.take();
         drop(joined);
         let files = match over {
             Over::Stopped => return Ok(Look::Stopped),
-            Over::Done(prepared) if !asks => return Ok(Look::Done(prepared, lease)),
+            Over::Done(mut prepared) if !asks => {
+                prepared.restart = target.game_runs && server_mods::needs_a_start(key);
+                return Ok(Look::Done(prepared, lease));
+            }
             Over::Done(_) | Over::Held => None,
             Over::Ask(survey) => Some(survey),
         };
+        let files = beside_mods(&mut asked, files);
         drop(lease);
         Ok(Look::Ask(Question {
             files,
             wishes,
             email_verified: mine.is_some_and(|mine| mine.email_verified),
             restart,
+            mods: asked,
+            try_again,
         }))
     };
     let keep = |answer: Keep| match answer {
@@ -243,8 +276,63 @@ pub(crate) fn check(
             super::asset_consent::remember(key, target.name, true, survey.total);
             Ok(())
         }
+        Keep::Mods(asked) => {
+            mods.borrow().allow(&asked.set);
+            Ok(())
+        }
+        Keep::TryAgain => {
+            server_mods::try_again();
+            Ok(())
+        }
     };
     joins_asking(look, keep, player)
+}
+
+/// The mods the server told on `joined`, with what the player is to be asked about them: all of them, or
+/// whether the program that ended the game is tried again.
+fn about_mods(
+    joined: &mut Joined,
+    mods: &mut server_mods::Visit,
+) -> Result<(Set, Option<Asked>, Option<String>), String> {
+    let told = joined.lease.as_mut().map(|l| std::mem::take(&mut l.mods));
+    let told = told.unwrap_or_default();
+    Ok(match mods.question(&told)? {
+        None => (told, None, None),
+        Some(Ask::Mods(asked)) => (told, Some(asked), None),
+        Some(Ask::TryAgain(names)) => (told, None, Some(names)),
+    })
+}
+
+/// How a look ends when not every mod is here now; none when they are.
+fn ended(brought: Result<Brought, String>) -> Result<Option<Look>, String> {
+    match brought {
+        Ok(Brought::Ready) => Ok(None),
+        // Looked at anew: this time the player is asked about it as a program.
+        Ok(Brought::AskAgain) => Ok(Some(Look::Again)),
+        Err(error) if error == crate::net::transfer::STOPPED => Ok(Some(Look::Stopped)),
+        Err(error) => Err(error),
+    }
+}
+
+/// On a server with mods one yes is for them and for the server's files: while it is `asked` for, only
+/// the size of the files is looked at.
+fn with_mods(assets: Assets, asked: bool) -> Assets {
+    Assets {
+        choice: if asked { Choice::Ask } else { Choice::Always },
+        remembered: None,
+        ..assets
+    }
+}
+
+/// The `files` to ask about; beside mods they only add to what those download.
+fn beside_mods(asked: &mut Option<Asked>, files: Option<Survey>) -> Option<Survey> {
+    match (asked, files) {
+        (Some(asked), Some(survey)) => {
+            asked.download += survey.missing;
+            None
+        }
+        (_, files) => files,
+    }
 }
 
 /// The `wishes` of server `key` the player is to be asked about: those without an answer. Profile fields
@@ -288,6 +376,7 @@ fn joins_asking(
         let question = match look(&so_far, player)? {
             Look::Done(prepared, lease) => break (prepared, lease),
             Look::Ask(question) => question,
+            Look::Again => continue,
             Look::Stopped => return Err(cancelled()),
         };
         let asked = question.wishes.iter().map(|wish| wish.permission.clone());
@@ -296,6 +385,10 @@ fn joins_asking(
             Answer::Cancel => return Err(cancelled()),
             Answer::Unasked if question.restart => {
                 return Err(msg_str!("The game has to restart for this server.").into());
+            }
+            // Without a window only a kept yes joins.
+            Answer::Unasked if question.mods.is_some() || question.try_again.is_some() => {
+                return Err(needs_its_mods());
             }
             Answer::Unasked => {
                 so_far.answered.extend(asked);
@@ -309,6 +402,12 @@ fn joins_asking(
             }
         };
         so_far.restart |= question.restart;
+        if let Some(mods) = &question.mods {
+            keep(Keep::Mods(mods))?;
+        }
+        if question.try_again.is_some() {
+            keep(Keep::TryAgain)?;
+        }
         let asked: BTreeSet<Permission> = asked.collect();
         for said in said.iter().filter(|said| asked.contains(&said.permission)) {
             so_far.hears(said, &mut keep);
@@ -333,7 +432,7 @@ fn joins_asking(
         }
     };
     prepared.this_visit = so_far.this_visit;
-    prepared.restart = so_far.restart;
+    prepared.restart |= so_far.restart;
     prepared.log.extend(so_far.log);
     Ok((prepared, lease))
 }
@@ -362,6 +461,14 @@ impl SoFar {
             }
         }
     }
+}
+
+/// Nobody was there to allow the server's mods, and there is no join without them.
+fn needs_its_mods() -> String {
+    msg_str!(
+        "This server needs its mods. Join it from ROME VI's window, which asks you about them."
+    )
+    .into()
 }
 
 /// The player cancelled the join at the question before it.
@@ -400,6 +507,7 @@ mod tests {
             punch: None,
             protocol: Some("25"),
             started_alone: false,
+            game_runs: false,
         }
     }
 
@@ -536,13 +644,15 @@ mod tests {
                 files,
                 wishes,
                 email_verified: true,
-                restart: false,
+                ..Question::default()
             }))
         };
         let keep = |answer: Keep| {
             kept.push(match answer {
                 Keep::Wish(permission, allow) => format!("{} {allow}", permission.kind),
                 Keep::Files(survey) => format!("files {}", survey.total),
+                Keep::Mods(asked) => format!("mods {}", asked.set.mods.len()),
+                Keep::TryAgain => "try again".to_owned(),
             });
             Ok(())
         };
@@ -690,6 +800,41 @@ mod tests {
         let (cancelled, _) = run(Answer::Cancel);
         assert!(is_cancelled(&cancelled.unwrap_err()));
         assert!(run(Answer::Unasked).0.is_err(), "nobody agreed");
+    }
+
+    #[test]
+    fn a_servers_mods_need_one_yes_and_nobody_joins_without_it() {
+        let asks = |so_far: &mut Vec<String>, answer: Answer| {
+            let kept = RefCell::new(Vec::new());
+            let look = |_: &SoFar, _: &mut Player| {
+                if kept.borrow().is_empty() {
+                    return Ok(Look::Ask(Question {
+                        mods: Some(Asked {
+                            set: Default::default(),
+                            news: Default::default(),
+                            download: 5,
+                        }),
+                        ..Question::default()
+                    }));
+                }
+                Ok(Look::Done(Prepared::default(), None))
+            };
+            let keep = |answer: Keep| {
+                if let Keep::Mods(_) = answer {
+                    kept.borrow_mut().push("all".to_owned());
+                }
+                Ok(())
+            };
+            let result = joins_asking(look, keep, &mut asking(&mut |_| answer.clone()));
+            so_far.extend(kept.into_inner());
+            result.map(|_| ())
+        };
+        let mut kept = Vec::new();
+        assert!(is_cancelled(&asks(&mut kept, Answer::Cancel).unwrap_err()));
+        assert_eq!(asks(&mut kept, Answer::Unasked), Err(needs_its_mods()));
+        assert!(kept.is_empty(), "no yes was given");
+        assert_eq!(asks(&mut kept, join_with(None, Vec::new())), Ok(()));
+        assert_eq!(kept, ["all"]);
     }
 
     #[test]

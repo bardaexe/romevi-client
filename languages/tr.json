@@ -2000,7 +2000,14 @@
         "noScreenshot": "Hiç almadı",
         "lateFiles": "Bu ziyarette {limit} içinden {used}",
         "onPortal": "Portalda tutuluyor. Sunucunun aldığı geri alınamaz.",
-        "portalDown": "Profilindeki yanıtlar portaldan okunamadı."
+        "portalDown": "Profilindeki yanıtlar portaldan okunamadı.",
+        "mods": "Hepsi birlikte. Kapalı, hiçbiri demektir: sonraki katılışta yeniden sorulur.",
+        "modsPrograms": {
+          "one": "Hepsi birlikte, aralarında {count} program var. Kapalı, hiçbiri demektir: sonraki katılışta yeniden sorulur ve orada çalışan oyun kapanır.",
+          "other": "Hepsi birlikte, aralarında {count} program var. Kapalı, hiçbiri demektir: sonraki katılışta yeniden sorulur ve orada çalışan oyun kapanır."
+        },
+        "viceModsHint": "Launcher, sunucuların modlarını indirmek için orada senin adına oturum açtı.",
+        "viceModsOut": "Vice Mods oturumunu kapat"
       }
     },
     "shell": {
@@ -2236,12 +2243,10 @@
         "filesSize": "{size} (dosya: {files})",
         "filesTotal": "Bu sunucunun tüm dosyaları",
         "filesFree": "Bu sürücüde boş",
-        "filesMeans": "Bunlar dokular, modeller ve harita dosyaları. Her dosya oyun kullanmadan önce denetlenir ve hiçbir sunucu program gönderemez. Onlarsız, sunucunun kendi öğelerini kullandığı yerde oyununkileri görürsün.",
         "filesNoRoom": "Bu sürücüde bunlar için yer yok. Yer aç ya da onlarsız katıl.",
         "filesWithout": "Onlarsız katıl",
         "filesOnce": "Bu kez indir",
         "filesAlways": "Bu sunucu için her zaman indir",
-        "filesFirst": "Önce dosyalarla ne yapılacağını seç.",
         "microphone": "Mikrofonunu kaydet",
         "microphoneMeans": "Sunucu, orada oynarken mikrofonunun duyduğunu kaydedebilir ve sesin diğer oyuncuların oyun kayıtlarında olabilir.",
         "screen": "Oyunundaki görüntüyü ve sesi kaydet",
@@ -2264,12 +2269,38 @@
         },
         "sitesMeans": "Sunucunun sayfaları ve radyosu bu sitelere ulaşabilir. Her site IP adresini ve sayfaların kendisine gönderdiklerini görür.",
         "sitesShow": "Siteleri göster",
-        "sitesHide": "Siteleri gizle"
+        "sitesHide": "Siteleri gizle",
+        "filesChecked": "Bunlar dokular, modeller ve harita dosyaları. Oyun kullanmadan önce her dosya denetlenir ve hiçbiri program değildir. Onlarsız, sunucunun kendi öğelerini kullandığı yerde oyununkileri görürsün."
       },
       "leaveStory": {
         "title": "{server} sunucusuna katılınsın mı?",
         "text": "Hikâyen son kaydında kalır. Kaydedilmemiş olanlar kaybolur.",
         "confirm": "Katıl"
+      },
+      "mods": {
+        "name": {
+          "one": "Bu sunucunun modu ({count})",
+          "other": "Bu sunucunun modları ({count})"
+        },
+        "lead": "Modları olmadan katılamazsın. Aşağıdaki diğer her şeyi dışarıda bırakabilirsin. Her yanıtı sonra Ayarlar › Genel › Gizlilik bölümünden değiştirebilirsin.",
+        "together": "Burada herkes aynı modlarla oynar. Hepsine birlikte izin verirsin ya da katılmazsın. İzin vermeden hiçbir şey indirilmez.",
+        "programs": "Programlar",
+        "programsWarn": "Programlar bilgisayarında tüm yetkilerinle çalışır: dosyalarını, parolalarını ve hesaplarını okuyabilir, değiştirebilir veya gönderebilir. ROME VI güvenli olduklarını denetleyemez.",
+        "files": "Oyun için dosyalar",
+        "filesMeans": "Modeller, dokular ve harita dosyaları; her biri oyun kullanmadan önce denetlenir. Yeni sürümleri sana yeniden sorulmadan gelir.",
+        "own": "sunucunun sahibinden",
+        "new": "Yeni",
+        "changed": "Son ziyaretinden beri değişti",
+        "page": "Sayfası",
+        "report": "Bu modu bildir",
+        "download": "İndirilecek: {size}",
+        "free": "Bu sürücüde boş: {size}",
+        "noRoom": "Bu sürücüde bunlar için yer yok. Önce yer aç.",
+        "join": "Hepsine izin ver ve katıl",
+        "joinRisky": "Hepsine izin ver ve katıl (riskli)",
+        "needed": "Bu sunucunun modlarına ihtiyacı var.",
+        "crashed": "Oyun, {name} yüklendikten hemen sonra kapandı. Yeniden denensin mi?",
+        "again": "Yeniden dene"
       }
     },
     "club": {
@@ -2829,6 +2860,39 @@
     "Downloading the server's assets ({size})": "Sunucunun dosyaları indiriliyor ({size})",
     "This server runs another version of ROME VI and cannot be joined with this launcher.": "Bu sunucu ROME VI'ın başka bir sürümünü çalıştırıyor ve bu launcher ile katılınamaz.",
     "The ROME VI portal does not know this server.": "ROME VI portalı bu sunucuyu tanımıyor.",
-    "That is not a permission.": "Bu bir izin değil."
+    "That is not a permission.": "Bu bir izin değil.",
+    "its address leads to a place ROME VI does not download mods from": "adresi, ROME VI'nın mod indirmediği bir yere gidiyor",
+    "the site answered {status}": "site {status} yanıtını verdi",
+    "ROME VI blocked it": "ROME VI onu engelledi",
+    "Vice Mods does not let ROME VI download for players yet": "Vice Mods, ROME VI'nın oyuncular için indirmesine henüz izin vermiyor",
+    "The mod {name} is blocked on every server: {why}": "{name} modu her sunucuda engelli: {why}",
+    "The list of blocked mods cannot be read right now.": "Engellenen modların listesi şu anda okunamıyor.",
+    "This server's mod {name} cannot be downloaded: {why}": "Bu sunucunun {name} modu indirilemiyor: {why}",
+    "the files in it are not the ones the server named": "içindeki dosyalar sunucunun belirttikleri değil",
+    "the download ended by itself": "indirme kendiliğinden sona erdi",
+    "the server does not hand it out": "sunucu onu vermiyor",
+    "The server's list of mods is not valid.": "Sunucunun mod listesi geçerli değil.",
+    "This server's mods have programs in them, which run on Windows only.": "Bu sunucunun modları arasında yalnızca Windows'ta çalışan programlar var.",
+    "There is not enough free space for this server's mods on the drive they go to.": "Bu sunucunun modlarının gideceği sürücüde yeterli boş alan yok.",
+    "This server changed its mods. Join it again from ROME VI.": "Bu sunucu modlarını değiştirdi. ROME VI'dan yeniden katıl.",
+    "You took back your yes to this server's mods.": "Bu sunucunun modlarına verdiğin izni geri aldın.",
+    "it is not the file the server named": "bu, sunucunun belirttiği dosya değil",
+    "the virus scanner on this PC says that it is harmful": "bu bilgisayardaki virüs tarayıcısı zararlı olduğunu söylüyor",
+    "ROME VI cannot load its files yet ({what})": "ROME VI dosyalarını henüz yükleyemiyor ({what})",
+    "Could not start the sign-in.": "Oturum açma başlatılamadı.",
+    "Vice Mods answered {status}.": "Vice Mods {status} yanıtını verdi.",
+    "Vice Mods cannot be reached right now.": "Vice Mods'a şu anda ulaşılamıyor.",
+    "Vice Mods did not sign you in. Try again.": "Vice Mods oturumunu açmadı. Yeniden dene.",
+    "You did not sign in at Vice Mods, so its mods cannot be downloaded.": "Vice Mods'ta oturum açmadın, bu yüzden oradaki modlar indirilemiyor.",
+    "Could not start the sign-in: {error}": "Oturum açma başlatılamadı: {error}",
+    "The sign-in timed out. Try again.": "Oturum açma zaman aşımına uğradı. Yeniden dene.",
+    "Vice Mods shows it only to accounts that allow mature content": "Vice Mods onu yalnızca yetişkin içeriğine izin veren hesaplara gösteriyor",
+    "Vice Mods took this file back": "Vice Mods bu dosyayı geri çekti",
+    "Vice Mods no longer offers this version": "Vice Mods artık bu sürümü sunmuyor",
+    "Vice Mods has another file than the server named": "Vice Mods'taki dosya sunucunun belirttiğinden farklı",
+    "the server does not say which file of Vice Mods it is": "sunucu bunun hangi Vice Mods dosyası olduğunu söylemiyor",
+    "Your sign-in at Vice Mods has ended. Join again.": "Vice Mods oturumun sona erdi. Yeniden katıl.",
+    "This server needs its mods. Join it from ROME VI's window, which asks you about them.": "Bu sunucunun modlarına ihtiyacı var. Sana bunları soran ROME VI penceresinden katıl.",
+    "Not every file of this server's mods could be downloaded. Try again.": "Bu sunucunun modlarının tüm dosyaları indirilemedi. Yeniden dene."
   }
 }

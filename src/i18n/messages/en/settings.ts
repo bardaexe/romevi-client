@@ -162,6 +162,11 @@ export default {
     lateFiles: "{used} of {limit} on this visit",
     onPortal: "Kept on the portal. What the server got cannot be taken back.",
     portalDown: "Your profile answers could not be read from the portal.",
+    mods: "All of them together. Off means none: the next join asks again.",
+    modsPrograms: { one: "All of them together, {count} program among them. Off means none: the next join asks again, and a game playing there closes.", other: "All of them together, {count} programs among them. Off means none: the next join asks again, and a game playing there closes." },
+    viceMods: "Vice Mods",
+    viceModsHint: "The launcher is signed in there for you, to download servers' mods.",
+    viceModsOut: "Sign out of Vice Mods",
   },
   serverAssets: {
     title: "Server assets",

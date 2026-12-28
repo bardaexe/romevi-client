@@ -35,6 +35,8 @@ pub(crate) enum SettingsAction {
     SetSaveProtection {
         enabled: bool,
     },
+    /// Signs the launcher out of Vice Mods, where it downloads servers' mods for the player.
+    SignOutViceMods,
     /// Discord shows what the player is doing (discord.rs).
     SetDiscordPresence {
         value: bool,
@@ -46,7 +48,7 @@ pub(crate) enum SettingsAction {
     /// The player accepted the notice on what ROME VI records on servers.
     AcceptTelemetryNotice,
     /// Settings › Privacy: whether a server may do `kind` (`what`: which site), from now on
-    /// (online/permissions.rs). A game playing there hears it within seconds.
+    /// (online/permissions.rs); of `mods` only a no. A game playing there hears it within seconds.
     ChangePermission {
         server: String,
         kind: String,
@@ -321,6 +323,9 @@ impl App {
                 let what = what.as_deref();
                 crate::online::permissions::change(&server, &kind, what, allow)?;
             }
+            SettingsAction::SignOutViceMods => {
+                crate::online::server_mods::vice_mods::sign_out();
+            }
             SettingsAction::EndCapture { server, id } => {
                 crate::online::running_captures::end(&server, id);
             }
@@ -417,6 +422,7 @@ impl SettingsAction {
                 | SettingsAction::TakePermissionBack { .. }
                 | SettingsAction::ForgetServer { .. }
                 | SettingsAction::EndCapture { .. }
+                | SettingsAction::SignOutViceMods
         )
     }
 }

@@ -28,6 +28,18 @@ fn every_agent_keeps_its_settings() {
         ),
         ("update feed", crate::online::feed::FEED_HTTP),
         ("server list", crate::online::servers::SERVERS_HTTP),
+        (
+            "blocked mods",
+            crate::online::server_mods::block_list::BLOCKED_HTTP,
+        ),
+        (
+            "server mods",
+            crate::online::server_mods::addresses::PACKAGE_HTTP,
+        ),
+        (
+            "vice mods sign-in",
+            crate::online::server_mods::vice_mods::SIGN_IN_HTTP,
+        ),
         ("launcher update", crate::selfupdate::UPDATE_HTTP),
         ("launcher file", crate::selfupdate::UPDATE_FILE_HTTP),
         ("vice mods", crate::mods::vice_mods::VICE_MODS_HTTP),
@@ -56,6 +68,9 @@ fn every_agent_keeps_its_settings() {
             "client runtimes: connect 15 read 60 total - redirects - proxy-env false agent launcher",
             "update feed: connect - read - total 15 redirects 0 proxy-env false agent launcher",
             "server list: connect 8 read - total 15 redirects - proxy-env true agent launcher",
+            "blocked mods: connect 5 read - total 10 redirects 0 proxy-env true agent launcher",
+            "server mods: connect 15 read 60 total - redirects 0 proxy-env false agent launcher",
+            "vice mods sign-in: connect 10 read - total 20 redirects 0 proxy-env false agent launcher",
             "launcher update: connect - read - total 30 redirects - proxy-env false agent launcher",
             "launcher file: connect 15 read 30 total - redirects - proxy-env false agent launcher",
             "vice mods: connect 20 read 60 total - redirects - proxy-env false agent launcher",

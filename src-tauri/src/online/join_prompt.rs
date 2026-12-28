@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use super::asset_consent::Survey;
 use super::permissions::{Choice, Permission};
+use super::server_mods::{Asked, ModView};
 use super::wishes::Wish;
 
 /// How often a waiting join looks whether the player pressed Stop.
@@ -37,6 +38,10 @@ pub(crate) struct Question {
     pub email_verified: bool,
     /// The game runs and has to restart for this server.
     pub restart: bool,
+    /// The server's mods, when the player's yes does not cover them: joining allows them all.
+    pub mods: Option<Asked>,
+    /// The programs a game ended right after loading: joining tries them again.
+    pub try_again: Option<String>,
 }
 
 /// What the player said about the files.
@@ -94,6 +99,15 @@ pub(crate) struct FilesView {
     pub free_bytes: Option<u64>,
 }
 
+/// The server's mods as the window shows them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct ModsView {
+    pub list: Vec<ModView>,
+    /// The bytes to download, about.
+    pub download_bytes: u64,
+    pub free_bytes: Option<u64>,
+}
+
 /// The prompt as the window shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct PromptView {
@@ -105,6 +119,8 @@ pub(crate) struct PromptView {
     pub email_verified: bool,
     /// The game restarts to join.
     pub restart: bool,
+    pub mods: Option<ModsView>,
+    pub try_again: Option<String>,
     /// The most a server may send while the player plays, on one visit.
     pub late_files_limit: u64,
 }
@@ -165,6 +181,12 @@ fn view_of(name: &str, question: &Question, free_bytes: Option<u64>) -> PromptVi
         wishes: question.wishes.clone(),
         email_verified: question.email_verified,
         restart: question.restart,
+        mods: question.mods.as_ref().map(|asked| ModsView {
+            list: asked.views(name),
+            download_bytes: asked.download,
+            free_bytes,
+        }),
+        try_again: question.try_again.clone(),
         late_files_limit: super::asset_game::LATE_FILES_PER_VISIT,
     }
 }

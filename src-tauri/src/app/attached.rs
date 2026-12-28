@@ -346,6 +346,7 @@ fn check(
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
         started_alone,
+        game_runs: true,
     };
     let framework = attached_start::framework_home(&crate::online::mod_home::home());
     let assets = Assets {
@@ -410,6 +411,19 @@ impl App {
     pub(crate) fn take_lost_games_home(&self) {
         let (beside, ctx) = (self.beside.clone(), self.ctx.clone());
         attached::on_lost_server(move |reason| beside.dropped(&ctx, reason));
+        self.leave_for_mods();
+    }
+
+    /// A game that may not stay on its server with the server's mods leaves it.
+    fn leave_for_mods(&self) {
+        let (beside, job, ctx) = (self.beside.clone(), self.jobs.job.clone(), self.ctx.clone());
+        crate::online::server_mods::on_must_leave(move |key, reason| {
+            let there = beside.with(|playing| asset_ask::key_of(&playing.server) == key);
+            if there == Some(true) {
+                return beside.dropped(&ctx, reason);
+            }
+            crate::app::leave::for_mods(&job, &ctx, key, reason);
+        });
     }
 
     /// What the player lets Discord show.
