@@ -126,6 +126,10 @@ commit's message carries (AGENTS.md, "Patch notes"); correct them with
 `python scripts/publish-to-portal.py notes <release id> notes.md`. The workflow needs the
 repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
 
+A release that failed goes on where it stopped, by "Re-run failed jobs" or by a new run of the same
+commit: tests that passed and launchers that were built for this very commit are taken from the earlier
+run (`scripts/part.py`), the version stays, and what is on the portal already is left as it is.
+
 ## Where it came from
 
 This launcher began as a fork of [VILauncher](https://github.com/dazacode/vilauncher) by the

@@ -306,6 +306,12 @@ impl App {
 
     /// Ends the running warm-up (its process and the workers it started).
     pub(crate) fn stop_job(&self) {
+        // An install runs beside the shared job, and only while it downloads can it be stopped.
+        let builds = self.jobs.builds.0.values().filter(|job| {
+            let job = job.lock().unwrap();
+            job.state.running && job.process.stoppable
+        });
+        builds.for_each(stop_play);
         stop_play(&self.jobs.job);
     }
 

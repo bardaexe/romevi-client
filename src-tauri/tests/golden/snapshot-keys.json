@@ -193,6 +193,7 @@
     "system",
     "tools",
     "updater",
+    "updater.beside_a_game",
     "updater.error",
     "updater.got",
     "updater.limited_until",
@@ -202,6 +203,7 @@
     "updater.state",
     "updater.tag",
     "updater.total",
+    "updater.waits",
     "version"
   ],
   "full": [
@@ -593,6 +595,7 @@
     "system",
     "tools",
     "updater",
+    "updater.beside_a_game",
     "updater.error",
     "updater.got",
     "updater.limited_until",
@@ -602,6 +605,7 @@
     "updater.state",
     "updater.tag",
     "updater.total",
+    "updater.waits",
     "version"
   ]
 }

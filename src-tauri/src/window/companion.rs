@@ -31,6 +31,10 @@ const ASKS_WITHIN: Duration = Duration::from_secs(300);
 /// How long it stays after the game ended: a game that starts itself again asks anew.
 const STAYS: Duration = Duration::from_secs(20);
 
+/// How much longer it stays when it is still bringing a newer version of ROME VI by then, so a player
+/// of short games gets it too.
+const STAYS_TO_BRING: Duration = Duration::from_secs(60 * 60);
+
 /// Instead of a game: ROME VI's files for other launchers are put right, and this program ends.
 const REPAIR: &str = "--repair";
 
@@ -69,10 +73,12 @@ pub(crate) fn answer(asked: &Asked) -> i32 {
     }
 }
 
-/// Whether to end: `waited` since the start, and whether the game named at the start runs.
-fn over(state: State, waited: Duration, game_runs: bool) -> bool {
+/// Whether to end: `waited` since the start, whether the game named at the start runs, and whether a
+/// newer version is being brought.
+fn over(state: State, waited: Duration, game_runs: bool, brings: bool) -> bool {
     match state {
         State::Playing => false,
+        State::Without(Some(ended)) if brings => ended >= STAYS_TO_BRING,
         State::Without(Some(ended)) => ended >= STAYS,
         State::Without(None) => waited >= ASKS_WITHIN || !game_runs,
     }
@@ -145,7 +151,8 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
         let started = Instant::now();
         loop {
             let runs = crate::platform::process_alive(game);
-            if over(attached::look(), started.elapsed(), runs) {
+            let brings = crate::online::mod_feed::bringing();
+            if over(attached::look(), started.elapsed(), runs, brings) {
                 handle.exit(0);
                 return;
             }
@@ -209,6 +216,7 @@ mod tests {
     #[test]
     fn it_ends_with_the_game_but_waits_for_one_that_starts_itself_again() {
         let ended = |seconds| State::Without(Some(Duration::from_secs(seconds)));
+        let over = |state, waited, runs| super::over(state, waited, runs, false);
         assert!(!over(State::Playing, ASKS_WITHIN * 100, false));
         assert!(!over(ended(1), ASKS_WITHIN * 100, false));
         assert!(over(ended(20), Duration::from_secs(30), false));
@@ -216,5 +224,13 @@ mod tests {
         assert!(!over(State::Without(None), Duration::from_secs(5), true));
         assert!(over(State::Without(None), Duration::from_secs(5), false));
         assert!(over(State::Without(None), ASKS_WITHIN, true));
+    }
+
+    #[test]
+    fn it_stays_to_bring_a_newer_version_but_not_for_ever() {
+        let ended = |seconds| State::Without(Some(Duration::from_secs(seconds)));
+        assert!(!over(ended(600), Duration::from_secs(900), false, true));
+        assert!(over(ended(3600), Duration::from_secs(4000), false, true));
+        assert!(!over(State::Playing, Duration::from_secs(9000), true, true));
     }
 }

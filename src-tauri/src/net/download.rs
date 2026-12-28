@@ -1745,33 +1745,24 @@ pub(crate) fn tag_of(file: &Candidate) -> Option<String> {
 /// Downloads `file` to `to`, checking its size and SHA-256 when known; returns its SHA-256.
 pub(crate) fn fetch(file: &Candidate, to: &Path, say: &dyn Fn(String)) -> Result<String, String> {
     checked(&file.url)?;
-    let response = agent().get(&file.url).call().map_err(request_error)?;
-    let size = file.size.or_else(|| {
-        response
-            .header("content-length")
-            .and_then(|l| l.parse().ok())
-    });
+    let size = file.size;
     if size.is_some_and(|size| size > MAX_BYTES) {
         let size = format!("{:.1}", size.unwrap_or(0) as f64 / BYTES_PER_GB);
         return Err(msg!(
             "The file is {size} GB, more than the 8 GB the launcher downloads."
         ));
     }
-    let hex = crate::build::release::save(response, &file.name, size, MAX_BYTES, to, say)?;
-    if let Some(expected) = &file.sha256 {
-        if !sha_matches(expected, &hex) {
-            let _ = std::fs::remove_file(to);
-            return Err(msg_str!(
-                "The download does not match its SHA-256 checksum, so it was not used."
-            )
-            .into());
-        }
-    }
-    Ok(hex)
-}
-
-pub(crate) fn sha_matches(expected: &str, got: &str) -> bool {
-    expected.trim().eq_ignore_ascii_case(got.trim())
+    crate::build::release::save(
+        crate::net::transfer::Plain {
+            url: file.url.clone(),
+            agent,
+            explain: request_error,
+        },
+        (&file.name, size, file.sha256.as_deref().map(str::trim)),
+        MAX_BYTES,
+        to,
+        say,
+    )
 }
 
 #[cfg(test)]
@@ -2174,8 +2165,6 @@ mod tests {
         assert_eq!(pick(&offer, Some("a.zip")).unwrap().name, "a.zip");
         assert!(pick(&offer, Some("c.zip")).is_none());
         assert!(pick(&offer, None).is_none());
-        assert!(sha_matches("ABCDEF", "abcdef"));
-        assert!(!sha_matches("abcdef", "abcdee"));
     }
 
     /// The real manifest: run once with `cargo test --locked -- --ignored whiplash`.

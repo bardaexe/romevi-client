@@ -16,7 +16,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,7 @@ use super::client::{self, Package};
 use super::feed::Channel;
 use crate::core::brand::GUARD_KEYS;
 use crate::net::release_manifest::{check, open, Checked, Wanted};
+use crate::net::transfer::{Miss, Source};
 
 /// Where the portal names the newest one, for a signed-in launcher only.
 const NEWEST: &str = "/api/v1/launcher/guard/program";
@@ -267,6 +268,26 @@ fn newest() -> Result<Option<Newest>, String> {
     read_newest(&client::read_answer(client::portal_get(NEWEST)?)?)
 }
 
+/// The anti-cheat's file: at the link that came with the answer, then at one asked for anew, as a
+/// link works for minutes.
+struct Newer(Mutex<Option<String>>);
+
+impl Source for Newer {
+    fn open(&self, from: u64) -> Result<ureq::Response, Miss> {
+        let link = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let link = match link {
+            Some(link) => link,
+            None => newest()
+                .map_err(Miss::Away)?
+                .map(|newest| newest.url)
+                .ok_or_else(|| {
+                    Miss::Refused(msg_str!("The portal could not be reached.").into())
+                })?,
+        };
+        client::open_link(&link, from)
+    }
+}
+
 /// Downloads `newest` into its folder; what is not signed as it should be is not kept.
 fn install(folder: &Path, newest: &Newest, say: &dyn Fn(String)) -> Result<(), String> {
     let incoming = folder.join(format!("incoming-{}", std::process::id()));
@@ -278,15 +299,20 @@ fn install(folder: &Path, newest: &Newest, say: &dyn Fn(String)) -> Result<(), S
         size: newest.size,
         sha256: &newest.sha256.to_ascii_lowercase(),
     };
-    let result = client::fetch(&newest.url, &package, &archive, say)
-        .and_then(|()| unpack(&archive, &incoming))
-        .and_then(|()| confirmed(&incoming, GUARD_KEYS).map(drop))
-        .and_then(|()| {
-            let _ = std::fs::remove_file(&archive);
-            let version = folder.join(&newest.version);
-            let _ = std::fs::remove_dir_all(&version);
-            std::fs::rename(&incoming, version).map_err(|error| error.to_string())
-        });
+    let result = client::fetch(
+        Arc::new(Newer(Mutex::new(Some(newest.url.clone())))),
+        &package,
+        &archive,
+        say,
+    )
+    .and_then(|()| unpack(&archive, &incoming))
+    .and_then(|()| confirmed(&incoming, GUARD_KEYS).map(drop))
+    .and_then(|()| {
+        let _ = std::fs::remove_file(&archive);
+        let version = folder.join(&newest.version);
+        let _ = std::fs::remove_dir_all(&version);
+        std::fs::rename(&incoming, version).map_err(|error| error.to_string())
+    });
     let _ = std::fs::remove_dir_all(&incoming);
     result
 }

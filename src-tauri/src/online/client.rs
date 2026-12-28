@@ -9,14 +9,16 @@
 //! Dev to the developer role only, whoever asks. The download is checked against the size and
 //! SHA-256 the portal gives before anything is unpacked.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
 use super::feed::Channel;
 use crate::core::brand::RELEASE_KEYS;
 use crate::net::release_manifest::{self, Checked, Wanted};
+use crate::net::transfer::{self, Miss, Source};
 
 /// The portal's API.
 pub(crate) const CLIENT_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
@@ -42,8 +44,6 @@ const TOO_MANY_REQUESTS: u16 = 429;
 const SHA256_HEX_LEN: usize = 64;
 /// The longest client version, in bytes.
 const VERSION_MAX_LEN: usize = 32;
-/// How much of the download is read at a time, in bytes.
-const READ_CHUNK: usize = 256 * 1024;
 /// The download's progress is told this many times.
 const PROGRESS_STEPS: u64 = 20;
 /// A whole, in percent.
@@ -87,18 +87,28 @@ fn agent() -> ureq::Agent {
 /// A GET to the portal's API, with the account's token when signed in. A token the portal no
 /// longer takes is dropped for this request, so the public channels still read.
 pub(super) fn portal_get(path: &str) -> Result<ureq::Response, String> {
+    portal_get_from(path, 0).map_err(|error| answer_error(*error))
+}
+
+/// The same, from byte `from` of the answer on.
+fn portal_get_from(path: &str, from: u64) -> Result<ureq::Response, Box<ureq::Error>> {
     let url = format!("{}{path}", crate::core::brand::portal_url());
-    let token = super::account::token();
-    let mut request = agent().get(&url);
-    if let Some(token) = &token {
-        request = request.set("Authorization", &format!("Bearer {token}"));
-    }
-    match request.call() {
-        Ok(response) => Ok(response),
-        Err(ureq::Error::Status(UNAUTHORIZED, _)) if token.is_some() => {
-            agent().get(&url).call().map_err(answer_error)
+    let ask = |token: Option<&str>| {
+        let mut request = agent().get(&url);
+        if from > 0 {
+            request = request.set("Range", &format!("bytes={from}-"));
         }
-        Err(error) => Err(answer_error(error)),
+        if let Some(token) = token {
+            request = request.set("Authorization", &format!("Bearer {token}"));
+        }
+        request.call().map_err(Box::new)
+    };
+    let token = super::account::token();
+    match ask(token.as_deref()) {
+        Err(error) if token.is_some() && matches!(*error, ureq::Error::Status(UNAUTHORIZED, _)) => {
+            ask(None)
+        }
+        answer => answer,
     }
 }
 
@@ -183,23 +193,53 @@ pub(super) fn valid_version(version: &str) -> bool {
 }
 
 /// Downloads `build` to `to`, checking its size and SHA-256 against the portal's; `say` hears
-/// the progress about every 5%. Nothing is left at `to` unless it matched.
+/// the progress about every 5%. Nothing is at `to` unless it matched; what came of it is gone on
+/// with the next time ([`transfer`]).
 pub(crate) fn download(build: &Build, to: &Path, say: &dyn Fn(String)) -> Result<(), String> {
-    let link = link_of(&build.id)?;
     let package = Package {
         name: FILE,
         size: build.size,
         sha256: &build.sha256,
     };
-    fetch(&link, &package, to, say)
+    fetch(Released::new(&build.id), &package, to, say)
 }
 
-/// Where the release `id` is downloaded from, for a while.
-pub(super) fn link_of(id: &str) -> Result<String, String> {
-    let link = read_answer(portal_get(&format!("/api/v1/downloads/{id}"))?)?;
-    Ok(serde_json::from_slice::<Link>(&link)
-        .map_err(|_| msg_str!("The portal’s download link could not be read."))?
-        .url)
+/// A release's file. A link to it works for minutes, so each connection asks for its own.
+pub(super) struct Released {
+    id: String,
+}
+
+impl Released {
+    pub(super) fn new(id: &str) -> Arc<Self> {
+        Arc::new(Self { id: id.to_owned() })
+    }
+}
+
+impl Source for Released {
+    fn open(&self, from: u64) -> Result<ureq::Response, Miss> {
+        let miss = |error| transfer::miss_of(error, answer_error);
+        let link = portal_get_from(&format!("/api/v1/downloads/{}", self.id), 0).map_err(miss)?;
+        let link = read_answer(link).map_err(Miss::Away)?;
+        let link = serde_json::from_slice::<Link>(&link).map_err(|_| {
+            Miss::Away(msg_str!("The portal’s download link could not be read.").into())
+        })?;
+        open_link(&link.url, from)
+    }
+}
+
+/// Opens the portal's `link`: to storage, or (a development portal) a path on the portal itself,
+/// which reads with the account's token like the list did.
+pub(super) fn open_link(link: &str, from: u64) -> Result<ureq::Response, Miss> {
+    let answer = if link.starts_with('/') {
+        portal_get_from(link, from)
+    } else if link.starts_with("https://") {
+        transfer::get(&agent(), link, from)
+    } else {
+        return Err(Miss::Never(
+            msg_str!("The portal gave a download link the launcher does not open.").into(),
+        ));
+    };
+    answer.map_err(|error| transfer::miss_of(error, answer_error))
 }
 
 /// A file the portal links to, and what it must be.
@@ -210,32 +250,36 @@ pub(super) struct Package<'a> {
     pub sha256: &'a str,
 }
 
-/// Downloads `package` from the portal's `link` to `to`, checked as [`download`] says.
+/// Downloads `package` from `source` to `to`, checked as [`download`] says.
 pub(super) fn fetch(
-    link: &str,
+    source: Arc<dyn Source>,
     package: &Package,
     to: &Path,
     say: &dyn Fn(String),
 ) -> Result<(), String> {
-    // A short-lived link to storage, or (a development portal) a path on the portal itself,
-    // which reads with the account's token like the list did.
-    let response = if link.starts_with('/') {
-        portal_get(link)?
-    } else if link.starts_with("https://") {
-        agent().get(link).call().map_err(answer_error)?
-    } else {
-        return Err(msg_str!("The portal gave a download link the launcher does not open.").into());
+    let wanted = transfer::Wanted {
+        name: package.name,
+        size: Some(package.size),
+        max: package.size,
+        sha256: Some(package.sha256),
     };
-    let temporary = to.with_extension("part");
-    let result = save(response, &temporary, package, say);
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-        return result;
-    }
-    std::fs::rename(&temporary, to).map_err(|error| {
-        let _ = std::fs::remove_file(&temporary);
-        error.to_string()
-    })
+    let step = (package.size / PROGRESS_STEPS).max(1);
+    let told = std::cell::Cell::new(0);
+    transfer::fetch(&wanted, to, source, &|got, _| {
+        if got / step == told.replace(got / step) {
+            return;
+        }
+        let percent = got.saturating_mul(PERCENT) / package.size;
+        say(format!(
+            "Downloaded {percent}% of {}",
+            mebibytes(package.size)
+        ));
+    })?;
+    say(format!(
+        "Checked {} against the portal's SHA-256.",
+        package.name
+    ));
+    Ok(())
 }
 
 /// Checks a downloaded `build` against its signed manifest. An error is a build that must not be
@@ -256,57 +300,6 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
         sha256: &build.sha256,
     };
     release_manifest::check(manifest, &wanted, RELEASE_KEYS)
-}
-
-fn save(
-    response: ureq::Response,
-    file: &Path,
-    package: &Package,
-    say: &dyn Fn(String),
-) -> Result<(), String> {
-    let mut reader = response.into_reader().take(package.size + 1);
-    let mut out = std::fs::File::create(file).map_err(|error| error.to_string())?;
-    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut chunk = vec![0u8; READ_CHUNK];
-    let (mut got, mut told) = (0u64, 0u64);
-    let step = (package.size / PROGRESS_STEPS).max(1);
-    loop {
-        let read = match reader.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(msg!("The download stopped: {error}")),
-        };
-        out.write_all(&chunk[..read])
-            .map_err(|error| msg!("Could not write the download: {error}"))?;
-        digest.update(&chunk[..read]);
-        got += read as u64;
-        if got - told >= step {
-            told = got;
-            let percent = got.saturating_mul(PERCENT) / package.size;
-            say(format!(
-                "Downloaded {percent}% of {}",
-                mebibytes(package.size)
-            ));
-        }
-    }
-    out.flush().map_err(|error| error.to_string())?;
-    let hex: String = digest
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    if got != package.size || hex != package.sha256 {
-        return Err(
-            msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
-        );
-    }
-    say(format!(
-        "Checked {} against the portal's SHA-256.",
-        package.name
-    ));
-    Ok(())
 }
 
 fn mebibytes(bytes: u64) -> String {

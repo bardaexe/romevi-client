@@ -62,7 +62,7 @@ impl App {
             }
             UpdaterAction::LeaveUpdate => return Ok(Outcome::CloseUpdateScreen),
             UpdaterAction::RestartToUpdate => {
-                if self.job_running().0 {
+                if self.job_running().0 || crate::online::attached::after::playing() {
                     return Err(msg_str!("Wait for the current job to finish first.").into());
                 }
                 let crate::selfupdate::State::Downloaded(update) = &self.services.updater.state

@@ -311,7 +311,7 @@ export function snapshot(): Snapshot {
       self_update: true,
       got: update.got,
       total: update.state === "downloading" && update.got === 0 ? 0 : update.state === "available" ? 0 : UPDATE_BYTES,
-      limited_until: update.limited ? Date.now() + 37 * 60_000 : null,
+      limited_until: update.limited ? Date.now() + 37 * 60_000 : null, beside_a_game: false, waits: null,
     },
     pending_move: null,
     presets: [],

@@ -11,8 +11,9 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -29,11 +30,20 @@ const FILE: &str = "romevi-mod-windows.zip";
 const LIST: &str = "SHA256SUMS";
 /// Where a version is made before it is put among the installed ones.
 const MAKING: &str = "downloading";
+/// Where its package is downloaded to, with the part of an earlier try.
+const DOWNLOADS: &str = "downloads";
 /// The file that says who brings a version, and how long another program is waited for.
 const TURN: &str = "update.lock";
 const TURN_WAIT: Duration = Duration::from_secs(1);
 /// How many versions stay: the newest, and the one to go back to.
 const KEPT: usize = 2;
+
+/// How soon a version that could not be brought is tried for again while the game runs, and how often
+/// a long game looks for the next one.
+const AGAIN: Duration = Duration::from_secs(5 * 60);
+const LOOKS_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
+/// How often a wait looks whether the game still runs.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// Where versions come from: the portal ([`Portal`]); tests bring their own.
 pub(crate) trait Source {
@@ -64,7 +74,7 @@ impl Source for Portal {
             size: build.size,
             sha256: &build.sha256,
         };
-        client::fetch(&client::link_of(&build.id)?, &package, to, &|_| {})
+        client::fetch(client::Released::new(&build.id), &package, to, &|_| {})
     }
 }
 
@@ -92,9 +102,41 @@ fn is_now(update: Option<Update>) {
     *NOW.lock().unwrap_or_else(|e| e.into_inner()) = update;
 }
 
-/// Looks for a newer version than the one in `folder`, which a game runs, on a thread of its own.
-/// `changed` hears of every step. A version made on this PC follows no channel.
-pub(crate) fn follow(folder: &Path, changed: impl Fn() + Send + 'static) {
+/// The number of the last [`follow`]: an earlier one ends.
+static FOLLOWS: AtomicU64 = AtomicU64::new(0);
+/// How many threads bring a version now.
+static BRINGING: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether a version is being brought: the program that does it stays that long.
+pub(crate) fn bringing() -> bool {
+    BRINGING.load(Ordering::Acquire) > 0
+}
+
+/// [`bringing`] while it lives.
+struct Brings;
+
+impl Brings {
+    fn begin() -> Self {
+        BRINGING.fetch_add(1, Ordering::AcqRel);
+        Self
+    }
+}
+
+impl Drop for Brings {
+    fn drop(&mut self) {
+        BRINGING.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Looks for a newer version than the one in `folder`, which a game runs, on a thread of its own:
+/// now, again after a failure, and every few hours, for as long as a game is `there` and no other
+/// one asked for the same. What is being brought when the game ends is brought to its end. `changed` hears of every step. A
+/// version made on this PC follows no channel.
+pub(crate) fn follow(
+    folder: &Path,
+    changed: impl Fn() + Send + 'static,
+    there: impl Fn() -> bool + Send + 'static,
+) {
     let keys = mod_home::keys();
     let channel = mod_home::manifest(folder, &keys)
         .ok()
@@ -103,22 +145,51 @@ pub(crate) fn follow(folder: &Path, changed: impl Fn() + Send + 'static) {
     let spawned = std::thread::Builder::new().name("romevi-mod-update".into());
     let _ = spawned.spawn(move || {
         crate::platform::let_others_first();
-        let begins = || {
-            is_now(Some(Update::Downloading));
-            changed();
-        };
-        let brought = bring(&mod_home::home(), channel, &keys, &Portal, &begins);
-        is_now(match brought {
-            Ok(None) => None,
-            Ok(Some(version)) => Some(Update::Ready { version }),
-            Err(why) => {
-                eprintln!("ROME VI for other launchers was not updated: {why}");
-                let why = crate::core::i18n::localize(&why);
-                Some(Update::Failed { why })
+        is_now(None);
+        let turn = FOLLOWS.fetch_add(1, Ordering::AcqRel) + 1;
+        loop {
+            let wait = look(channel, &keys, &changed);
+            let since = Instant::now();
+            while since.elapsed() < wait {
+                if !there() || FOLLOWS.load(Ordering::Acquire) != turn {
+                    return;
+                }
+                std::thread::sleep(LOOK);
             }
-        });
-        changed();
+        }
     });
+}
+
+/// One look for a newer version, which is brought if there is one; how long to wait before the next.
+fn look(channel: Channel, keys: &[&str], changed: &dyn Fn()) -> Duration {
+    let _brings = Brings::begin();
+    let begins = || {
+        is_now(Some(Update::Downloading));
+        changed();
+    };
+    let wait = match bring(&mod_home::home(), channel, keys, &Portal, &begins) {
+        // What an earlier look brought is still there for the next start.
+        Ok(None) => {
+            if !matches!(update(), Some(Update::Ready { .. })) {
+                is_now(None);
+            }
+            LOOKS_EVERY
+        }
+        Ok(Some(version)) => {
+            is_now(Some(Update::Ready { version }));
+            // The game may have ended meanwhile, with the older first DLL left in its folder.
+            super::attached::after::renew_first_dll();
+            LOOKS_EVERY
+        }
+        Err(why) => {
+            eprintln!("ROME VI for other launchers was not updated: {why}");
+            let why = crate::core::i18n::localize(&why);
+            is_now(Some(Update::Failed { why }));
+            AGAIN
+        }
+    };
+    changed();
+    wait
 }
 
 /// Brings a complete version when there is none, and puts back what is wrong of the newest one:
@@ -139,8 +210,10 @@ pub(crate) fn repair() -> Result<Option<String>, String> {
 /// Once a game has ended: ROME VI's own first DLL in its mods folders is brought to the newest
 /// version's, on a thread of its own.
 pub(super) fn renew_first_dll(mods_folders: Vec<PathBuf>) {
+    let brings = Brings::begin();
     let spawned = std::thread::Builder::new().name("romevi-first-dll".into());
     let _ = spawned.spawn(move || {
+        let _brings = brings;
         let keys = mod_home::keys();
         if let Some(folder) = mod_home::newest(&mod_home::home(), &keys) {
             renew_in(&mods_folders, &folder, &keys);
@@ -230,10 +303,15 @@ fn bring(
     let making = home.join(MAKING);
     let _ = std::fs::remove_dir_all(&making);
     std::fs::create_dir_all(&making).map_err(not_laid)?;
-    let archive = making.join(FILE);
-    let laid = source
-        .package(&build, &archive)
-        .and_then(|()| lay(&archive, &text, &manifest, home, &making));
+    // What came of an earlier download is gone on with: it is not made in the folder above.
+    let downloads = home.join(DOWNLOADS);
+    std::fs::create_dir_all(&downloads).map_err(not_laid)?;
+    let archive = downloads.join(FILE);
+    let laid = source.package(&build, &archive).and_then(|()| {
+        let laid = lay(&archive, &text, &manifest, home, &making);
+        let _ = std::fs::remove_dir_all(&downloads);
+        laid
+    });
     let _ = std::fs::remove_dir_all(&making);
     laid?;
     prune(home, &whole);

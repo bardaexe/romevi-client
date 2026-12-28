@@ -25,6 +25,56 @@ pub(crate) fn stage(job: &Arc<Mutex<Job>>, ctx: &Ctx, text: &str) {
     ctx.request_repaint();
 }
 
+/// How long a download nobody waits for goes on without a byte.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// What the job's downloads ask of it: Stop ends them, and while the connection is away the stage
+/// says so. An `install` the player asked for goes on by itself for as long as nobody stops it. What
+/// a start of the game or an update that began by itself downloads gives up after a while
+/// ([`PATIENCE`]): the game starts without a connection too.
+pub(crate) fn download_hooks(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    install: bool,
+) -> crate::net::transfer::Hooks {
+    let asked_for = install && !job.lock().unwrap().state.automatic;
+    let (stopped, waits, downloading) = (job.clone(), job.clone(), job.clone());
+    let ctx = ctx.clone();
+    // The stage before the wait, while it waits.
+    let before = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+    let over = before.clone();
+    crate::net::transfer::Hooks {
+        stopped: Box::new(move || stopped.lock().unwrap().process.stopped),
+        waits: Box::new(move |why| {
+            let mut before = before.borrow_mut();
+            match why {
+                Some(why) if before.is_none() => {
+                    let mut locked = waits.lock().unwrap();
+                    locked.state.away = true;
+                    let now =
+                        msg_str!("Waiting for the connection: the download goes on by itself");
+                    *before = Some(std::mem::replace(&mut locked.state.stage, now.into()));
+                    locked.state.progress.reset();
+                    locked.state.log.push(format!("The download waits: {why}"));
+                }
+                None if before.is_some() => {
+                    let mut locked = waits.lock().unwrap();
+                    locked.state.away = false;
+                    locked.state.stage = before.take().unwrap_or_default();
+                    locked.state.log.push("The download goes on.".into());
+                }
+                _ => return,
+            }
+            ctx.request_repaint();
+        }),
+        downloading: Box::new(move |on| {
+            over.borrow_mut().take();
+            downloading.lock().unwrap().process.stoppable = on;
+        }),
+        patience: (!asked_for).then_some(PATIENCE),
+    }
+}
+
 /// Runs `command` as a step the player may stop. The outer error is the player's Stop (Play ends
 /// there); the inner one is the step's own failure.
 pub(crate) fn run_stoppable(

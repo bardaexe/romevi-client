@@ -124,6 +124,8 @@ export default {
     unfinished: "The update didn't finish",
     progress: "{got} of {total}",
     notNow: "Not now",
+    /** While the download waits for the connection: back to the launcher, the download goes on there. */
+    meanwhile: "Open the launcher meanwhile",
   },
   /** A chosen folder is on a drive that is not connected (src/components/shell/offline-strip.tsx). */
   offline: {

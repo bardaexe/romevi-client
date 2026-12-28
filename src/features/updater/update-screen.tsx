@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react"
 import { openLink } from "@/api/links"
 import { onLauncherChange } from "@/api/snapshot"
-import { checkUpdate, restartToUpdate, updateNow } from "@/api/updater"
+import { checkUpdate, leaveUpdate, restartToUpdate, updateNow } from "@/api/updater"
 import { Button } from "@/components/ui/button"
 import { formatBytes, formatNumber, useT } from "@/i18n"
 import { cn } from "@/lib/utils"
@@ -118,7 +118,16 @@ export function UpdateScreen() {
             </div>
           </div>
         ) : (
-          <Bar share={share} got={updater?.got ?? 0} total={updater?.total ?? 0} phase={phase} />
+          <>
+            <Bar share={share} got={updater?.got ?? 0} total={updater?.total ?? 0} phase={phase} />
+            {phase === "downloading" && updater?.waits && (
+              // The download goes on by itself, in the launcher's window too: the game starts without a connection.
+              <div className="pointer-events-auto no-drag mt-2 flex flex-col items-center text-center">
+                <p className="max-w-[340px] text-[12px] leading-4 text-white/45">{updater.waits}</p>
+                <Button size="sm" variant="ghost" className="mt-2" onClick={() => void leaveUpdate()}>{t("shell.update.meanwhile")}</Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

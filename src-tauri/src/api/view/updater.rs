@@ -25,9 +25,13 @@ pub(crate) struct UpdaterView {
     /// Bytes of the update downloaded so far, and its size (0 before the download starts).
     got: u64,
     total: u64,
+    /// While "downloading": why nothing comes for now. It goes on by itself.
+    waits: Option<String>,
     /// While GitHub limits requests from this network ("failed"): until when, in Unix
     /// milliseconds, for the window to show as a time of day.
     limited_until: Option<u64>,
+    /// A game another launcher started runs with this one: the restart waits for its end.
+    beside_a_game: bool,
 }
 
 impl App {
@@ -72,7 +76,9 @@ impl App {
             self_update: crate::selfupdate::INSTALLS_UPDATES,
             got,
             total,
+            waits: localize_opt(self.services.updater.progress.waits().as_deref()),
             limited_until,
+            beside_a_game: crate::online::attached::after::playing(),
         }
     }
 }

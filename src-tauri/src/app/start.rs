@@ -99,7 +99,13 @@ impl App {
     }
 
     /// The job as it starts: running, with the last run's output kept beside it.
-    fn reset_job(&self, job: &Arc<Mutex<Job>>, project: &Project, kind: &Kind, skip_save_io: bool) {
+    fn reset_job(
+        &mut self,
+        job: &Arc<Mutex<Job>>,
+        project: &Project,
+        kind: &Kind,
+        skip_save_io: bool,
+    ) {
         let mut locked = job.lock().unwrap();
         let last: Vec<String> = if locked.state.log.is_empty()
             || locked.state.repo.as_deref() != Some(project.repo.as_str())
@@ -130,6 +136,7 @@ impl App {
                 stage: msg_str!("Starting").into(),
                 repo: Some(project.repo.clone()),
                 last_log: last,
+                automatic: std::mem::take(&mut self.jobs.automatic),
                 ..Default::default()
             },
             play: crate::play::PlaySession {
@@ -293,14 +300,18 @@ fn run_job(
     if (*kind == Kind::Install && updating) || matches!(kind, Kind::Uninstall | Kind::Rollback) {
         keep_modded_saves(job, project);
     }
-    let result = run_kind(job, project, kind, updating, launch, &context);
-    // A ROME VI build's runtimes come with it: laid once its files are in place.
-    let runtimes = match result {
-        Ok(()) if lays_runtimes(kind) && !job.lock().unwrap().process.stopped => {
-            lay_build_runtimes(job, &context.ctx, project)
-        }
-        _ => Ok(()),
-    };
+    let hooks = crate::app::run::download_hooks(job, &context.ctx, *kind == Kind::Install);
+    let (result, runtimes) = crate::net::transfer::hooked(hooks, || {
+        let result = run_kind(job, project, kind, updating, launch, &context);
+        // A ROME VI build's runtimes come with it: laid once its files are in place.
+        let runtimes = match result {
+            Ok(()) if lays_runtimes(kind) && !job.lock().unwrap().process.stopped => {
+                lay_build_runtimes(job, &context.ctx, project)
+            }
+            _ => Ok(()),
+        };
+        (result, runtimes)
+    });
     // The kinds that start the game (record_play_spawn): Discord is told it ended.
     if matches!(kind, Kind::Play(_) | Kind::DevRun | Kind::Harness(_)) {
         crate::integrations::discord::stopped_playing();
@@ -312,8 +323,16 @@ fn run_job(
     }
     write_job_log(job, project, kind, launch, context.chosen.clone());
     refresh_installs(project, kind, &context);
-    job.lock().unwrap().state.running = false;
+    let automatic_and_away = {
+        let mut locked = job.lock().unwrap();
+        locked.state.running = false;
+        locked.state.automatic && locked.state.away
+    };
     context.ctx.request_repaint();
+    if automatic_and_away {
+        crate::app::auto_check::wait_for_the_portal();
+        job.lock().unwrap().state.back = true;
+    }
 }
 
 /// One function per kind of job.
@@ -411,7 +430,11 @@ fn finish_stage(
         }
         Err(error) => {
             locked.state.failed = true;
-            locked.state.stage = failed_stage(kind, updating, &error);
+            locked.state.stage = if locked.state.automatic && locked.state.away {
+                msg_str!("There is no connection: the update goes on by itself when it is back. The installed version plays as before.").into()
+            } else {
+                failed_stage(kind, updating, &error)
+            };
             locked.state.log.push(format!("ERROR: {error}"));
         }
     }

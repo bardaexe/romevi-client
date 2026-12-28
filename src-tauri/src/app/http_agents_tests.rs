@@ -29,6 +29,7 @@ fn every_agent_keeps_its_settings() {
         ("update feed", crate::online::feed::FEED_HTTP),
         ("server list", crate::online::servers::SERVERS_HTTP),
         ("launcher update", crate::selfupdate::UPDATE_HTTP),
+        ("launcher file", crate::selfupdate::UPDATE_FILE_HTTP),
         ("vice mods", crate::mods::vice_mods::VICE_MODS_HTTP),
     ];
     let shown: Vec<String> = agents
@@ -56,6 +57,7 @@ fn every_agent_keeps_its_settings() {
             "update feed: connect - read - total 15 redirects 0 proxy-env false agent launcher",
             "server list: connect 8 read - total 15 redirects - proxy-env true agent launcher",
             "launcher update: connect - read - total 30 redirects - proxy-env false agent launcher",
+            "launcher file: connect 15 read 30 total - redirects - proxy-env false agent launcher",
             "vice mods: connect 20 read 60 total - redirects - proxy-env false agent launcher",
         ]
     );

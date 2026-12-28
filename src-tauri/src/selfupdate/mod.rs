@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod confirm;
+mod download;
 use crate::core::notify::Ctx;
 use serde::Deserialize;
 use std::fs;
@@ -13,12 +14,15 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::core::brand::RELEASE_ASSET as ASSET;
 
-/// The launcher's own update.
+/// What the portal says of the launcher's own update: short answers.
 pub(crate) const UPDATE_HTTP: crate::net::http::Http = crate::net::http::Http::total(30);
+/// The update itself. No limit for the whole of it: launchers up to 3.0.0 gave it 30 seconds, which
+/// a connection below 18 Mbit/s never made.
+pub(crate) const UPDATE_FILE_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 30);
 
 /// The portal's Downloads page, where every system's launcher is published (Linux updates there).
 pub const RELEASES: &str = "https://portal.romevi.net/downloads";
@@ -54,10 +58,6 @@ const RETRY_MAX_SECS: u64 = 3600;
 const SECS_PER_MINUTE: u64 = 60;
 /// A SHA-256 in hex is this many characters.
 const SHA256_HEX_LEN: usize = 64;
-/// The window hears of a download's progress this many times (about every 1%).
-const PROGRESS_STEPS: u64 = 100;
-/// How much of the download is read at a time, in bytes.
-const READ_CHUNK: usize = 64 * 1024;
 
 /// The newest launcher on the portal's release channel for this system.
 #[derive(Clone)]
@@ -111,6 +111,8 @@ pub struct Updater {
 pub struct Progress {
     pub got: AtomicU64,
     pub total: AtomicU64,
+    /// Why nothing comes for now; the download goes on by itself.
+    waits: Mutex<Option<String>>,
 }
 
 impl Progress {
@@ -120,6 +122,10 @@ impl Progress {
             self.got.load(Ordering::Relaxed),
             self.total.load(Ordering::Relaxed),
         )
+    }
+
+    pub fn waits(&self) -> Option<String> {
+        self.waits.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 
@@ -148,6 +154,10 @@ impl Updater {
     }
 
     pub fn check(&mut self, ctx: &Ctx) {
+        // A download goes on by itself, so there is nothing to find out beside it.
+        if matches!(self.state, State::Downloading) && self.result.is_some() {
+            return;
+        }
         self.restart_requested = false;
         self.restart_error = None;
         self.start(ctx, State::Checking, check_release);
@@ -170,7 +180,7 @@ impl Updater {
         self.progress = progress.clone();
         let repaint = ctx.clone();
         self.start(ctx, State::Downloading, move || {
-            download_release(&release, &progress, &repaint)
+            download::release(&release, &progress, &repaint)
         });
     }
 
@@ -313,100 +323,9 @@ pub fn limit_message(until: u64, now: u64) -> String {
     msg!("The portal is limiting requests from your network right now. Try again in {minutes} min, or download the update from the portal.")
 }
 
-#[derive(Deserialize)]
-struct Link {
-    url: String,
-}
-
-/// Downloads the release's file for this system: `Downloaded`, or `Limited` while the portal
-/// asks this network to wait.
-fn download_release(release: &Release, progress: &Progress, ctx: &Ctx) -> Result<State, String> {
-    if !size_accepted(release.size) {
-        return Err(msg_str!("The download size is outside the supported limit.").into());
-    }
-    let portal = crate::core::brand::portal_url();
-    // A short-lived link to the file in storage (or, on a development portal, a path on it).
-    let link = match get(&format!("{portal}/api/v1/downloads/{}", release.id))? {
-        Fetched::Bytes(bytes) => {
-            serde_json::from_slice::<Link>(&bytes)
-                .map_err(|_| msg_str!("The portal’s download link could not be read."))?
-                .url
-        }
-        Fetched::Limited(until) => return Ok(State::Limited(until)),
-    };
-    let url = if link.starts_with('/') {
-        format!("{portal}{link}")
-    } else {
-        link
-    };
-    let response = match agent().get(&url).call() {
-        Ok(response) => response,
-        Err(ureq::Error::Status(TOO_MANY_REQUESTS, response)) => {
-            return Ok(State::Limited(retry_at(response.header("retry-after"))))
-        }
-        Err(error) => return Err(error.to_string()),
-    };
-    progress.total.store(release.size, Ordering::Relaxed);
-    let reader = response.into_reader().take(release.size + 1);
-    let mut told = 0u64;
-    let step = (release.size / PROGRESS_STEPS).max(1);
-    let bytes = read_counting(reader, release.size, |got| {
-        progress.got.store(got, Ordering::Relaxed);
-        // The window hears of it about every 1%, not for every chunk.
-        if got - told >= step {
-            told = got;
-            ctx.request_repaint();
-        }
-    })
-    .map_err(|error| error.to_string())?;
-    if !matches_asset(&bytes, release.size, &release.sha256) {
-        return Err(
-            msg_str!("The download did not match the portal’s size and SHA-256 checksum.").into(),
-        );
-    }
-    confirm::confirm(release)?;
-    let folder = crate::core::dirs::default_workspace()
-        .join("updates")
-        .join(&release.tag_name);
-    fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let temporary = folder.join(format!("{ASSET}.{}.tmp", std::process::id()));
-    let executable = folder.join(ASSET);
-    fs::write(&temporary, bytes).map_err(|error| error.to_string())?;
-    if let Err(error) = fs::rename(&temporary, &executable) {
-        let _ = fs::remove_file(temporary);
-        return Err(error.to_string());
-    }
-    Ok(State::Downloaded(DownloadedUpdate {
-        path: executable,
-        size: release.size,
-        digest: release.sha256.clone(),
-    }))
-}
-
 /// Whether a release file of `size` bytes is downloaded at all: not empty, not past `MAX_BYTES`.
 fn size_accepted(size: u64) -> bool {
     size > 0 && size <= MAX_BYTES
-}
-
-/// Reads `reader` to its end, telling `got` the bytes so far after each chunk. An
-/// interrupted read is tried again, as `read_to_end` does.
-fn read_counting(
-    mut reader: impl Read,
-    size: u64,
-    mut got: impl FnMut(u64),
-) -> std::io::Result<Vec<u8>> {
-    let mut bytes = Vec::with_capacity(size as usize);
-    let mut chunk = vec![0u8; READ_CHUNK];
-    loop {
-        let read = match reader.read(&mut chunk) {
-            Ok(0) => return Ok(bytes),
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        bytes.extend_from_slice(&chunk[..read]);
-        got(bytes.len() as u64);
-    }
 }
 
 /// Where an update keeps the launcher it replaced (`romevi.romevi-previous.exe`), so a failed
@@ -809,43 +728,6 @@ fn rejects_changed_or_truncated_downloads() {
     assert!(matches_asset(b"abc", 3, known));
     assert!(!matches_asset(b"abd", 3, known));
     assert!(!matches_asset(b"abc", 4, known));
-}
-
-#[cfg(test)]
-#[test]
-fn a_download_read_goes_on_after_an_interruption() {
-    /// Gives each part in turn to one read: bytes, an interruption, or an error.
-    struct Flaky {
-        parts: Vec<std::io::Result<Vec<u8>>>,
-    }
-    impl Read for Flaky {
-        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
-            if self.parts.is_empty() {
-                return Ok(0);
-            }
-            let part = self.parts.remove(0)?;
-            out[..part.len()].copy_from_slice(&part);
-            Ok(part.len())
-        }
-    }
-    let interrupted = || Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
-    let reader = Flaky {
-        parts: vec![
-            interrupted(),
-            Ok(b"ab".to_vec()),
-            interrupted(),
-            Ok(b"c".to_vec()),
-        ],
-    };
-    let mut seen = Vec::new();
-    let bytes = read_counting(reader, 3, |got| seen.push(got)).unwrap();
-    assert_eq!(bytes, b"abc");
-    assert_eq!(seen, [2, 3]);
-
-    let broken = Flaky {
-        parts: vec![Ok(b"a".to_vec()), Err(std::io::Error::other("reset"))],
-    };
-    assert!(read_counting(broken, 3, |_| {}).is_err());
 }
 
 #[cfg(test)]

@@ -176,6 +176,10 @@ export interface Snapshot {
     total: number
     /** While GitHub limits requests from this network ("failed"): until when, in Unix ms. */
     limited_until: number | null
+    /** A game another launcher started runs with this one: the restart waits for its end. */
+    beside_a_game: boolean
+    /** While "downloading": why nothing comes for now. The download goes on by itself. */
+    waits: string | null
   }
   pending_move: [string, string] | null
   presets: LaunchPreset[]
