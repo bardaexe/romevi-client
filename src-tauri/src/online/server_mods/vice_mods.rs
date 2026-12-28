@@ -5,9 +5,10 @@
 //! their own browser (OAuth with PKCE, back to this PC's loopback address), and the launcher asks for one
 //! file at a time with what came of it.
 //!
-//! **Off** until the portal's signed list both names the source in `sources_on` and carries ROME VI's
-//! registration there ([`super::blocked::SignIn`]); nothing is asked of the player before. The addresses
-//! of that registration are taken only at Vice Mods and at the host its sign-in runs on.
+//! **Off** until the portal's signed list names the source in `sources_on`; nothing is asked of the player
+//! before. That way needs ROME VI's registration at Vice Mods ([`super::blocked::SignIn`]), which the list
+//! carries too, its addresses only at Vice Mods and at the host its sign-in runs on. Without one, which is
+//! how it is now, the player gives a token of their own ([`super::vice_mods_token`]).
 //!
 //! The tokens are kept as ROME VI's own sign-in is ([`crate::online::kept`]). They go to those hosts and
 //! nowhere else: not to a server, the portal or the game, and into no log.
@@ -22,13 +23,14 @@ use std::time::{Duration, Instant};
 use super::addresses::{checked, is_vice_mods};
 use super::blocked::{Blocked, SignIn, VICE_MODS};
 use super::listing::{Row, ViceModsFile};
+use super::vice_mods_token;
 use crate::net::http::Http;
 use crate::online::kept::{base64url, challenge, sealed, unsealed};
 
 pub(crate) const SIGN_IN_HTTP: Http = Http::total(20).connect(10).redirects(0);
 /// Where Vice Mods' sign-in runs.
 const SIGN_IN_HOST: &str = "api.workos.com";
-const DOWNLOADS: &str = "https://api.vicemods6.com/v1/downloads";
+pub(super) const DOWNLOADS: &str = "https://api.vicemods6.com/v1/downloads";
 /// The file with the tokens, beside the account's.
 const FILE: &str = "vicemods-sign-in.json";
 /// How long the launcher waits for the browser to come back, and how often it looks.
@@ -45,6 +47,13 @@ const MARGIN: u64 = 120;
 /// How long a token holds when the answer does not say, in seconds.
 const UNSAID: u64 = 300;
 const UNAUTHORIZED: u16 = 401;
+const FORBIDDEN: u16 = 403;
+const TOO_MANY: u16 = 429;
+/// How often a ticket is asked for while Vice Mods says to wait; the seconds when it does not say how
+/// long, and the most that are waited: longer, and the player hears it.
+const MAX_TRIES: usize = 3;
+const UNSAID_WAIT: u64 = 5;
+const MAX_WAIT: u64 = 60;
 
 /// The sign-in as it is kept, the tokens wrapped for this user.
 #[derive(Clone, Serialize, Deserialize)]
@@ -67,9 +76,9 @@ struct Issued {
 }
 
 /// Vice Mods' answer for one file.
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Ticket {
+pub(super) struct Ticket {
     url: String,
     sha256: String,
     size_bytes: u64,
@@ -79,18 +88,14 @@ fn sign_in_host(host: &str) -> bool {
     host == SIGN_IN_HOST || is_vice_mods(host)
 }
 
-/// ROME VI's registration, while `list` turns the source on and its addresses are where they may be.
-pub(super) fn registration(list: &Blocked) -> Result<SignIn, String> {
-    if let Some(why) = list.off(VICE_MODS) {
-        return Err(why);
-    }
+/// ROME VI's registration in `list`, when its addresses are where they may be.
+fn registration(list: &Blocked) -> Option<SignIn> {
     let sign_in = list.vicemods.clone();
-    let fit = sign_in.filter(|one| {
+    sign_in.filter(|one| {
         !one.client_id.is_empty()
             && checked(&one.authorize_url, sign_in_host).is_some()
             && checked(&one.token_url, sign_in_host).is_some()
-    });
-    fit.ok_or_else(super::blocked::vice_mods_off)
+    })
 }
 
 fn file() -> std::path::PathBuf {
@@ -121,13 +126,14 @@ fn keep(path: &Path, kept: &Kept) {
     }
 }
 
-/// Whether the player is signed in at Vice Mods here.
+/// Whether the launcher has what it needs to download from Vice Mods for the player.
 pub(crate) fn signed_in() -> bool {
-    file().is_file()
+    file().is_file() || vice_mods_token::kept().is_some()
 }
 
-/// Settings: signs the launcher out of Vice Mods; the next mod from there asks for it again.
+/// Settings: forgets the player's access to Vice Mods; the next mod from there asks for it again.
 pub(crate) fn sign_out() {
+    vice_mods_token::forget();
     let _ = std::fs::remove_file(file());
 }
 
@@ -281,15 +287,102 @@ fn token(
     Ok(kept.access)
 }
 
+/// Why there is no ticket. What Vice Mods wrote besides its code is not in here: it may hold what was sent.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum NoTicket {
+    /// The token expired, was revoked, or never was one.
+    Ended,
+    /// Its status, and the code it gave.
+    Said(u16, String),
+    /// Too many requests: the seconds to wait.
+    Wait(u64),
+    Why(String),
+}
+
+impl NoTicket {
+    pub(super) fn why(self) -> String {
+        match self {
+            NoTicket::Ended => msg_str!(
+                "Vice Mods does not accept your token any more: it has expired or was revoked."
+            )
+            .into(),
+            NoTicket::Said(status, code) => no_file(&code, status),
+            NoTicket::Wait(seconds) => {
+                msg!("Vice Mods has too many requests. Try again in {seconds} seconds.")
+            }
+            NoTicket::Why(why) => why,
+        }
+    }
+}
+
 /// Why Vice Mods gives no file, by its own code.
 fn no_file(code: &str, status: u16) -> String {
-    match code {
-        "mature_content" => {
+    match (code, status) {
+        ("mature_content", _) => {
             msg_str!("Vice Mods shows it only to accounts that allow mature content").into()
         }
-        "file_revoked" => msg_str!("Vice Mods took this file back").into(),
-        "version_yanked" => msg_str!("Vice Mods no longer offers this version").into(),
+        ("file_revoked", _) => msg_str!("Vice Mods took this file back").into(),
+        ("version_yanked", _) => msg_str!("Vice Mods no longer offers this version").into(),
+        (_, FORBIDDEN) => msg_str!("Vice Mods does not let this token download mods.").into(),
         _ => msg!("Vice Mods answered {status}."),
+    }
+}
+
+/// Waits `seconds`, or until the player stops: whether to go on.
+fn waited(seconds: u64, stopped: &dyn Fn() -> bool) -> bool {
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_secs(seconds) {
+        if stopped() {
+            return false;
+        }
+        std::thread::sleep(LOOK);
+    }
+    true
+}
+
+/// Asks `downloads` for a ticket with the token `bearer`, which goes there and, as no redirect is
+/// followed, nowhere else. When it says to wait, this waits, a few times.
+pub(super) fn ticket(
+    downloads: &str,
+    bearer: &str,
+    version: &str,
+    file: Option<&str>,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Ticket, NoTicket> {
+    let mut wanted = json!({ "versionId": version });
+    if let Some(file) = file {
+        wanted["fileId"] = json!(file);
+    }
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let request = SIGN_IN_HTTP.agent().post(downloads);
+        let request = request.set("Authorization", &format!("Bearer {bearer}"));
+        match request.send_json(&wanted) {
+            Ok(answer) => {
+                return answer.into_json().map_err(|_| {
+                    NoTicket::Why(msg_str!("Vice Mods cannot be reached right now.").into())
+                });
+            }
+            Err(ureq::Error::Status(UNAUTHORIZED, _)) => return Err(NoTicket::Ended),
+            Err(ureq::Error::Status(TOO_MANY, answer)) => {
+                let told = answer.header("retry-after");
+                let seconds = told.and_then(|text| text.trim().parse().ok());
+                let seconds = seconds.unwrap_or(UNSAID_WAIT).max(1);
+                if tries == MAX_TRIES || seconds > MAX_WAIT {
+                    return Err(NoTicket::Wait(seconds));
+                }
+                if !waited(seconds, stopped) {
+                    return Err(NoTicket::Why(crate::net::transfer::STOPPED.into()));
+                }
+            }
+            Err(ureq::Error::Status(status, answer)) => {
+                let said: serde_json::Value = answer.into_json().unwrap_or_default();
+                let code = said["code"].as_str().unwrap_or_default().to_owned();
+                return Err(NoTicket::Said(status, code));
+            }
+            Err(error) => return Err(NoTicket::Why(failed(error))),
+        }
     }
 }
 
@@ -309,41 +402,91 @@ pub(super) fn address(
     row: &Row,
     stopped: &dyn Fn() -> bool,
 ) -> Result<String, String> {
-    let registration = registration(list)?;
-    let ViceModsFile { version, file } = row.vicemods.as_ref().ok_or_else(|| {
+    if let Some(why) = list.off(VICE_MODS) {
+        return Err(why);
+    }
+    let wanted = row.vicemods.as_ref().ok_or_else(|| {
         msg_str!("the server does not say which file of Vice Mods it is").to_owned()
     })?;
-    let path = self::file();
-    let token = token(&registration, &path, &crate::platform::open_url, stopped)?;
-    let answer = SIGN_IN_HTTP
-        .agent()
-        .post(DOWNLOADS)
-        .set("Authorization", &format!("Bearer {token}"))
-        .send_json(json!({ "versionId": version, "fileId": file }));
-    match answer {
-        Ok(answer) => {
-            let ticket: Ticket = answer
-                .into_json()
-                .map_err(|_| msg_str!("Vice Mods cannot be reached right now.").to_owned())?;
-            address_of(&ticket, row)
+    let bearer = match registration(list) {
+        Some(registration) => token(&registration, &file(), &crate::platform::open_url, stopped)?,
+        None => match vice_mods_token::kept() {
+            Some(token) => token.secret().to_owned(),
+            None => return Err(msg_str!("it needs your token for Vice Mods VI").into()),
+        },
+    };
+    let ViceModsFile { version, file } = wanted;
+    match ticket(DOWNLOADS, &bearer, version, Some(file), stopped) {
+        Ok(ticket) => address_of(&ticket, row),
+        Err(why) => {
+            // Asked for anew: it does nothing any more.
+            if why == NoTicket::Ended {
+                sign_out();
+            }
+            Err(why.why())
         }
-        Err(ureq::Error::Status(UNAUTHORIZED, _)) => {
-            sign_out();
-            Err(msg_str!("Your sign-in at Vice Mods has ended. Join again.").into())
-        }
-        Err(ureq::Error::Status(status, answer)) => {
-            let said: serde_json::Value = answer.into_json().unwrap_or_default();
-            Err(no_file(said["code"].as_str().unwrap_or_default(), status))
-        }
-        Err(error) => Err(failed(error)),
+    }
+}
+
+/// Whether the player has to give a token before anything can come from Vice Mods. Not while the source
+/// is off: nobody is asked for a token that is no use.
+pub(super) fn needs_token(list: &Blocked) -> bool {
+    list.off(VICE_MODS).is_none()
+        && registration(list).is_none()
+        && vice_mods_token::kept().is_none()
+}
+
+#[cfg(test)]
+pub(super) mod testing {
+    use super::*;
+    use std::sync::mpsc::{channel, Receiver};
+
+    /// A stand-in for Vice Mods: gives these answers (status, header lines, body), one a request, and
+    /// tells each request, its head and its body.
+    pub(crate) fn stand_in(
+        answers: Vec<(u16, &'static str, &'static str)>,
+    ) -> (String, Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/token", listener.local_addr().unwrap());
+        let (tell, told) = channel();
+        std::thread::spawn(move || {
+            for (status, headers, body) in answers {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let (mut length, mut head) = (0, String::new());
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    let lower = line.to_ascii_lowercase();
+                    if let Some(value) = lower.strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    head.push_str(&line);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut sent = vec![0; length];
+                reader.read_exact(&mut sent).unwrap();
+                let _ = tell.send(head + &String::from_utf8(sent).unwrap());
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} Said\r\nContent-Type: application/json\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (url, told)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::listing::testing::a_mod;
+    use super::testing::stand_in;
     use super::*;
-    use std::sync::mpsc;
 
     fn list(sources_on: &[&str], authorize_url: &str) -> Blocked {
         serde_json::from_value(json!({ "format": 1, "serial": 1, "issued": 1,
@@ -353,53 +496,27 @@ mod tests {
     }
 
     #[test]
-    fn the_source_is_off_until_the_list_names_it_with_addresses_it_may_have() {
+    fn the_source_is_off_until_the_list_names_it_and_a_registration_has_known_addresses() {
         let good = "https://api.workos.com/authorize";
-        assert!(registration(&Blocked::default()).is_err());
-        assert!(registration(&list(&[], good)).is_err());
-        assert!(registration(&list(&["vicemods"], good)).is_ok());
+        let mut row = a_mod("menu", true, b"menu");
+        row.vicemods = Some(ViceModsFile {
+            version: "v".into(),
+            file: "f".into(),
+        });
+        let off = list(&[], good);
+        assert!(!needs_token(&off), "nobody is asked for nothing");
+        assert_eq!(address(&off, &row, &|| false).err(), off.off(VICE_MODS));
+        assert!(registration(&Blocked::default()).is_none());
+        assert!(registration(&list(&["vicemods"], good)).is_some());
+        assert!(!needs_token(&list(&["vicemods"], good)));
         for bad in [
             "http://api.workos.com/authorize",
             "https://example.com/authorize",
             "https://vicemods6.com.example.com/",
             "",
         ] {
-            assert!(registration(&list(&["vicemods"], bad)).is_err(), "{bad}");
+            assert!(registration(&list(&["vicemods"], bad)).is_none(), "{bad}");
         }
-    }
-
-    /// A stand-in for the sign-in server: answers each request for a token, and tells what was asked.
-    fn stand_in(answers: Vec<&'static str>) -> (String, mpsc::Receiver<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/token", listener.local_addr().unwrap());
-        let (tell, told) = mpsc::channel();
-        std::thread::spawn(move || {
-            for body in answers {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let mut length = 0;
-                loop {
-                    let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
-                    let lower = line.to_ascii_lowercase();
-                    if let Some(value) = lower.strip_prefix("content-length:") {
-                        length = value.trim().parse().unwrap();
-                    }
-                    if line.trim().is_empty() {
-                        break;
-                    }
-                }
-                let mut form = vec![0; length];
-                reader.read_exact(&mut form).unwrap();
-                tell.send(String::from_utf8(form).unwrap()).unwrap();
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            }
-        });
-        (url, told)
     }
 
     /// A browser that comes back at once: first with a state that is not ours, then with ours.
@@ -424,8 +541,12 @@ mod tests {
     #[test]
     fn the_player_signs_in_once_and_a_token_that_ends_is_renewed() {
         let (token_url, told) = stand_in(vec![
-            r#"{"access_token":"one","refresh_token":"again","expires_in":1}"#,
-            r#"{"access_token":"two","expires_in":3600}"#,
+            (
+                200,
+                "",
+                r#"{"access_token":"one","refresh_token":"again","expires_in":1}"#,
+            ),
+            (200, "", r#"{"access_token":"two","expires_in":3600}"#),
         ]);
         let registration = SignIn {
             client_id: "client_test".into(),
@@ -444,6 +565,28 @@ mod tests {
         assert!(told.recv().unwrap().contains("refresh_token=again"));
         assert_eq!(get(&again), "two", "still good");
         assert_eq!(read(&path).unwrap().refresh.as_deref(), Some("again"));
+    }
+
+    #[test]
+    fn each_refusal_has_its_own_words_and_a_wait_is_waited() {
+        let says = |status, headers, body| {
+            let (url, _told) = stand_in(vec![(status, headers, body)]);
+            ticket(&url, "t", "v", Some("f"), &|| false).unwrap_err()
+        };
+        assert_eq!(says(401, "", ""), NoTicket::Ended);
+        let mature = says(403, "", r#"{"code":"mature_content"}"#).why();
+        assert!(mature.contains("mature content"));
+        let gone = says(410, "", r#"{"code":"file_revoked"}"#).why();
+        assert!(gone.contains("took this file back"));
+        assert_eq!(says(429, "Retry-After: 900\r\n", ""), NoTicket::Wait(900));
+        let good = r#"{"url":"https://cdn.vicemods6.com/a","sha256":"ab","sizeBytes":1}"#;
+        let (url, told) = stand_in(vec![(429, "Retry-After: 1\r\n", ""), (200, "", good)]);
+        let got = ticket(&url, "t", "v", Some("f"), &|| false).unwrap();
+        assert_eq!(got.size_bytes, 1);
+        assert_eq!(told.iter().take(2).count(), 2);
+        let (url, _told) = stand_in(vec![(429, "Retry-After: 50\r\n", "")]);
+        let stopped = ticket(&url, "t", "v", None, &|| true).unwrap_err();
+        assert_eq!(stopped.why(), crate::net::transfer::STOPPED);
     }
 
     #[test]

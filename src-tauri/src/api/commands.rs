@@ -107,6 +107,17 @@ pub(crate) async fn look_at_address(text: String) -> Result<crate::online::direc
         .map_err(|error| crate::core::i18n::localize(&error))
 }
 
+/// Checks the player's token for Vice Mods and keeps it on this PC (online/server_mods/vice_mods_token.rs).
+/// Not one of the overlay's calls: what is typed over the game goes through the game.
+#[tauri::command]
+pub(crate) async fn save_vice_mods_token(token: String) -> Result<(), String> {
+    use crate::online::server_mods::vice_mods_token::check_and_save;
+    tauri::async_runtime::spawn_blocking(move || check_and_save(&token))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| crate::core::i18n::localize(&error))
+}
+
 /// The addresses Direct connect joined last, the newest first; they are on this PC only.
 #[tauri::command]
 pub(crate) async fn recent_addresses() -> Result<Vec<crate::online::direct::Recent>, String> {
