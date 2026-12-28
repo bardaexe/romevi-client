@@ -16,6 +16,8 @@ const updater = (over: Partial<Updater>): Updater => ({
   got: 0,
   total: 0,
   limited_until: null,
+  beside_a_game: false,
+  waits: null,
   ...over,
 })
 

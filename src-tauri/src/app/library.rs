@@ -457,8 +457,21 @@ impl App {
         Some((project.repo, project.branch, base, head))
     }
 
-    /// A newer version online than the one installed, and not put off.
+    /// The update the player is offered. None while one that began by itself waits for the
+    /// connection: the installed version is played until then.
     pub(crate) fn update_for(&self, project: &Project) -> Option<String> {
+        let waits = self.jobs.builds.get(&project.repo).is_some_and(|job| {
+            let state = &job.lock().unwrap().state;
+            state.automatic && state.away
+        });
+        if waits {
+            return None;
+        }
+        self.newer_for(project)
+    }
+
+    /// A newer version online than the one installed, and not put off.
+    pub(crate) fn newer_for(&self, project: &Project) -> Option<String> {
         if let Some(exe) = self.found_program_of(project) {
             return self.found_update_for(project, exe);
         }
@@ -490,12 +503,10 @@ impl App {
             .ok()
             .map(|s| s.trim().to_string());
         let newer = built.as_deref() != Some(remote.as_str());
-        let later = self
-            .settings
-            .saved
-            .later
-            .iter()
-            .any(|(r, c)| r == &project.repo && c == &remote);
+        let put_off = &self.settings.saved.later;
+        // ROME VI's own builds never are: they update by themselves (auto_check.rs).
+        let later = !project.is_channel()
+            && (put_off.iter()).any(|(r, c)| r == &project.repo && c == &remote);
         (newer && !later).then_some(remote)
     }
 

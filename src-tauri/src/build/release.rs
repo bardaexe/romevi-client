@@ -22,9 +22,12 @@
 //! The download is chosen by [`choose`]; its notes say the rule.
 
 use crate::net::github::Error;
+use crate::net::transfer::{self, Plain};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, Write};
+use std::cell::Cell;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The latest release's lookup: the whole request within 20 s, no redirects.
@@ -733,17 +736,21 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
             asset.name, asset.size
         ));
     }
-    let response = ASSET_HTTP
-        .agent()
-        .get(&asset.url)
-        .call()
-        .map_err(|error| match error {
+    let source = Plain {
+        url: asset.url.clone(),
+        agent: || ASSET_HTTP.agent(),
+        explain: |error| match error {
             ureq::Error::Status(HTTP_LEGAL_REASONS, _) => TAKEN_DOWN.to_owned(),
-            ureq::Error::Status(code, _) => format!("GitHub answered {code} for {}", asset.name),
-            other => format!("Could not download {}: {other}", asset.name),
-        })?;
+            ureq::Error::Status(code, _) => format!("GitHub answered {code}"),
+            other => format!("Could not download it: {other}"),
+        },
+    };
     let size = (asset.size > 0).then_some(asset.size);
-    let hex = save(response, &asset.name, size, MAX_BYTES, to, say)?;
+    let digest = asset
+        .digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"));
+    let hex = save(source, (&asset.name, size, digest), MAX_BYTES, to, say)?;
     if let Some(expected) = asset
         .digest
         .as_deref()
@@ -757,77 +764,42 @@ pub(crate) fn download(asset: &Asset, to: &Path, say: &dyn Fn(String)) -> Result
     Ok(())
 }
 
-/// The size of each piece a download is read in, in bytes.
-const READ_BUFFER: usize = 1 << 20;
 /// How often a download's progress is told.
 const PROGRESS_EVERY: Duration = Duration::from_secs(2);
 /// Shifting bytes right by this gives megabytes (MiB).
 const BYTES_TO_MB_SHIFT: u32 = 20;
 
-/// Saves a download's body to `to` (through `<to>.part`), checking its size when known and
-/// taking no more than `max` bytes; returns its SHA-256. `say` hears the progress about every
-/// two seconds. Also used for download links (download.rs).
+/// Downloads `source` to `to`, checking its size and SHA-256 when known and taking no more than
+/// `max` bytes; returns its SHA-256. It goes on where it stopped ([`transfer`]). `say` hears the
+/// progress about every two seconds. Also used for download links (download.rs).
 pub(crate) fn save(
-    response: ureq::Response,
-    name: &str,
-    size: Option<u64>,
+    source: Plain,
+    (name, size, sha256): (&str, Option<u64>, Option<&str>),
     max: u64,
     to: &Path,
     say: &dyn Fn(String),
 ) -> Result<String, String> {
-    let partial = to.with_extension("part");
-    let result = (|| {
-        let mut file = std::fs::File::create(&partial).map_err(|error| error.to_string())?;
-        let mut reader = response.into_reader().take(size.unwrap_or(max) + 1);
-        let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-        let mut buffer = vec![0u8; READ_BUFFER];
-        let (mut got, mut told) = (0u64, Instant::now());
-        loop {
-            let read = match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(format!("The download stopped at {got} bytes: {error}")),
-            };
-            got += read as u64;
-            if got > max {
-                return Err(format!("{name} is larger than the launcher downloads"));
-            }
-            digest.update(&buffer[..read]);
-            file.write_all(&buffer[..read])
-                .map_err(|error| error.to_string())?;
-            if told.elapsed() > PROGRESS_EVERY {
-                told = Instant::now();
-                say(match size {
-                    Some(size) => format!(
-                        "Downloading {name}: {} of {} MB",
-                        got >> BYTES_TO_MB_SHIFT,
-                        size >> BYTES_TO_MB_SHIFT
-                    ),
-                    None => format!("Downloading {name}: {} MB", got >> BYTES_TO_MB_SHIFT),
-                });
-            }
+    let wanted = transfer::Wanted {
+        name,
+        size,
+        max,
+        sha256,
+    };
+    let told = Cell::new(Instant::now());
+    transfer::fetch(&wanted, to, Arc::new(source), &|got, size| {
+        if told.get().elapsed() <= PROGRESS_EVERY {
+            return;
         }
-        if let Some(size) = size.filter(|&size| got != size) {
-            return Err(format!(
-                "The download is {got} bytes, not the {size} the server gives"
-            ));
-        }
-        let hex: String = digest
-            .finish()
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        file.sync_all().map_err(|error| error.to_string())?;
-        drop(file);
-        std::fs::rename(&partial, to).map_err(|error| error.to_string())?;
-        Ok(hex)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&partial);
-    }
-    result
+        told.set(Instant::now());
+        let got = got >> BYTES_TO_MB_SHIFT;
+        say(match size {
+            Some(size) => format!(
+                "Downloading {name}: {got} of {} MB",
+                size >> BYTES_TO_MB_SHIFT
+            ),
+            None => format!("Downloading {name}: {got} MB"),
+        });
+    })
 }
 
 /// The program that makes a Windows setup.

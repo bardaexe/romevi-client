@@ -76,6 +76,8 @@ pub(crate) struct Library {
     pub(crate) kept_synced: bool,
     /// When every installed project was last checked for updates.
     pub(crate) last_auto_check: Option<Instant>,
+    /// When an update of each ROME VI build last began by itself, by repo.
+    pub(crate) auto_updated: std::collections::HashMap<String, Instant>,
 }
 
 /// The game folder: its file check and the drive search.
@@ -101,6 +103,8 @@ pub(crate) struct Jobs {
     pub(crate) job: Arc<Mutex<Job>>,
     pub(crate) builds: ProjectBuilds,
     pub(crate) next_generation: u64,
+    /// The next start is an update that begins by itself, taken by the job it starts.
+    pub(crate) automatic: bool,
     /// The same job for several projects, one after another (bulk.rs).
     pub(crate) bulk: Option<bulk::Bulk>,
     /// The server Join asked for, taken by the Play it starts.

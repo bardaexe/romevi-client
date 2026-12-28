@@ -121,13 +121,15 @@ pub(crate) fn ensure_replacements(
         .map_err(|error| NoReplacements::Download(error.to_string()))?;
     let file = downloads.join(prebuilt.asset);
     let result = (|| {
-        let response = PREBUILT_HTTP.agent().get(&url).call().map_err(|error| {
-            NoReplacements::Download(format!("Could not download {}: {error}", prebuilt.asset))
-        })?;
+        let source = crate::net::transfer::Plain {
+            url: url.clone(),
+            agent: || PREBUILT_HTTP.agent(),
+            explain: |error| format!("Could not download it: {error}"),
+        };
+        // Its checksum is looked at below, which says what it should have been.
         let digest = crate::build::release::save(
-            response,
-            prebuilt.asset,
-            None,
+            source,
+            (prebuilt.asset, None, None),
             PREBUILT_MAX_BYTES,
             &file,
             &|line| {

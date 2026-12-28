@@ -33,6 +33,12 @@ pub(crate) struct JobState {
     pub(crate) log: Vec<String>,
     pub(crate) omitted_log_lines: usize,
     pub(crate) failed: bool,
+    /// A download of the job waits for the connection, or the job ended as it did.
+    pub(crate) away: bool,
+    /// The connection such a job ended without is back.
+    pub(crate) back: bool,
+    /// An update that began by itself: it never keeps the player waiting without a connection.
+    pub(crate) automatic: bool,
     /// The last job's output, for a finding that is fixed before the next Play.
     pub(crate) last_log: Vec<String>,
 }

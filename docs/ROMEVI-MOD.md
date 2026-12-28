@@ -164,7 +164,10 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
   (`romevi.dll.new` beside it, read back, renamed over it). The name alone says nothing: any other file
   is left alone, and so is a link. When anything fails the old one stays, which must go on working with
   newer versions.
-- **When.** Each time a game asks for a launcher, for the channel its version is of. A version made on
+- **When.** Always, and no setting turns it off: each time a game asks for a launcher, again five minutes
+  after a failure, and every three hours while the game runs, for the channel its version is of. A download that
+  still goes on when the game ends is brought to its end: the program beside the game stays for it, at most an
+  hour. A version made on
   this PC (channel `local`) follows none. The new version is made aside, put among the others whole, and
   used at the game's next start, one this launcher makes for a server included. Which version that is
   is one rule in two places: `src-tauri/tests/next-version.json` is romevi-server's

@@ -5,6 +5,10 @@
 //! from its first line until its process ends. In single player it has a link that joins nothing,
 //! and through it the player's overlay.
 
+pub(crate) mod after;
+
+pub(crate) use after::close;
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -104,6 +108,8 @@ struct Now {
     runs: u64,
     /// The last game's link and how the player's launcher started it, once it ended.
     last: Option<(String, Start)>,
+    /// The mods folders of the last game, once it ended.
+    mods_folders: Vec<std::path::PathBuf>,
     /// What a run started here told of itself before it was known ([`started`]): it tells it once.
     early: Option<Found>,
 }
@@ -114,6 +120,7 @@ static NOW: Mutex<Now> = Mutex::new(Now {
     restarting: false,
     runs: 0,
     last: None,
+    mods_folders: Vec::new(),
     early: None,
 });
 /// One game asks at a time.
@@ -255,7 +262,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
     });
     drop(now);
     changed();
-    super::mod_feed::follow(&folder, changed);
+    super::mod_feed::follow(&folder, changed, after::playing);
     Ok(answer)
 }
 
@@ -338,22 +345,13 @@ pub(crate) fn look() -> State {
     let gone = now.game.take();
     now.last = gone.as_ref().map(ended);
     now.ended = Some(Instant::now());
+    now.mods_folders = after::folders_of(gone.as_ref());
     drop(now);
     // Its link and its overlay close without holding anyone up.
-    let folders = gone.as_ref().map(|game| game.game.mods_folders.clone());
     drop(gone);
-    super::mod_feed::renew_first_dll(folders.unwrap_or_default());
+    after::renew_first_dll();
     changed();
     State::Without(Some(std::time::Duration::ZERO))
-}
-
-/// Closes the game as its window's close button does; false without one.
-pub(crate) fn close() -> bool {
-    let pid = now().game.as_ref().map(|game| game.pid);
-    if let Some(pid) = pid {
-        crate::platform::close_program(pid);
-    }
-    pid.is_some()
 }
 
 /// The run there is, by its number, and its link to queue a way to a server on.

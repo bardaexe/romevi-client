@@ -12,10 +12,13 @@
 //! package pins another file. Laying a runtime copies its files from the cache into the
 //! package's `bin\` folder; a file already there with the right hash is left alone.
 
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
+
+use crate::net::transfer;
 
 /// A client runtime's download.
 pub(crate) const RUNTIME_HTTP: crate::net::http::Http = crate::net::http::Http::split(15, 60);
@@ -24,8 +27,6 @@ pub(crate) const RUNTIME_HTTP: crate::net::http::Http = crate::net::http::Http::
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
 /// How much of a file is hashed at a time, in bytes.
 const HASH_CHUNK: usize = 1 << 20;
-/// How much of a download is read at a time, in bytes.
-const READ_CHUNK: usize = 256 * 1024;
 /// A download's progress is told this many times.
 const PROGRESS_STEPS: u64 = 5;
 /// A whole, in percent.
@@ -136,8 +137,10 @@ pub(crate) fn file_sha256(path: &Path) -> std::io::Result<String> {
 
 /// Fetches a URL to a file. The real one is [`Http`]; tests use local files or servers.
 pub(crate) trait Fetch {
-    /// Downloads `url` to `to`; `say` hears progress lines for the log.
-    fn fetch(&self, url: &str, to: &Path, say: &dyn Fn(String)) -> Result<(), String>;
+    /// Downloads the file with this SHA-256 from `url` to `to`; `say` hears progress lines for the
+    /// log.
+    fn fetch(&self, url: &str, sha256: &str, to: &Path, say: &dyn Fn(String))
+        -> Result<(), String>;
 }
 
 /// Downloads over HTTPS from the publisher.
@@ -155,48 +158,46 @@ impl Http {
 }
 
 impl Fetch for Http {
-    fn fetch(&self, url: &str, to: &Path, say: &dyn Fn(String)) -> Result<(), String> {
+    fn fetch(
+        &self,
+        url: &str,
+        sha256: &str,
+        to: &Path,
+        say: &dyn Fn(String),
+    ) -> Result<(), String> {
         let loopback = self.allow_loopback && url.starts_with("http://127.0.0.1:");
         if !url.starts_with("https://") && !loopback {
             return Err("only HTTPS links are opened".into());
         }
-        let agent = RUNTIME_HTTP.agent();
-        let response = agent.get(url).call().map_err(|error| match error {
-            ureq::Error::Status(status, _) => format!("HTTP {status}"),
-            ureq::Error::Transport(transport) => transport.to_string(),
-        })?;
-        let size: Option<u64> = response
-            .header("Content-Length")
-            .and_then(|len| len.parse().ok());
-        let mut reader = response.into_reader().take(MAX_DOWNLOAD + 1);
-        let mut out = std::fs::File::create(to).map_err(|error| error.to_string())?;
-        let mut chunk = vec![0u8; READ_CHUNK];
-        let (mut got, mut told) = (0u64, 0u64);
-        loop {
-            let read = match reader.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(read) => read,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error.to_string()),
+        let wanted = transfer::Wanted {
+            name: "the runtime",
+            size: None,
+            max: MAX_DOWNLOAD,
+            sha256: Some(sha256),
+        };
+        let source = transfer::Plain {
+            url: url.to_owned(),
+            agent: || RUNTIME_HTTP.agent(),
+            explain: |error| match error {
+                ureq::Error::Status(status, _) => format!("HTTP {status}"),
+                ureq::Error::Transport(transport) => transport.to_string(),
+            },
+        };
+        let told = std::cell::Cell::new(0);
+        let progress = |got: u64, size: Option<u64>| {
+            let Some(size) = size.filter(|size| *size > 0) else {
+                return;
             };
-            out.write_all(&chunk[..read])
-                .map_err(|error| error.to_string())?;
-            got += read as u64;
-            if let Some(size) = size.filter(|size| *size > 0) {
-                if got - told >= (size / PROGRESS_STEPS).max(1) {
-                    told = got;
-                    say(format!(
-                        "  {}% of {} MB",
-                        got * PERCENT / size,
-                        size >> BYTES_TO_MB_SHIFT
-                    ));
-                }
+            let step = (size / PROGRESS_STEPS).max(1);
+            if got / step != told.replace(got / step) {
+                say(format!(
+                    "  {}% of {} MB",
+                    got * PERCENT / size,
+                    size >> BYTES_TO_MB_SHIFT
+                ));
             }
-        }
-        if got > MAX_DOWNLOAD {
-            return Err("the download is larger than any runtime".into());
-        }
-        out.flush().map_err(|error| error.to_string())
+        };
+        transfer::fetch(&wanted, to, Arc::new(source), &progress).map(drop)
     }
 }
 
@@ -282,9 +283,10 @@ fn download(
 ) -> Result<(), String> {
     let first = entries[0];
     let name = first.label();
-    let file = temporary(cache);
-    if let Err(error) = fetcher.fetch(url, &file, say) {
-        let _ = std::fs::remove_file(&file);
+    // Named after what it is, so the next try goes on with what came of it.
+    let sha256 = first.archive.as_ref().map_or(&first.sha256, |a| &a.sha256);
+    let file = cache.join(format!("download-{}", sha256.to_ascii_lowercase()));
+    if let Err(error) = fetcher.fetch(url, sha256, &file, say) {
         return Err(msg!(
             "Could not download {name} from its publisher ({url}): {error}. Check the connection, then try again."
         ));
@@ -408,6 +410,7 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
+    use std::io::Write;
 
     fn temp(name: &str) -> PathBuf {
         let dir =
@@ -445,7 +448,7 @@ mod tests {
     }
 
     impl Fetch for Files {
-        fn fetch(&self, url: &str, to: &Path, _: &dyn Fn(String)) -> Result<(), String> {
+        fn fetch(&self, url: &str, _: &str, to: &Path, _: &dyn Fn(String)) -> Result<(), String> {
             self.asked.borrow_mut().push(url.to_owned());
             let bytes = self.served.get(url).ok_or("HTTP 404")?;
             std::fs::write(to, bytes).map_err(|e| e.to_string())
@@ -742,7 +745,8 @@ mod tests {
         };
         // A good answer is saved.
         let url = serve("200 OK", b"runtime bytes".to_vec());
-        http.fetch(&url, &root.join("ok"), &|_| {}).unwrap();
+        http.fetch(&url, &sha(b"runtime bytes"), &root.join("ok"), &|_| {})
+            .unwrap();
         assert_eq!(std::fs::read(root.join("ok")).unwrap(), b"runtime bytes");
         // A publisher that lost the file: the runtime, the link and the answer are named.
         let url = serve("404 Not Found", Vec::new());
@@ -760,7 +764,9 @@ mod tests {
         assert!(error.contains(&url), "{error}");
         assert!(error.contains("HTTP 404"), "{error}");
         // The real one opens HTTPS links only.
-        assert!(Http::new().fetch(&url, &root.join("no"), &|_| {}).is_err());
+        assert!(Http::new()
+            .fetch(&url, &sha(b"x"), &root.join("no"), &|_| {})
+            .is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

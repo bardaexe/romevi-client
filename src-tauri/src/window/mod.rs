@@ -207,6 +207,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let mut app = state.app.lock().unwrap();
         let ctx = app.ctx.clone();
         app.auto_check(&ctx);
+        app.auto_update(&ctx);
     });
     crate::core::startup_trace::mark("setup");
     Ok(())

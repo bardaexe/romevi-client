@@ -8,9 +8,11 @@
 //! - [`http`]: the one agent builder, and every agent's settings.
 //! - [`proxy`]: the player's HTTP proxy.
 //! - [`release_manifest`]: the portal's signed statement of what a release is.
+//! - [`transfer`]: every download to the disk: it goes on where it stopped.
 
 pub(crate) mod download;
 pub(crate) mod github;
 pub(crate) mod http;
 pub(crate) mod proxy;
 pub(crate) mod release_manifest;
+pub(crate) mod transfer;

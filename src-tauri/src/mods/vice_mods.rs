@@ -16,11 +16,13 @@
 //!   own host only, checked, and started once the player agreed in the window. Without an
 //!   answer the window opens the download page instead. Nothing of it is hosted by the launcher.
 
+use crate::net::transfer::{self, Plain, Wanted};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::{Read, Write};
+use std::cell::Cell;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Seconds to connect to Vice Mods' API.
@@ -61,8 +63,6 @@ const VERSION_MAX_CHARS: usize = 32;
 const URL_MAX_CHARS: usize = 1024;
 /// Characters in a SHA-256 written as hexadecimal.
 const SHA256_HEX_CHARS: usize = 64;
-/// Bytes read from the download at a time (64 KiB).
-const DOWNLOAD_BUFFER_BYTES: usize = 1 << 16;
 /// Bytes downloaded between two progress updates in the window (512 KiB).
 const PROGRESS_STEP_BYTES: u64 = 512 * 1024;
 
@@ -452,57 +452,30 @@ fn download(offer: &Offer, dir: &Path, changed: &dyn Fn()) -> Result<PathBuf, St
     let failed = |error: String| msg!("Could not download the Vice Mods VI setup: {error}");
     std::fs::create_dir_all(dir).map_err(|error| failed(error.to_string()))?;
     let path = dir.join(setup_name(&offer.version));
-    let part = path.with_extension("part");
-    let response = agent()
-        .get(&offer.url)
-        .call()
-        .map_err(|error| failed(error.to_string()))?;
-    let mut reader = response.into_reader().take(offer.size + 1);
-    let mut file = std::fs::File::create(&part).map_err(|error| failed(error.to_string()))?;
-    let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
-    let mut got = 0u64;
-    let mut shown = 0u64;
-    loop {
-        let read = match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(count) => count,
-            Err(error) => {
-                let _ = std::fs::remove_file(&part);
-                return Err(failed(error.to_string()));
-            }
+    let wanted = Wanted {
+        name: "Vice Mods VI",
+        size: Some(offer.size),
+        max: offer.size,
+        sha256: Some(&offer.sha256),
+    };
+    let source = Plain {
+        url: offer.url.clone(),
+        agent,
+        explain: |error| error.to_string(),
+    };
+    let shown = Cell::new(0);
+    transfer::fetch(&wanted, &path, Arc::new(source), &|got, _| {
+        if got.saturating_sub(shown.get()) < PROGRESS_STEP_BYTES {
+            return;
+        }
+        shown.set(got);
+        *install_state().lock().unwrap() = Install::Downloading {
+            got,
+            total: offer.size,
         };
-        digest.update(&buffer[..read]);
-        if let Err(error) = file.write_all(&buffer[..read]) {
-            let _ = std::fs::remove_file(&part);
-            return Err(failed(error.to_string()));
-        }
-        got += read as u64;
-        if got - shown >= PROGRESS_STEP_BYTES {
-            shown = got;
-            *install_state().lock().unwrap() = Install::Downloading {
-                got,
-                total: offer.size,
-            };
-            changed();
-        }
-    }
-    drop(file);
-    let hex: String = digest
-        .finish()
-        .as_ref()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if got != offer.size || hex != offer.sha256 {
-        let _ = std::fs::remove_file(&part);
-        return Err(msg_str!(
-            "The downloaded Vice Mods VI setup does not match its published SHA-256 checksum, so it was not started."
-        )
-        .into());
-    }
-    let _ = std::fs::remove_file(&path);
-    std::fs::rename(&part, &path).map_err(|error| failed(error.to_string()))?;
+        changed();
+    })
+    .map_err(failed)?;
     Ok(path)
 }
 
