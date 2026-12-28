@@ -1448,16 +1448,19 @@ mod tests {
             pending.unwrap().stage,
             Some(super::super::switch::Stage::Covered)
         );
+        // The mods the game asks about before it joins are the new server's.
+        let mods = game_request(&link, 4, json!({ "op": "mods", "at": 0 }));
+        assert_eq!(mods["value"]["server"], "127.0.0.1:46061", "{mods}");
         // A late join for the old server is refused; the new one is joined (its portal id).
         let old = game_request(
             &link,
-            4,
+            5,
             json!({ "op": "join", "address": "127.0.0.1:46060" }),
         );
         assert_eq!(old["ok"], false, "{old}");
         let new = game_request(
             &link,
-            5,
+            6,
             json!({ "op": "join", "address": "127.0.0.1:46061" }),
         );
         assert_eq!(new["error"], "not joined in this test", "{new}");

@@ -219,7 +219,7 @@ fn source_of(address: &str) -> &'static str {
 }
 
 impl Net<'_, '_> {
-    fn from_address(
+    fn fetch_from_address(
         &mut self,
         row: &Row,
         url: String,
@@ -262,7 +262,7 @@ impl Net<'_, '_> {
     }
 
     /// The package from the server, a piece at a time.
-    fn from_server(&mut self, row: &Row, to: &Path) -> Result<(), String> {
+    fn fetch_from_server(&mut self, row: &Row, to: &Path) -> Result<(), String> {
         use std::io::Write;
         let mut line = self.link.open(ANSWER)?;
         let refused = || msg_str!("the server does not hand it out").to_owned();
@@ -290,16 +290,16 @@ impl Net<'_, '_> {
 impl Fetch for Net<'_, '_> {
     fn fetch(&mut self, row: &Row, way: &Way, to: &Path) -> Result<(), String> {
         match way {
-            Way::Server => self.from_server(row, to)?,
+            Way::Server => self.fetch_from_server(row, to)?,
             Way::Address(address) => {
                 if let Some(why) = self.blocked.off(source_of(address)) {
                     return Err(why);
                 }
-                self.from_address(row, address.clone(), Hosts::Git, to)?;
+                self.fetch_from_address(row, address.clone(), Hosts::Git, to)?;
             }
             Way::ViceMods => {
                 let address = super::vice_mods::address(self.blocked, row, self.player.stopped)?;
-                self.from_address(row, address, Hosts::ViceMods, to)?;
+                self.fetch_from_address(row, address, Hosts::ViceMods, to)?;
             }
         }
         self.done += row.size;
