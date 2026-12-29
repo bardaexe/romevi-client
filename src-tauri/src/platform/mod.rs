@@ -19,6 +19,7 @@
 //! - [`network`]: this PC's own connection.
 //! - [`process`]: starting, watching and stopping programs; the tools' `PATH`.
 //! - [`shell`]: opening links and folders, the registry, local time.
+//! - [`signature`]: who signed a file.
 //! - [`window`]: the in-game bar's window helpers, the primary screen.
 
 pub(crate) mod antimalware;
@@ -30,6 +31,7 @@ pub(crate) mod ipc;
 pub(crate) mod network;
 pub(crate) mod process;
 pub(crate) mod shell;
+pub(crate) mod signature;
 pub(crate) mod window;
 
 pub(crate) use antimalware::*;
@@ -41,6 +43,7 @@ pub(crate) use ipc::*;
 pub(crate) use network::*;
 pub(crate) use process::*;
 pub(crate) use shell::*;
+pub(crate) use signature::*;
 pub(crate) use window::*;
 
 #[cfg(windows)]
