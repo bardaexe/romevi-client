@@ -17,11 +17,12 @@ import hardware from "./hardware"
 import overlay from "./overlay"
 import saveImport from "./saveImport"
 import runtime from "./runtime"
+import runtimeOptions from "./runtimeOptions"
 import servers from "./servers"
 import social from "./social"
 import signedOut from "./signedOut"
 import club from "./club"
 
-export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, runtime, servers, social, signedOut, club } as const
+export const en = { common, shell, dialogs, legal, library, settings, format, bench, progress, versions, hardware, overlay, saveImport, runtime, runtimeOptions, servers, social, signedOut, club } as const
 
 export type Messages = typeof en

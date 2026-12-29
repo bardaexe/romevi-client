@@ -19,6 +19,7 @@
 mod larp;
 pub(crate) mod log;
 pub(crate) mod options_file;
+mod options_left_out;
 pub(crate) mod own_build;
 pub(crate) mod profile;
 #[cfg(test)]

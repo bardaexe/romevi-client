@@ -72,9 +72,9 @@ export function useLaunchValue() {
  * One launch option as a row: a list starting with Default (with what Default behaves as, where
  * the package says), a number field (empty is Default), or both, where an option takes a word
  * or a number (the list's Number shows the field). While the game runs, a value it did not start
- * with says it applies at the next start.
+ * with says it applies at the next start. `note`: why it does nothing on this PC.
  */
-export function LaunchOptionRow({ option, view, set }: { option: LaunchOption; view: LaunchOptionsView; set(key: string, value: string): void }) {
+export function LaunchOptionRow({ option, view, note, set }: { option: LaunchOption; view: LaunchOptionsView; note?: string; set(key: string, value: string): void }) {
   const t = useT()
   const valueLabel = useLaunchValue()
   const isNumber = option.min !== null && option.value.toLowerCase() !== "default" && !option.choices.some((c) => c.toLowerCase() === option.value.toLowerCase())
@@ -85,6 +85,7 @@ export function LaunchOptionRow({ option, view, set }: { option: LaunchOption; v
   const hint = (
     <>
       {t(`runtime.launch.${option.key}.hint`)}
+      {note && <span className="mt-1 block">{note}</span>}
       {waits && <span className="mt-1 block">{t("runtime.nextStart")}</span>}
     </>
   )

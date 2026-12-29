@@ -33,19 +33,57 @@ export const GROUPS: { id: "upscaling" | "picture" | "display"; keys: PictureKey
  * ("console", "skip_intro"); one the build does not have is left out, and so is a group or
  * sub-section left empty. "resolution" is the launch option where the package takes one.
  */
-export type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "shaders" | "advanced" | "experimental"
-export const SECTIONS: { id: SectionId; groups: { group?: "overlay" | "controller" | "extra"; keys: string[] }[] }[] = [
+export type SectionId = "display" | "upscaling" | "quality" | "effects" | "controls" | "controller" | "shaders" | "advanced"
+export type SectionGroup = {
+  group?: "overlay" | "extra"
+  /** A group of the Controller sub-section, named in runtimeOptions. */
+  controller?: "sticks" | "dualsense" | "lights" | "touchpad"
+  /** Rare options, behind a row that unfolds them. */
+  folded?: boolean
+  keys: string[]
+}
+export const SECTIONS: { id: SectionId; groups: SectionGroup[] }[] = [
   {
     id: "display",
     groups: [
-      { keys: ["console", "display_mode", "resolution", "ultrawide", "hdr", "frame_rate", "vsync", "tearing", "gamma", "exposure", "hud_placement", "hud_scale"] },
-      { group: "overlay", keys: ["perf_overlay", "hide_pipeline_banner"] },
+      { keys: ["console", "display_mode", "resolution", "ultrawide", "hdr", "hdr_peak_brightness", "hdr_brightness", "hdr_black_level", "hdr_paper_white", "frame_rate", "frame_pacing", "vsync", "tearing", "gamma", "exposure", "hud_placement", "hud_scale"] },
+      { group: "overlay", keys: ["perf_overlay", "panel_scale", "panel_position", "overlay_opacity", "perf_alerts", "hide_pipeline_banner"] },
     ],
   },
-  { id: "upscaling", groups: [{ keys: ["upscaler", "upscaler_mode", "upscaler_sharpening", "ray_reconstruction", "frame_generation", "frame_generator", "reflex"] }] },
-  { id: "quality", groups: [{ keys: ["texture_detail", "draw_scale", "motion_blur"] }] },
-  { id: "effects", groups: [{ keys: ["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze", "first_person"] }] },
-  { id: "controls", groups: [{ group: "controller", keys: ["ds_input", "ds_triggers", "ds_trigger_strength", "ds_lightbar", "ds_haptics"] }] },
+  { id: "upscaling", groups: [{ keys: ["upscaler", "upscaler_mode", "upscaler_sharpening", "ray_reconstruction", "raw_reflections", "frame_generation", "frame_generator", "reflex"] }] },
+  { id: "quality", groups: [{ keys: ["texture_detail", "texture_sharpness", "anisotropic_filtering", "full_reflections", "draw_scale", "motion_blur"] }] },
+  { id: "effects", groups: [{ keys: ["first_person", "first_person_fov", "color_filter", "depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"] }] },
+  { id: "controls", groups: [] },
+  {
+    id: "controller",
+    groups: [
+      { controller: "sticks", keys: ["left_stick_sensitivity", "left_stick_curve", "right_stick_sensitivity", "right_stick_curve"] },
+      {
+        controller: "dualsense",
+        keys: [
+          "controller_connection", "ds_input", "controller_vibration_strength", "controller_haptics_boost", "ds_haptics", "controller_trigger_strength",
+          "ds_triggers", "ds_trigger_strength",
+        ],
+      },
+      {
+        controller: "lights",
+        keys: [
+          "controller_light_bar", "controller_light_bar_color", "controller_light_bar_jason", "controller_light_bar_lucia", "ds_lightbar", "controller_wanted_stars",
+          "controller_speaker", "controller_speaker_volume", "controller_speaker_phone", "controller_cop_scanner", "controller_mute_button",
+        ],
+      },
+      { controller: "touchpad", keys: ["controller_touchpad", "controller_touchpad_sensitivity", "controller_touchpad_invert"] },
+      {
+        folded: true,
+        keys: [
+          "controller_trigger_aim", "controller_trigger_shoot", "controller_trigger_brake", "controller_trigger_gas", "controller_trigger_stiffness",
+          "controller_swipe_up", "controller_swipe_up_hold", "controller_swipe_down", "controller_swipe_down_hold", "controller_swipe_left",
+          "controller_swipe_left_hold", "controller_swipe_right", "controller_swipe_right_hold", "controller_edge_left_paddle", "controller_edge_right_paddle",
+          "controller_edge_left_fn", "controller_edge_right_fn",
+        ],
+      },
+    ],
+  },
   { id: "shaders", groups: [] },
   {
     id: "advanced",
@@ -59,7 +97,6 @@ export const SECTIONS: { id: SectionId; groups: { group?: "overlay" | "controlle
       },
     ],
   },
-  { id: "experimental", groups: [] },
 ]
 export const SECTIONED = new Set(SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.keys)))
 
@@ -127,4 +164,5 @@ export const PRODUCTS: Record<string, string> = {
   xess: "XeSS", // i18n-ignore: product name
   rcas: "RCAS", // i18n-ignore: product name
   cas: "CAS", // i18n-ignore: product name
+  nis: "NIS", // i18n-ignore: product name
 }

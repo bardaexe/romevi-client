@@ -6,11 +6,14 @@
 //!
 //! - [`larp`]: larp's own game settings file.
 //! - [`pc`]: "Configure for my PC".
-//! - [`bindings`]: a channel build's mouse and keyboard controls.
+//! - [`bindings`]: a channel build's mouse and keyboard controls; [`bindings_newer`]: the ones only
+//!   newer runtimes read; [`bindings_view`]: both as the window shows them.
 //! - [`controller_keys`]: keyboard keys for the game's controller controls.
 //! - [`package_features`]: what a channel build's runtime can do.
 
 pub(crate) mod bindings;
+pub(crate) mod bindings_newer;
+pub(crate) mod bindings_view;
 pub(crate) mod controller_keys;
 pub(crate) mod package_features;
 pub(crate) mod pc;

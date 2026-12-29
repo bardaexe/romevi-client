@@ -4,21 +4,26 @@
 // A build's game settings in the mock: larp's settings, launch options, controls (runtime/options_file.rs, mnk_bindings.rs).
 
 import type { Action, BindingsView, RuntimeRecommendation, RuntimeSettingsView, LaunchOptionsView } from "@/lib/types"
-import { BINDING_OPTIONS, CONTROLS } from "./data/bindings"
+import { BINDING_OPTIONS, CONTROLS, NEWER_BINDING_OPTIONS, NEWER_CONTROLS } from "./data/bindings"
 import { CONTROLLER_CONTROLS } from "./data/controller-controls"
 import { LARP_SETTINGS, VODKA_SETTINGS } from "./data/larp-settings"
 import { LAUNCH_OPTIONS } from "./data/launch-options"
+import { NEWER_SETTINGS } from "./data/newer-settings"
 import { CHANGED, params, SKIP, state } from "./state"
+
+/** ?larp=vodka: a channel build with the newest runtime; ?larp=vodka-old: one from before the controller's options. */
+const isChannelBuild = (mode: string | null) => mode === "vodka" || mode === "vodka-old"
+const SECTION_NAMES = { p: "picture", u: "untested", c: "controller" } as const
 
 /**
  * larp's game settings for a project, as runtime/options_file.rs's view; ?larp=missing or ?larp=running
  * previews those states, ?larp=vodka the runtime's own documented file from a package with live
- * settings (with ?playing=1 the game runs and says what it runs with).
+ * settings, ?larp=vodka-old an older one (with ?playing=1 the game runs and says what it runs with).
  */
 function larpSettingsView(repo: string): RuntimeSettingsView {
   const mode = params.get("larp")
   const values = state.larpSettings.get(repo)
-  if (mode === "vodka") {
+  if (isChannelBuild(mode)) {
     const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
     const file: Record<string, string> = { frame_generation: "2x", frame_rate: "60", hdr: "on" }
     // What the running game applied: the start-only HDR still runs off.
@@ -30,11 +35,11 @@ function larpSettingsView(repo: string): RuntimeSettingsView {
       documented: true,
       live: true,
       status: playing,
-      options: VODKA_SETTINGS.map(([key, section, choices, name, about, when, reason]) => {
+      options: [...VODKA_SETTINGS, ...(mode === "vodka" ? NEWER_SETTINGS : [])].map(([key, section, choices, name, about, when, reason]) => {
         const value = values?.get(key) ?? file[key] ?? "default"
         return {
           key,
-          section: section === "p" ? "picture" : "untested",
+          section: SECTION_NAMES[section],
           choices,
           value,
           name,
@@ -67,7 +72,7 @@ function larpSettingsView(repo: string): RuntimeSettingsView {
 /** A channel build's launch options (actions.rs launch_options): ?larp=vodka is a package that lists them; with ?playing=1 the game started with the file before the changes. */
 function launchOptionsView(repo: string): LaunchOptionsView {
   const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
-  if (params.get("larp") !== "vodka") return { running: playing, prepare_shaders: false, ray_reconstruction: null, options: [] }
+  if (!isChannelBuild(params.get("larp"))) return { running: playing, prepare_shaders: false, ray_reconstruction: null, options: [] }
   const values = state.launchOptions.get(repo)
   const file: Record<string, string> = { resolution: "2560x1440", stream_budget: "2000" }
   return {
@@ -95,17 +100,18 @@ function bindingsView(repo: string): BindingsView {
   const playing = !!state.job && state.job.stage === "Playing" && state.job.repo === repo
   const set = state.bindings.get(repo) ?? new Map<string, string[] | string>([["Headlights", ["J"]]])
   state.bindings.set(repo, set)
+  const newer = params.get("larp") === "vodka"
   return {
-    exists: params.get("larp") === "vodka",
+    exists: isChannelBuild(params.get("larp")),
     running: playing,
-    live: params.get("larp") === "vodka",
-    options: BINDING_OPTIONS.map(([key, kind, value]) => ({
+    live: isChannelBuild(params.get("larp")),
+    options: [...BINDING_OPTIONS, ...(newer ? NEWER_BINDING_OPTIONS : [])].map(([key, kind, value]) => ({
       key,
       choices: kind && typeof kind[0] === "string" ? (kind as string[]) : [],
       steps: kind && typeof kind[0] === "number" ? (kind as number[]) : [],
       value: (set.get(key) as string | undefined) ?? value,
     })),
-    controls: CONTROLS.map(([key, keys, single]) => ({ key, keys: (set.get(key) as string[] | undefined) ?? keys, default: keys, single: !!single })),
+    controls: [...CONTROLS, ...(newer ? NEWER_CONTROLS : [])].map(([key, keys, single]) => ({ key, keys: (set.get(key) as string[] | undefined) ?? keys, default: keys, single: !!single })),
   }
 }
 
@@ -155,7 +161,7 @@ export async function actGameSettings(action: Action): Promise<unknown> {
       return bindingsView(action.repo)
     }
     case "set_launch_option": {
-      if (params.get("larp") !== "vodka") throw new Error("This build does not take that option.")
+      if (!isChannelBuild(params.get("larp"))) throw new Error("This build does not take that option.")
       const values = state.launchOptions.get(action.repo) ?? new Map<string, string>()
       values.set(action.key, action.value)
       state.launchOptions.set(action.repo, values)

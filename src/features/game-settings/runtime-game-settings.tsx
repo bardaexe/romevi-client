@@ -5,12 +5,17 @@ import { ChevronDown, ChevronLeft } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
+import { useStore } from "@/state/store"
 import type { Project } from "@/lib/types"
 import { cn, isChannel } from "@/lib/utils"
 import { ControlsSettings } from "./controls-settings"
 import { ConsoleRow, LaunchOptionRow, SkipIntroRow, useLaunchOptions } from "./launch-options"
 import { ShadersSettings } from "./shaders-settings"
+import { ButtonLayout } from "./button-layout"
 import { ConfigureForPc } from "./configure-for-pc"
+import { Folded } from "./folded"
+import { layoutOf } from "./option-names"
+import { lacksNvidia, showsLaunch, showsOption } from "./option-rules"
 import { GROUPED, GROUPS, isUntested, lastSection, SECTIONED, type SectionId, SECTIONS } from "./runtime-data"
 import { useRuntimeOptionUi } from "./runtime-option-ui"
 import { useRuntimeSettings } from "./use-runtime-settings"
@@ -45,7 +50,9 @@ export function RuntimeGameSettings({
     setSection(id)
   }
   const { view, setView, playing, running, live, locked, set, waits } = useRuntimeSettings(project.repo)
-  const { valueLabel, select, label, hint, fileRow } = useRuntimeOptionUi(view, locked, set, waits)
+  // Whether this PC has an NVIDIA card; null until the launcher has looked.
+  const nvidia = useStore((s) => (s.snap?.system ? s.snap.system.gpus.some((gpu) => gpu.vendor === "NVIDIA") : null))
+  const { valueLabel, select, label, hint, fileRow } = useRuntimeOptionUi(view, locked, set, waits, nvidia)
 
   const byKey = new Map((view?.options ?? []).map((o) => [o.key, o]))
   // larp's list shows the [untested] options it names; a documented file, every one it has.
@@ -60,8 +67,10 @@ export function RuntimeGameSettings({
     if (key === "console") return <ConsoleRow key={key} project={project} />
     if (key === "skip_intro") return <SkipIntroRow key={key} project={project} />
     const started = launch.view?.options.find((o) => o.key === key)
-    if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} set={(k, value) => void launch.set(k, value)} />
+    if (started && !showsLaunch(started, byKey, nvidia)) return null
+    if (started && launch.view) return <LaunchOptionRow key={key} option={started} view={launch.view} note={lacksNvidia(key, nvidia) ? t("runtimeOptions.needsNvidia") : undefined} set={(k, value) => void launch.set(k, value)} />
     const option = view ? byKey.get(key) : undefined
+    if (option && !showsOption(option, byKey, nvidia)) return null
     // Ray Reconstruction needs its runtime, which comes with the build: where its files are
     // missing, the row says so (Fix and verify lays them again).
     if (option && key === "ray_reconstruction" && launch.view?.ray_reconstruction === false)
@@ -100,13 +109,13 @@ export function RuntimeGameSettings({
 
   if (channel && !back) {
     // A documented file's options no sub-section names go under Advanced, by the file's own names.
-    const unnamed = (view?.options ?? []).filter((o) => o.section === "picture" && !SECTIONED.has(o.key))
+    const unnamed = (view?.options ?? []).filter((o) => o.section !== "untested" && !SECTIONED.has(o.key) && !layoutOf(o.key))
     const groupsOf = (id: SectionId) =>
       (SECTIONS.find((s) => s.id === id)?.groups ?? [])
-        .map((g) => ({ group: g.group, rows: g.keys.map(rowFor).filter(Boolean) }))
-        .concat(id === "advanced" && unnamed.length ? [{ group: "extra" as const, rows: unnamed.map(fileRow) }] : [])
+        .concat(id === "advanced" && unnamed.length ? [{ group: "extra", keys: unnamed.map((o) => o.key) }] : [])
+        .map((g) => ({ ...g, title: g.group ? t(`runtime.groups.${g.group}`) : g.controller ? t(`runtimeOptions.groups.${g.controller}`) : undefined, rows: g.keys.map(rowFor).filter(Boolean) }))
         .filter((g) => g.rows.length > 0)
-    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "shaders" ? !!launch.view?.prepare_shaders : s.id === "experimental" ? !!untestedGroup : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && !!advanced)))
+    const shown = SECTIONS.filter((s) => s.id === "display" || s.id === "controls" || (s.id === "shaders" ? !!launch.view?.prepare_shaders : groupsOf(s.id).length > 0 || (s.id === "effects" && !!effects) || (s.id === "advanced" && (!!advanced || !!untestedGroup))))
     const current = shown.some((s) => s.id === section) ? section : "display"
     return (
       <div className="space-y-8">
@@ -127,14 +136,21 @@ export function RuntimeGameSettings({
         {current === "display" && configure}
         {current === "controls" && <ControlsSettings repo={project.repo} playing={playing} />}
         {current === "shaders" && <ShadersSettings project={project} playing={running} />}
-        {groupsOf(current).map((group, i) => (
-          <Group key={group.group ?? i} title={group.group ? t(`runtime.groups.${group.group}`) : undefined}>
-            {group.rows}
-          </Group>
-        ))}
+        {groupsOf(current).map((group, i) =>
+          group.folded ? (
+            <Folded key="folded" show={t("runtimeOptions.more.show")} hide={t("runtimeOptions.more.hide")} hint={t("runtimeOptions.more.hint")}>
+              {group.rows}
+            </Folded>
+          ) : (
+            <Group key={group.title ?? i} title={group.title}>
+              {group.rows}
+            </Group>
+          ),
+        )}
+        {current === "controller" && <ButtonLayout options={view?.options ?? []} control={select} />}
         {current === "effects" && effects}
         {current === "advanced" && advanced}
-        {current === "experimental" && untestedGroup}
+        {current === "advanced" && untestedGroup}
       </div>
     )
   }
