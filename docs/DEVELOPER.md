@@ -117,10 +117,8 @@ SHA-256 of each file inside. The launcher checks it with the keys built into it 
 `src-tauri/src/core/brand.rs`), in two places:
 
 - **Before an install or an update**, of a channel's build and of the launcher itself. A download
-  that its manifest does not name, or whose signature is wrong, is refused, and what is installed
-  stays. The launcher itself is taken only with a manifest signed with a key it knows. A channel's build
-  without a manifest, or signed with a key this launcher does not know, installs on the portal's size and
-  SHA-256, and the log says it can't be confirmed.
+  without a manifest, that its manifest does not name, or that is not signed with a key this launcher
+  knows, is refused, and what is installed stays and starts as before.
 - **At each start of a channel's build**, for the programs, libraries and scripts in its package.
   This only tells: the log says that it is an official build, that it can't be confirmed, or which
   files changed. A changed build still starts.

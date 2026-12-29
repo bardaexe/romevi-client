@@ -282,14 +282,25 @@ pub(super) fn fetch(
     Ok(())
 }
 
-/// Checks a downloaded `build` against its signed manifest. An error is a build that must not be
-/// installed; a portal that gives no manifest leaves it unconfirmed.
-pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String> {
-    let ask = || {
-        let answer = portal_get(&format!("/api/v1/downloads/{}/manifest", build.id)).ok()?;
-        release_manifest::of_answer(&read_up_to(answer, release_manifest::ANSWER_MAX).ok()?)
-    };
-    let manifest = if RELEASE_KEYS.is_empty() { None } else { ask() };
+/// Checks a downloaded `build` against its signed manifest, and gives the manifest. An error is a
+/// build that must not be installed.
+pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<String, String> {
+    let answer = portal_get(&format!("/api/v1/downloads/{}/manifest", build.id))?;
+    let answer = read_up_to(answer, release_manifest::ANSWER_MAX)?;
+    signed(
+        release_manifest::of_answer(&answer),
+        build,
+        channel,
+        RELEASE_KEYS,
+    )
+}
+
+fn signed(
+    manifest: Option<String>,
+    build: &Build,
+    channel: Channel,
+    keys: &[&str],
+) -> Result<String, String> {
     let wanted = Wanted {
         product: PRODUCT,
         channel: channel.id(),
@@ -299,7 +310,13 @@ pub(crate) fn confirm(build: &Build, channel: Channel) -> Result<Checked, String
         size: build.size,
         sha256: &build.sha256,
     };
-    release_manifest::check(manifest, &wanted, RELEASE_KEYS)
+    match release_manifest::check(manifest, &wanted, keys)? {
+        Checked::Official(manifest) => Ok(manifest),
+        Checked::Unconfirmed(_) => Err(msg_str!(
+            "This build has no signature this launcher knows, so it was not installed. An installed one stays as it is. Update the launcher and try again."
+        )
+        .into()),
+    }
 }
 
 fn mebibytes(bytes: u64) -> String {
@@ -330,6 +347,35 @@ mod tests {
             assert_eq!(of(file).unwrap().file, file);
         }
         assert_eq!(of("other.zip"), None);
+    }
+
+    #[test]
+    fn only_a_build_signed_for_its_channel_is_installed() {
+        let key = crate::net::release_manifest::testing::TestKey::new();
+        let (public, sha256) = (key.public(), "ab".repeat(32));
+        let build = Build {
+            id: "one".into(),
+            version: "0.1.4".into(),
+            size: 10,
+            sha256: sha256.clone(),
+            file: FILE.into(),
+        };
+        let manifest = key.sign(&serde_json::json!({
+            "format": 1, "product": PRODUCT, "channel": "release", "platform": "windows",
+            "version": "0.1.4", "package": { "name": FILE, "size": 10, "sha256": sha256 },
+        }));
+        let of = |manifest: Option<&String>, channel, keys: &[&str]| {
+            signed(manifest.cloned(), &build, channel, keys)
+        };
+        let keys: &[&str] = &[&public];
+        assert_eq!(
+            of(Some(&manifest), Channel::Release, keys),
+            Ok(manifest.clone())
+        );
+        assert!(of(Some(&manifest), Channel::Dev, keys).is_err());
+        assert!(of(None, Channel::Release, keys).is_err());
+        let another = crate::net::release_manifest::testing::TestKey::new().public();
+        assert!(of(Some(&manifest), Channel::Release, &[&another]).is_err());
     }
 
     #[test]
