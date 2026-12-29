@@ -114,6 +114,7 @@ match = [
     "src-tauri/src/online/attach.rs",
     "src-tauri/src/online/attached.rs",
     "src-tauri/src/online/attached/after.rs",
+    "src-tauri/src/online/attached/others.rs",
     "src-tauri/src/online/mod_home.rs",
     "src-tauri/src/online/mod_packed.rs",
     "src-tauri/src/online/mod_feed.rs",
