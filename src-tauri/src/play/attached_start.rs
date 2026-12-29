@@ -63,19 +63,43 @@ pub(crate) fn into_server(
     if let Some(off) = &game.switches.presence_off {
         variables.push((off.name.clone(), off.value.clone().into()));
     }
-    if let (Some(folder), Some(only)) = (&game.switches.mods_folder, &game.switches.only_folder) {
-        let ours = ours_alone(home, &game.version, &game.mods_folders).map_err(failed)?;
-        variables.push((folder.clone(), ours.into()));
-        variables.push((only.clone(), ON.into()));
+    if game.switches.holds_mods_back() || !is_in_a_mods_folder(game) {
+        variables.extend(told_of_ours(game, home)?);
     }
     Ok(command(game, variables))
 }
 
 /// The start of `game` as the player's launcher made it, answered by this launcher's `link`.
-pub(crate) fn as_before(game: &Game, link: &GameLink) -> Command {
+/// ROME VI's home is `home`.
+pub(crate) fn as_before(game: &Game, home: &Path, link: &GameLink) -> Result<Command, String> {
     let link = link.session_env().into_iter();
-    let variables = link.map(|(name, value)| (name.to_owned(), value.into()));
-    command(game, variables.collect())
+    let mut variables: Vec<(String, OsString)> = link
+        .map(|(name, value)| (name.to_owned(), value.into()))
+        .collect();
+    if !is_in_a_mods_folder(game) {
+        variables.extend(told_of_ours(game, home)?);
+    }
+    Ok(command(game, variables))
+}
+
+/// Whether the runtime loads ROME VI by itself. Not when another loader brought it into the game, which
+/// a start by this launcher does not go through.
+fn is_in_a_mods_folder(game: &Game) -> bool {
+    (game.mods_folders.iter()).any(|folder| folder.join(OWN_MOD).is_file())
+}
+
+/// The variables that name the runtime a mods folder with ROME VI alone, and no other where it can be
+/// told so.
+fn told_of_ours(game: &Game, home: &Path) -> Result<Vec<(String, OsString)>, String> {
+    let folder = game.switches.mods_folder.as_ref().ok_or(msg_str!(
+        "This game runtime loads mods from its own folder only. Put ROME VI there, then start the game again."
+    ))?;
+    let ours = ours_alone(home, &game.version, &game.mods_folders)
+        .map_err(|error| msg!("Could not prepare the game for the server: {error}"))?;
+    let only = game.switches.only_folder.iter();
+    Ok(std::iter::once((folder.clone(), ours.into()))
+        .chain(only.map(|only| (only.clone(), ON.into())))
+        .collect())
 }
 
 fn command(game: &Game, variables: Vec<(String, OsString)>) -> Command {
@@ -186,8 +210,16 @@ fn list(
     Ok(())
 }
 
+#[cfg(not(feature = "updater"))]
+/// The packed version has a folder with `romevi.dll` and nothing else.
+fn ours_alone(_: &Path, version: &Path, _: &[PathBuf]) -> std::io::Result<PathBuf> {
+    let folder = crate::online::mod_packed::alone(version);
+    folder.join(OWN_MOD).metadata().map(|_| folder)
+}
+
 /// A mods folder in ROME VI's `home` with `romevi.dll` and nothing else: the one of the version in
 /// `version`, else a copy of the player's.
+#[cfg(feature = "updater")]
 fn ours_alone(home: &Path, version: &Path, mods_folders: &[PathBuf]) -> std::io::Result<PathBuf> {
     let theirs = crate::online::mod_home::first_dll(version)
         .into_iter()
@@ -286,6 +318,7 @@ mod tests {
         command.get_envs().find_map(named).flatten()
     }
 
+    #[cfg(feature = "updater")]
     #[test]
     fn a_start_into_a_server_loads_rome_vi_alone_and_keeps_every_file_as_it_is() {
         let root = folder("server");
@@ -347,7 +380,7 @@ mod tests {
         let root = folder("home");
         let game = game(&root);
         let link = GameLink::idle().unwrap();
-        let command = as_before(&game, &link);
+        let command = as_before(&game, &root.join("home"), &link).unwrap();
         assert_eq!(variable(&command, "X_SAVES").as_deref(), Some("theirs"));
         for ours in [
             "X_PRESENCE",
@@ -359,6 +392,44 @@ mod tests {
             assert_eq!(variable(&command, ours), None, "{ours}");
         }
         assert!(variable(&command, "ROMEVI_LAUNCHER_PIPE").is_some());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_start_names_the_folder_of_a_rome_vi_that_another_loader_brought() {
+        let root = folder("brought");
+        let mut game = game(&root);
+        std::fs::remove_file(game.mods_folders[0].join(OWN_MOD)).unwrap();
+        let ours = root.join("mods");
+        std::fs::create_dir_all(&ours).unwrap();
+        std::fs::write(ours.join(OWN_MOD), "ours").unwrap();
+        // The packed version's own; else the player's, wherever the runtime was told to look.
+        #[cfg(feature = "updater")]
+        game.mods_folders.push(ours);
+        let link = GameLink::idle().unwrap();
+        let home = root.join("home");
+        let back = as_before(&game, &home, &link).unwrap();
+        // In a folder of the runtime's nothing has to be named.
+        assert_eq!(
+            variable(&back, "X_MODS").is_some(),
+            cfg!(not(feature = "updater"))
+        );
+        #[cfg(not(feature = "updater"))]
+        {
+            let named = variable(&back, "X_MODS").map(PathBuf::from);
+            assert_eq!(named.as_deref(), Some(ours.as_path()));
+            assert_eq!(variable(&back, "X_ONLY").as_deref(), Some("1"));
+            game.switches.only_folder = None;
+            let on = into_server(&game, &home, &server("ab"), &link, true).unwrap();
+            assert_eq!(variable(&on, "X_MODS").map(PathBuf::from), Some(ours));
+            assert_eq!(variable(&on, "X_ONLY"), None);
+        }
+        game.mods_folders.clear();
+        game.switches.mods_folder = None;
+        assert!(
+            as_before(&game, &home, &link).is_err(),
+            "nothing would load it"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -35,7 +35,12 @@ const STAYS: Duration = Duration::from_secs(20);
 /// of short games gets it too.
 const STAYS_TO_BRING: Duration = Duration::from_secs(60 * 60);
 
+/// Before the SHA-256 of the list of a packed version's files, which ROME VI in the game was told.
+#[cfg(not(feature = "updater"))]
+const LIST: &str = "--list";
+
 /// Instead of a game: ROME VI's files for other launchers are put right, and this program ends.
+#[cfg(feature = "updater")]
 const REPAIR: &str = "--repair";
 
 /// What this program was started for by ROME VI in a game of another launcher.
@@ -43,6 +48,7 @@ const REPAIR: &str = "--repair";
 pub(crate) enum Asked {
     /// To run beside the game of this process.
     Beside(u32),
+    #[cfg(feature = "updater")]
     Repair,
 }
 
@@ -51,6 +57,7 @@ pub(crate) fn asked(args: &[String]) -> Option<Asked> {
         [_, word, flag, pid, ..] if word == WORD && flag == GAME => {
             pid.parse().ok().map(Asked::Beside)
         }
+        #[cfg(feature = "updater")]
         [_, word, flag] if word == WORD && flag == REPAIR => Some(Asked::Repair),
         _ => None,
     }
@@ -60,9 +67,12 @@ pub(crate) fn asked(args: &[String]) -> Option<Asked> {
 pub(crate) fn answer(asked: &Asked) -> i32 {
     match asked {
         Asked::Beside(game) => {
+            #[cfg(not(feature = "updater"))]
+            crate::online::mod_packed::listed_as(list_of(&std::env::args().collect::<Vec<_>>()));
             run(*game);
             0
         }
+        #[cfg(feature = "updater")]
         Asked::Repair => match crate::online::mod_feed::repair() {
             Ok(_) => 0,
             Err(error) => {
@@ -71,6 +81,23 @@ pub(crate) fn answer(asked: &Asked) -> i32 {
             }
         },
     }
+}
+
+#[cfg(not(feature = "updater"))]
+fn list_of(args: &[String]) -> Option<String> {
+    let named = args.iter().position(|word| word == LIST)?;
+    args.get(named + 1).cloned()
+}
+
+/// Opened by itself: this program has no window, and says so.
+#[cfg(not(feature = "updater"))]
+pub(crate) fn alone() {
+    crate::platform::tell(
+        "ROME VI",
+        &crate::core::i18n::localize(msg_str!(
+            "This part of ROME VI runs with your game. Start the game, then press Home."
+        )),
+    );
 }
 
 /// Whether to end: `waited` since the start, whether the game named at the start runs, and whether a
@@ -151,7 +178,10 @@ fn set_up(tauri_app: &mut tauri::App, game: u32) -> Result<(), Box<dyn std::erro
         let started = Instant::now();
         loop {
             let runs = crate::platform::process_alive(game);
+            #[cfg(feature = "updater")]
             let brings = crate::online::mod_feed::bringing();
+            #[cfg(not(feature = "updater"))]
+            let brings = false;
             if over(attached::look(), started.elapsed(), runs, brings) {
                 handle.exit(0);
                 return;
@@ -197,10 +227,19 @@ mod tests {
             asked(&args("romevi.exe social --game 4711")),
             Some(Asked::Beside(4711))
         );
+        #[cfg(feature = "updater")]
         assert_eq!(
             asked(&args("romevi.exe social --repair")),
             Some(Asked::Repair)
         );
+        #[cfg(not(feature = "updater"))]
+        {
+            assert_eq!(asked(&args("romevi.exe social --repair")), None);
+            let packed = args("romevi.exe social --game 4711 --list ab12");
+            assert_eq!(asked(&packed), Some(Asked::Beside(4711)));
+            assert_eq!(list_of(&packed).as_deref(), Some("ab12"));
+            assert_eq!(list_of(&args("romevi.exe social --game 4711")), None);
+        }
         for other in [
             "romevi.exe",
             "romevi.exe social",

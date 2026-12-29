@@ -14,6 +14,7 @@ use crate::app::App;
 use crate::app::Kind;
 use crate::core::notify::Ctx;
 use crate::projects::installed::project_installed;
+#[cfg(feature = "updater")]
 use crate::selfupdate::{State, Updater, INSTALLS_UPDATES};
 use std::time::{Duration, Instant};
 
@@ -69,6 +70,7 @@ impl App {
         }
     }
 
+    #[cfg(feature = "updater")]
     /// Updates the installed ROME VI builds the last check found a newer version of, one after
     /// the other, once nothing runs: no job, no game of the build, no game of another launcher
     /// this one answers. The launcher's own update goes first, as it starts the launcher again.
@@ -107,6 +109,7 @@ impl App {
     }
 }
 
+#[cfg(feature = "updater")]
 /// Whether this launcher is about to install its own update. Not one that could not be put in
 /// place: the builds go on without it.
 fn launcher_goes_first(updater: &Updater) -> bool {
@@ -163,6 +166,7 @@ mod tests {
         assert!(earlier.is_none_or(|earlier| may_try(Some(earlier))));
     }
 
+    #[cfg(feature = "updater")]
     #[test]
     fn nothing_starts_without_an_installed_build_or_beside_a_job() {
         let ctx = Ctx::new(|| {});

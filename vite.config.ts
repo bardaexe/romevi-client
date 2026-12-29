@@ -52,6 +52,9 @@ const overlayShapeFirst = {
   },
 }
 
+/** The package build (docs/ROMEVI-MOD.md) runs beside a game only: it has the overlay's page and not the window's. */
+const packaged = process.env.ROMEVI_PACKAGED === "1"
+
 // Tauri serves the dev build on a fixed port and expects it to fail if taken.
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), overlayMediaQueries, overlayShapeFirst],
@@ -65,11 +68,11 @@ export default defineConfig(({ command }) => ({
   ...(command === "build" && {
     environments: {
       client: { build: { rolldownOptions: { input: { index: "index.html" } } } },
-      overlay: { consumer: "client" as const, build: { emptyOutDir: false, rolldownOptions: { input: { social: "social.html" } } } },
+      overlay: { consumer: "client" as const, build: { emptyOutDir: packaged, rolldownOptions: { input: { social: "social.html" } } } },
     },
     builder: {
       async buildApp(builder) {
-        await builder.build(builder.environments.client)
+        if (!packaged) await builder.build(builder.environments.client)
         await builder.build(builder.environments.overlay)
       },
     },

@@ -101,8 +101,14 @@ impl App {
         if crate::online::attached::view().is_some() {
             return self.join_attached(server);
         }
-        let project = self.join_build(repo)?;
-        self.start_join(project, server)
+        // Another game than one that runs already is a build's, and the package build has none.
+        #[cfg(not(feature = "updater"))]
+        return Err(msg_str!("No game is running").into());
+        #[cfg(feature = "updater")]
+        {
+            let project = self.join_build(repo)?;
+            self.start_join(project, server)
+        }
     }
 
     /// Whether a start may begin now: not while the launcher's own game plays or another job

@@ -102,6 +102,7 @@ mod tests {
         assert_eq!(pick(&[]), None);
     }
 
+    #[cfg(feature = "updater")]
     #[test]
     fn the_setting_and_a_plain_start_arm_it() {
         let mut app = App::without_background(Ctx::new(|| {}), Saved::default());

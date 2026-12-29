@@ -4,14 +4,17 @@
 //! The launcher's own update, as the window shows it.
 
 use crate::app::App;
+#[cfg(feature = "updater")]
 use crate::core::i18n::{localize, localize_opt};
+#[cfg(feature = "updater")]
 use crate::selfupdate::State as UpdaterState;
 use serde::Serialize;
 
 /// Milliseconds in a second: the window counts time in milliseconds.
+#[cfg(feature = "updater")]
 const MS_PER_SEC: u64 = 1000;
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub(crate) struct UpdaterView {
     /// "idle", "checking", "current", "available", "downloading", "downloaded" or "failed".
     state: &'static str,
@@ -35,6 +38,16 @@ pub(crate) struct UpdaterView {
 }
 
 impl App {
+    /// This build has no update of its own.
+    #[cfg(not(feature = "updater"))]
+    pub(crate) fn updater_view(&self) -> UpdaterView {
+        UpdaterView {
+            state: "idle",
+            ..UpdaterView::default()
+        }
+    }
+
+    #[cfg(feature = "updater")]
     pub(crate) fn updater_view(&self) -> UpdaterView {
         // The release being installed, while it downloads, once it is ready and after a failure:
         // the window shows the update card only for a release it can name.

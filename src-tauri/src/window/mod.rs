@@ -37,6 +37,7 @@ fn context() -> tauri::Context {
     tauri::generate_context!()
 }
 
+#[cfg(feature = "updater")]
 /// The window: the Tauri app with its plugins, links and commands, until it exits.
 pub(crate) fn run() {
     tauri::Builder::default()
@@ -133,6 +134,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::core::startup_trace::mark("window shell");
     splash::init(tauri_app.handle().clone());
     // The launcher an update replaced stays beside this one until it exits.
+    #[cfg(feature = "updater")]
     crate::selfupdate::remove_previous();
     // romevi:// links (links.rs): registered for this program, then heard.
     {
@@ -208,6 +210,7 @@ fn setup(tauri_app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let mut app = state.app.lock().unwrap();
         let ctx = app.ctx.clone();
         app.auto_check(&ctx);
+        #[cfg(feature = "updater")]
         app.auto_update(&ctx);
     });
     crate::core::startup_trace::mark("setup");

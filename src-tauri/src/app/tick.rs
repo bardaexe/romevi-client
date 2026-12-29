@@ -13,6 +13,7 @@ use std::sync::Mutex;
 impl App {
     /// What background work finished since the last look.
     pub(crate) fn tick(&mut self) {
+        #[cfg(feature = "updater")]
         self.services.updater.poll();
         crate::play::runner::apply(&self.settings.saved.mac_runner);
         self.apply_all_job_results();

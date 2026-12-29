@@ -68,6 +68,20 @@ pub(crate) fn find_mark(bytes: &[u8]) -> Option<String> {
     None
 }
 
+/// The words for a server that is newer than the player's game.
+#[cfg(feature = "updater")]
+fn server_is_newer(server: &str, build: &str) -> String {
+    msg!(
+        "This server runs a newer version of ROME VI than your game (the server is on protocol {server}, your game on {build}). Update your build on the Builds page, then join again. In a game you start with another launcher ROME VI updates itself: close that game and start it again."
+    )
+}
+
+/// The words for a server that is newer than the player's game: Vice Mods brings the newer version.
+#[cfg(not(feature = "updater"))]
+fn server_is_newer(_: &str, _: &str) -> String {
+    msg_str!("This server runs a newer version of ROME VI than yours. Update ROME VI in Vice Mods, then start the game again. If there is no update yet, it is still in their review: until then you can join servers that have not updated.").to_owned()
+}
+
 /// Whether a game client at protocol `build` (none: a build without the mark) may join a server
 /// at protocol `server` (empty: a server that does not say). There is no negotiation: another
 /// number is never joined, and the player hears which side is behind.
@@ -79,9 +93,7 @@ pub(crate) fn check(build: Option<&str>, server: &str) -> Result<(), String> {
         return Ok(());
     }
     match (build.parse::<u64>(), server.parse::<u64>()) {
-        (Ok(ours), Ok(theirs)) if ours < theirs => Err(msg!(
-            "This server runs a newer version of ROME VI than your game (the server is on protocol {server}, your game on {build}). Update your build on the Builds page, then join again. In a game you start with another launcher ROME VI updates itself: close that game and start it again."
-        )),
+        (Ok(ours), Ok(theirs)) if ours < theirs => Err(server_is_newer(server, build)),
         (Ok(ours), Ok(theirs)) if ours > theirs => Err(msg!(
             "This server runs an older version of ROME VI than your game (the server is on protocol {server}, your game on {build}). It can be joined once its owner updates it."
         )),
@@ -89,8 +101,16 @@ pub(crate) fn check(build: Option<&str>, server: &str) -> Result<(), String> {
     }
 }
 
+/// The words for a game and a server on different protocols, with the page where the player finds a newer
+/// version.
+#[cfg(not(feature = "updater"))]
+fn different_versions() -> String {
+    msg_str!("Your ROME VI and this server run different versions. Update ROME VI in Vice Mods; if it is already the newest there, the server's owner has to update the server.").to_owned()
+}
+
 /// The words for a game client and a server on different protocols when the build's own is
 /// not known.
+#[cfg(feature = "updater")]
 fn different_versions() -> String {
     msg_str!("Your game and this server run different versions of ROME VI. Update your build on the Builds page, or, when you start the game with another launcher, close it and start it again. If ROME VI is already the newest, the server's owner has to update the server.").to_owned()
 }
@@ -132,19 +152,23 @@ mod tests {
             newer.starts_with("This server runs a newer version"),
             "{newer}"
         );
+        #[cfg(feature = "updater")]
         assert!(newer.contains("protocol 26, your game on 25"), "{newer}");
+        #[cfg(not(feature = "updater"))]
+        assert!(newer.contains("Update ROME VI in Vice Mods"), "{newer}");
         let older = check(Some("26"), "25").unwrap_err();
         assert!(
             older.starts_with("This server runs an older version"),
             "{older}"
         );
-        assert!(check(Some("25"), "x1")
-            .unwrap_err()
-            .starts_with("Your game and"));
+        let unclear = if cfg!(feature = "updater") {
+            "Your game and"
+        } else {
+            "Your ROME VI and"
+        };
+        assert!(check(Some("25"), "x1").unwrap_err().starts_with(unclear));
         let refused = "The server refused to let you in: incompatible session protocol.";
-        assert!(explain_offline(refused)
-            .unwrap()
-            .starts_with("Your game and"));
+        assert!(explain_offline(refused).unwrap().starts_with(unclear));
         assert_eq!(explain_offline("The server is full."), None);
     }
 

@@ -29,6 +29,7 @@
 //! - [`attach`], [`attached`], [`mod_home`]: a game another launcher started, with ROME VI in it as a
 //!   mod: how it asks for a launcher, what is known of it, and where that ROME VI is.
 //! - [`mod_feed`]: new versions of that ROME VI from the portal, and its repair.
+//! - `mod_packed`: instead of both, ROME VI from a package that brings all of it.
 //! - [`overlay`]: the overlay in the game, as the game asks for it.
 //! - [`to_front`]: the launcher's window in front while a join waits for the player.
 //! - [`quic`]: the connection to a server: QUIC on its UDP port, its key pinned.
@@ -75,8 +76,11 @@ pub(crate) mod link_progress;
 pub(crate) mod links;
 pub(crate) mod live;
 pub(crate) mod local;
+#[cfg(feature = "updater")]
 pub(crate) mod mod_feed;
 pub(crate) mod mod_home;
+#[cfg(not(feature = "updater"))]
+pub(crate) mod mod_packed;
 pub(crate) mod overlay;
 pub(crate) mod pc_check;
 pub(crate) mod permissions;

@@ -121,6 +121,7 @@ pub(crate) struct Jobs {
 /// The background services: the launcher's own update, NVIDIA's files, ReShade, the PC.
 #[derive(Default)]
 pub(crate) struct Services {
+    #[cfg(feature = "updater")]
     pub(crate) updater: crate::selfupdate::Updater,
     /// "Get NVIDIA's files": the background download and its last status.
     pub(crate) streamline: crate::play::streamline::Shared,

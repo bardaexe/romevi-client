@@ -34,6 +34,7 @@ fn finish(app: &mut App) {
     }
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn updates_uninstalls_and_installs_run_one_after_another() {
     let Some(root) = in_own_process(FIXTURE_ROOT, TEST_NAME) else {

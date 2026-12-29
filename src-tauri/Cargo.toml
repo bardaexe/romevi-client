@@ -9,6 +9,13 @@ publish = false
 repository = "https://github.com/bardaexe/romevi-client"
 authors = ["ROME VI team", "VIPortLive team", "Zettrox and the Mandyhub contributors"]
 
+[features]
+default = ["updater"]
+# The whole launcher: its window, its builds, and new versions of itself and of ROME VI for other
+# launchers. Without it this is only the program that runs beside a game, for a package whose site brings
+# new versions itself (docs/ROMEVI-MOD.md): the code that downloads, replaces or repairs ROME VI is not in it.
+updater = []
+
 [[bin]]
 name = "romevi"
 path = "src/main.rs"
@@ -50,6 +57,11 @@ thiserror = "2"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+# The command line of the whole launcher.
+[[test]]
+name = "cli"
+required-features = ["updater"]
 
 # Its stand-ins are the test program itself under other names, so it has no test harness.
 [[test]]

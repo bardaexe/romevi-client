@@ -122,6 +122,8 @@ impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.follow_settings();
+        // Beside a game nothing is done for builds, and the package build has no code for them.
+        #[cfg(feature = "updater")]
         if !self.beside_a_game {
             self.tick();
             self.start_after_exit();
@@ -147,6 +149,7 @@ impl App {
         listed.extend(self.custom_build());
         let items: Vec<ProjectView> = listed.iter().map(|p| self.project_view(p)).collect();
         // Vice Mods VI reads the installed builds from the launcher's list (vicemods.json).
+        #[cfg(feature = "updater")]
         if !self.beside_a_game {
             self.sync_vicemods_list_now_and_then();
         }

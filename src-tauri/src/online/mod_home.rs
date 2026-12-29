@@ -51,7 +51,15 @@ pub(super) fn folder_of(home: &Path, version: &str) -> Option<PathBuf> {
     is_version(version).then(|| home.join(VERSIONS).join(version))
 }
 
+/// The folder of the version this program was packed with, when it is `version`.
+#[cfg(not(feature = "updater"))]
+pub(crate) fn version(_: &Path, version: &str) -> Option<PathBuf> {
+    let folder = super::mod_packed::folder()?;
+    (is_version(version) && folder.file_name()? == version).then_some(folder)
+}
+
 /// The folder of an installed version.
+#[cfg(feature = "updater")]
 pub(crate) fn version(home: &Path, version: &str) -> Option<PathBuf> {
     folder_of(home, version).filter(|folder| folder.join(MANIFEST).is_file())
 }
@@ -154,8 +162,15 @@ impl release_manifest::File {
     }
 }
 
+/// The version the game loads at its next start: the one this program was packed with.
+#[cfg(not(feature = "updater"))]
+pub(crate) fn next(_: &Path) -> Option<PathBuf> {
+    super::mod_packed::folder()
+}
+
 /// The version the game loads at its next start: the newest one whose files it loads are as signed.
 /// The same choice as `crates/romevi-mod` makes.
+#[cfg(feature = "updater")]
 pub(crate) fn next(home: &Path) -> Option<PathBuf> {
     newest(home, &keys())
 }
@@ -178,6 +193,7 @@ pub(super) fn newest(home: &Path, keys: &[&str]) -> Option<PathBuf> {
 const FIRST_DLL: &str = "mods/romevi.dll";
 const FIRST_DLLS_KNOWN: &str = "mods/known.sha256";
 
+#[cfg(feature = "updater")]
 /// The first DLL of the version in `folder`, when it is as signed.
 pub(crate) fn first_dll(folder: &Path) -> Option<PathBuf> {
     checked(folder, FIRST_DLL).ok()
@@ -198,7 +214,14 @@ pub(super) fn first_dlls(folder: &Path, keys: &[&str]) -> Option<(PathBuf, Strin
     ))
 }
 
+/// The file `path` (with `/`) of the version in `folder`, when it is as the list of its files says.
+#[cfg(not(feature = "updater"))]
+pub(crate) fn checked(folder: &Path, path: &str) -> Result<PathBuf, String> {
+    super::mod_packed::checked(folder, path).ok_or_else(not_ours)
+}
+
 /// The file `path` (with `/`) of the version in `folder`, when it is as its signed manifest says.
+#[cfg(feature = "updater")]
 pub(crate) fn checked(folder: &Path, path: &str) -> Result<PathBuf, String> {
     checked_with(folder, path, &keys())
 }
@@ -355,6 +378,7 @@ mod tests {
         assert_eq!(version(&std::env::temp_dir(), "0.0.0-none"), None);
     }
 
+    #[cfg(feature = "updater")]
     #[test]
     fn only_a_program_as_signed_for_that_version_is_started() {
         let home = std::env::temp_dir().join(format!("romevi-home-{}", std::process::id()));

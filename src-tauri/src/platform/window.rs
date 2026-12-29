@@ -53,6 +53,28 @@ impl Hotkey {
     }
 }
 
+/// Says `text` to the player in a small window of the system's, and waits until they closed it.
+#[cfg(all(windows, not(feature = "updater")))]
+pub(crate) fn tell(title: &str, text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION};
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: two NUL-terminated texts that live through the call; no owner.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_ICONINFORMATION,
+        )
+    };
+}
+
+#[cfg(all(not(windows), not(feature = "updater")))]
+pub(crate) fn tell(title: &str, text: &str) {
+    eprintln!("{title}: {text}");
+}
+
 /// The main display's size in pixels, when the system says. Windows only for now; elsewhere
 /// a "fit the screen" output falls back to 1080p.
 pub(crate) fn primary_screen() -> Option<(u32, u32)> {
