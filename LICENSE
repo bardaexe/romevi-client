@@ -42,8 +42,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
 
      scripts/check-licenses.py, scripts/license-map.toml, scripts/third-party-notices.mjs,
        src-tauri/about.toml, src-tauri/about.hbs, src-tauri/deny.toml
-     scripts/last-tag.sh, scripts/next-version.sh, scripts/part.py,
-       scripts/publish-to-portal.py, scripts/test_part.py, scripts/test_publish_to_portal.py,
+     scripts/github-release.py, scripts/last-tag.sh, scripts/next-version.sh, scripts/part.py,
+       scripts/publish-to-portal.py, scripts/test_github_release.py,
+       scripts/test_part.py, scripts/test_publish_to_portal.py,
        scripts/release-notes.py
      src-tauri/src/core/i18n/scan.rs, core/i18n/pack.rs,
        src-tauri/src/play/options.rs, play/second_start.rs, play/channel_crashes.rs,

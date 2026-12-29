@@ -820,3 +820,25 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then exit 0; fi
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null \
             || echo "::warning::Could not tag $GITHUB_SHA as $TAG; the next notes repeat these commits"
+
+  # After the portal has the version, a GitHub release of it with the portal's own files and notes
+  # (scripts/github-release.py). Its failing leaves the portal's release as it is: "Re-run failed
+  # jobs" then does this job alone.
+  github-release:
+    name: GitHub release
+    needs: [version, publish, tag]
+    if: >-
+      ${{ !cancelled() && needs.publish.outputs.any == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python3 scripts/github-release.py launcher "$VERSION" "$GITHUB_SHA"
