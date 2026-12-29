@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{now, Attached};
+use super::{now, Attached, GameLink};
 #[cfg(feature = "updater")]
 pub(super) use crate::online::mod_feed::{update, Update};
 
@@ -23,6 +23,23 @@ pub(super) fn update() -> Option<Update> {
 pub(super) fn follow(folder: &Path) {
     #[cfg(feature = "updater")]
     crate::online::mod_feed::follow(folder, super::changed, playing);
+}
+
+/// `link` hears how process `pid`, the game's, ends: its server is told
+/// ([`crate::online::goodbye`]).
+pub(super) fn tells_its_end(pid: u32, link: &GameLink) {
+    let control = link.control();
+    let told = link.control();
+    // Without the thread the server hears only that the game is gone.
+    let waits = std::thread::Builder::new()
+        .name("romevi-game-end".into())
+        .spawn(move || {
+            let code = crate::platform::wait_for_exit(pid);
+            control.game_ended(code, false);
+        });
+    if waits.is_ok() {
+        told.end_is_told();
+    }
 }
 
 /// Whether such a game runs, or is being started again.

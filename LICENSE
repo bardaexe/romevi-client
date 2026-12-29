@@ -95,6 +95,7 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        switch-dialog.tsx)
      src/features/shared/anti-cheat.tsx, src/features/shared/anti-cheat.test.tsx,
        src/features/shared/pc-check.tsx, src/features/shared/pc-check.test.tsx,
+       src/lib/show-error.ts, src/lib/show-error.test.ts,
        src/features/shared/updating.tsx, src/features/shared/updating.test.tsx
      src/features/settings/server-assets.tsx, src/features/settings/voice-section.tsx,
        src/features/settings/server-permissions.tsx, server-permissions.test.tsx,

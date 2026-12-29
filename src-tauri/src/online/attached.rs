@@ -8,6 +8,7 @@
 pub(crate) mod after;
 
 pub(crate) use after::close;
+use after::tells_its_end;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -264,23 +265,6 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
     changed();
     after::follow(&folder);
     Ok(answer)
-}
-
-/// `link` hears how process `pid`, the game's, ends: its server is told
-/// ([`super::goodbye`]).
-fn tells_its_end(pid: u32, link: &GameLink) {
-    let control = link.control();
-    let told = link.control();
-    // Without the thread the server hears only that the game is gone.
-    let waits = std::thread::Builder::new()
-        .name("romevi-game-end".into())
-        .spawn(move || {
-            let code = crate::platform::wait_for_exit(pid);
-            control.game_ended(code, false);
-        });
-    if waits.is_ok() {
-        told.end_is_told();
-    }
 }
 
 fn ended(game: &Attached) -> (String, Start) {

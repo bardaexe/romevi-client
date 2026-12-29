@@ -9,6 +9,7 @@
 
 **Fixed**
 - Downloads and the launcher's own update no longer get stuck when the connection breaks or is slow. They go on by themselves where they stopped.
+- Messages over the game, such as "Starting ROME VI…", go away by themselves again, and errors stay until you have had time to read them.
 
 **Good to know**
 - Launcher 3.0.0 may not manage this update on a slow connection. Then download the new launcher once by hand: https://portal.romevi.net/downloads

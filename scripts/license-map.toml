@@ -53,6 +53,8 @@ match = [
     "src-tauri/src/play/guard.rs",
     "src-tauri/src/online/guard.rs",
     "src-tauri/src/online/pc_check.rs",
+    "src/lib/show-error.ts",
+    "src/lib/show-error.test.ts",
     "src/features/shared/pc-check.tsx",
     "src/features/shared/pc-check.test.tsx",
     "src/features/shared/anti-cheat.tsx",
