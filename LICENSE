@@ -67,6 +67,9 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
      src-tauri/src/platform/windows/fault_event.rs,
      src-tauri/src/platform/antimalware.rs,
      src-tauri/src/platform/windows/antimalware.rs,
+     src-tauri/src/platform/signature.rs,
+     src-tauri/src/platform/windows/signature.rs,
+     src-tauri/src/mods/reshade_signature.rs,
      src-tauri/src/online/server_mods/ (every file)
      src/api/social.ts, src/api/social.test.ts, src/api/types/social.ts,
        src/api/live-chat.ts, src/api/live-chat.test.ts, src/api/remembered.ts,
