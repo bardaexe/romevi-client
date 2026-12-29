@@ -63,6 +63,8 @@ Portions copyright (c) the VILauncher and Mandyhub authors: see NOTICE.md.
        social.rs, tickets.rs, choices.rs, and the others)
      src-tauri/src/settings/voice.rs, src-tauri/src/platform/audio.rs,
      src-tauri/src/platform/windows/jobs.rs,
+     src-tauri/src/platform/fault_event.rs,
+     src-tauri/src/platform/windows/fault_event.rs,
      src-tauri/src/platform/antimalware.rs,
      src-tauri/src/platform/windows/antimalware.rs,
      src-tauri/src/online/server_mods/ (every file)

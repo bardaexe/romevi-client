@@ -281,6 +281,8 @@ pub(crate) struct ProcessProbe {
     /// The PDH query and its counter; 0 when the counters cannot be read.
     query: isize,
     counter: isize,
+    /// Every process of the game's tree seen in a sample, the game's own first.
+    pub(crate) seen: Vec<u32>,
 }
 
 impl ProcessProbe {
@@ -314,12 +316,18 @@ impl ProcessProbe {
                 handle,
                 query,
                 counter,
+                seen: vec![pid],
             }
         }
     }
 
     pub(crate) fn sample(&mut self) -> crate::platform::ProcessPeak {
         let tree = crate::platform::process_tree(self.pid, &process_parents());
+        for pid in &tree {
+            if !self.seen.contains(pid) {
+                self.seen.push(*pid);
+            }
+        }
         let mut ram = peak_working_set(self.handle);
         for pid in tree.iter().skip(1) {
             ram = ram.max(peak_working_set_of(*pid));

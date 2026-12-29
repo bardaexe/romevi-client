@@ -191,7 +191,7 @@ pub(crate) fn run_with_output(
         let locked = job.lock().unwrap();
         (locked.play.session.is_some() || harness.is_some()) && !locked.process.through_runner
     };
-    let (status, peak) = process::wait(&mut child, sample);
+    let (status, peak, processes) = process::wait(&mut child, sample);
     {
         let mut locked = job.lock().unwrap();
         let by_launcher = std::mem::take(&mut locked.process.ended_by_launcher);
@@ -234,7 +234,27 @@ pub(crate) fn run_with_output(
         locked.state.log.push(hint.to_string());
     }
     drop(locked);
-    Err(ended_with(job, command.get_program(), &status))
+    Err(failed(job, command.get_program(), &status, &processes))
+}
+
+/// [`ended_with`] for a program that failed, after Windows' own note of the fault when the exit
+/// code is a stop the program did not choose and Windows noted one of its `processes`.
+fn failed(
+    job: &Mutex<Job>,
+    program: &std::ffi::OsStr,
+    status: &std::process::ExitStatus,
+    processes: &[u32],
+) -> String {
+    let unchosen = status
+        .code()
+        .is_some_and(|code| crate::fix::diagnose::exit_code::is_unchosen_stop(code as u32));
+    if let Some(note) = unchosen
+        .then(|| crate::platform::fault_event(processes))
+        .flatten()
+    {
+        job.lock().unwrap().state.log.push(note.line());
+    }
+    ended_with(job, program, status)
 }
 
 /// What a job's failed `program`, which ended with `status`, is told as. A Play's page shows it, so there it
@@ -276,7 +296,11 @@ pub(crate) fn run_elevated(
     job.lock().unwrap().state.log.push(format!(
         "{name} asks for administrator rights: starting it through Windows' administrator prompt. Its output is not shown here."
     ));
-    let status = crate::platform::run_elevated(command, spawned)
+    let mut started = None;
+    let status = crate::platform::run_elevated(command, |pid| {
+        started = Some(pid);
+        spawned(pid);
+    })
         .map_err(|error| format!("could not start {name} as administrator: {error}"))?
         .ok_or_else(|| {
             msg!("{name} needs administrator rights, and Windows' prompt was answered No, so it was not started. Press Play again and choose Yes to start it.")
@@ -294,7 +318,7 @@ pub(crate) fn run_elevated(
     if status.success() {
         Ok(())
     } else {
-        Err(ended_with(job, name.as_ref(), &status))
+        Err(failed(job, name.as_ref(), &status, started.as_slice()))
     }
 }
 

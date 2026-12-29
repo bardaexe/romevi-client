@@ -18,6 +18,9 @@ const EXIT_CODE_TOKEN: &str = "ended with exit code: ";
 /// What the game runtime's crash reporter writes for an exception a handler may still take.
 const FIRST_CHANCE_TOKEN: &str = "first-chance exception ";
 
+/// What the launcher writes before Windows' own note of the fault (platform/fault_event.rs).
+const WINDOWS_FAULT_TOKEN: &str = crate::platform::FAULT_NOTE_START;
+
 /// Exit codes at and above this are Windows status codes of errors (`0xC...`): a stop the
 /// process did not choose. Smaller ones are a program's own exit codes.
 const ERROR_STATUS: u32 = 0xC000_0000;
@@ -73,12 +76,25 @@ pub(crate) fn exit_code(line: &str) -> Option<u32> {
     }
 }
 
+/// Whether exit code `code` is one the finding explains: a stop the process did not choose.
+pub(crate) fn is_unchosen_stop(code: u32) -> bool {
+    code >= ERROR_STATUS || MEANINGS.iter().any(|(known, _)| *known == code)
+}
+
 /// What `code` means, for a code that is an error the process did not choose.
 fn meaning(code: u32) -> Option<String> {
     if let Some((_, words)) = MEANINGS.iter().find(|(known, _)| *known == code) {
         return Some((*words).to_owned());
     }
     (code >= ERROR_STATUS).then(|| msg!("Windows error {code:#010x}"))
+}
+
+/// What Windows noted about the fault, from the launcher's line of it: the newest in `lines`.
+fn windows_note<S: AsRef<str>>(lines: &[S]) -> Option<String> {
+    lines.iter().rev().find_map(|line| {
+        let (_, noted) = line.as_ref().split_once(WINDOWS_FAULT_TOKEN)?;
+        Some(noted.trim().chars().take(LEAD_CHARS).collect())
+    })
 }
 
 /// The exception code of a first-chance line (`larp: first-chance exception 0xc0000005 at ...`).
@@ -101,6 +117,7 @@ pub(crate) fn exit_code_finding<S: AsRef<str>>(lines: &[S]) -> Option<(&'static 
         .rev()
         .map(AsRef::as_ref)
         .find(|line| exception_code(line).is_some());
+    let noted = windows_note(lines);
     let detail = match lead {
         Some(line) => {
             let quoted: String = line.trim().chars().take(LEAD_CHARS).collect();
@@ -109,13 +126,23 @@ pub(crate) fn exit_code_finding<S: AsRef<str>>(lines: &[S]) -> Option<(&'static 
             } else {
                 msg_str!("The game went on after it, so it is a lead, not surely the cause.")
             };
-            msg!(
-                "The game ended with exit code {code:#010x}: {what}. It wrote no crash report. The last exception it met was: {quoted}. {tie} Send the report: it has the exit code and the game's last lines."
-            )
+            match noted {
+                Some(noted) => msg!(
+                    "The game ended with exit code {code:#010x}: {what}. It wrote no crash report. The last exception it met was: {quoted}. {tie} Windows noted the fault too: {noted}. Send the report: it has the exit code and the game's last lines."
+                ),
+                None => msg!(
+                    "The game ended with exit code {code:#010x}: {what}. It wrote no crash report. The last exception it met was: {quoted}. {tie} Send the report: it has the exit code and the game's last lines."
+                ),
+            }
         }
-        None => msg!(
-            "The game ended with exit code {code:#010x}: {what}. It wrote no crash report and met no exception before. Send the report: it has the exit code and the game's last lines."
-        ),
+        None => match noted {
+            Some(noted) => msg!(
+                "The game ended with exit code {code:#010x}: {what}. It wrote no crash report and met no exception before. Windows noted the fault: {noted}. Send the report: it has the exit code and the game's last lines."
+            ),
+            None => msg!(
+                "The game ended with exit code {code:#010x}: {what}. It wrote no crash report and met no exception before. Send the report: it has the exit code and the game's last lines."
+            ),
+        },
     };
     Some((
         LOG_EXIT_CODE,
@@ -173,6 +200,39 @@ mod tests {
         let earlier = FIRST_CHANCE.replace("0xc0000409", "0xc0000005");
         let (_, finding) = exit_code_finding(&[earlier.as_str(), EXIT]).expect("a finding");
         assert!(finding.detail.contains("a lead"), "{}", finding.detail);
+    }
+
+    #[test]
+    fn windows_note_of_the_fault_is_quoted_when_the_log_has_it() {
+        const NOTE: &str =
+            "Windows noted the fault: module ntdll.dll 10.0.19041.1, code 0xc0000409, at +0xa1b2c";
+        let (_, alone) = exit_code_finding(&[NOTE, EXIT]).expect("a finding");
+        assert!(
+            alone
+                .detail
+                .contains("met no exception before. Windows noted the fault: module ntdll.dll"),
+            "{}",
+            alone.detail
+        );
+        let (_, led) = exit_code_finding(&[FIRST_CHANCE, NOTE, EXIT]).expect("a finding");
+        assert!(
+            led.detail
+                .contains("Windows noted the fault too: module ntdll.dll 10.0.19041.1, code 0xc0000409, at +0xa1b2c."),
+            "{}",
+            led.detail
+        );
+        let (_, without) = exit_code_finding(&[EXIT]).expect("a finding");
+        assert_eq!(
+            without.detail,
+            "The game ended with exit code 0xc0000409: it stopped itself at once on a check that failed (fail-fast). It wrote no crash report and met no exception before. Send the report: it has the exit code and the game's last lines."
+        );
+    }
+
+    #[test]
+    fn only_a_stop_the_game_did_not_choose_is_looked_up() {
+        assert!(is_unchosen_stop(0xC000_0409));
+        assert!(is_unchosen_stop(DEBUGGER_ENDED));
+        assert!(!is_unchosen_stop(1));
     }
 
     #[test]
