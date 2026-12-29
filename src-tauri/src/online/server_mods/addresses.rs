@@ -14,28 +14,31 @@ pub(crate) const PACKAGE_HTTP: Http = Http::split(15, 60).redirects(0);
 const MAX_REDIRECTS: usize = 5;
 /// The port of `https`.
 const HTTPS_PORT: u16 = 443;
-/// The Git sites, and where GitHub keeps the files of releases.
-const GIT_HOSTS: [&str; 5] = [
+/// The Git sites, where GitHub keeps the files of releases, and ViperMods: whoever asks gets the file.
+const OPEN_HOSTS: [&str; 6] = [
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
     "gitlab.com",
     "codeberg.org",
+    VIPER_MODS_HOST,
 ];
+pub(super) const VIPER_MODS_HOST: &str = "viper-mods.com";
 /// Vice Mods, with every host below it.
 pub(super) const VICE_MODS_HOST: &str = "vicemods6.com";
 
 /// Whose hosts an address may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hosts {
-    Git,
+    /// The ones that need no account.
+    Open,
     ViceMods,
 }
 
 impl Hosts {
     fn has(self, host: &str) -> bool {
         match self {
-            Hosts::Git => GIT_HOSTS.contains(&host),
+            Hosts::Open => OPEN_HOSTS.contains(&host),
             Hosts::ViceMods => is_vice_mods(host),
         }
     }
@@ -108,13 +111,14 @@ mod tests {
 
     #[test]
     fn only_plain_https_addresses_of_the_known_hosts_are_opened() {
-        let git = |address: &str| checked(address, |host| Hosts::Git.has(host)).is_some();
+        let open = |address: &str| checked(address, |host| Hosts::Open.has(host)).is_some();
         for good in [
             "https://github.com/a/b/releases/download/v1/b.zip",
             "https://release-assets.githubusercontent.com/x?y=1",
             "https://codeberg.org:443/a/b",
+            "https://viper-mods.com/mods/a.zip?v=1.0.0",
         ] {
-            assert!(git(good), "{good}");
+            assert!(open(good), "{good}");
         }
         for bad in [
             "http://github.com/a",
@@ -124,11 +128,13 @@ mod tests {
             "https://github.com.example.com/a",
             "https://raw.githubusercontent.com/a",
             "https://127.0.0.1/a",
+            "https://viper-mods.com.example.com/a",
+            "https://notviper-mods.com/a",
             "file:///c:/a",
             "https://vicemods6.com/a",
             "",
         ] {
-            assert!(!git(bad), "{bad}");
+            assert!(!open(bad), "{bad}");
         }
         let vice = |address: &str| checked(address, |host| Hosts::ViceMods.has(host)).is_some();
         assert!(vice("https://vicemods6.com/a") && vice("https://cdn.vicemods6.com/a"));
@@ -140,7 +146,7 @@ mod tests {
         let from = Url::parse("https://github.com/a/b").unwrap();
         let leads = |to: &str| {
             let text = format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\n\r\n");
-            next(&text.parse().unwrap(), &from, Hosts::Git).map(String::from)
+            next(&text.parse().unwrap(), &from, Hosts::Open).map(String::from)
         };
         assert_eq!(leads("/c").unwrap(), "https://github.com/c");
         assert!(leads("https://objects.githubusercontent.com/c").is_ok());
@@ -153,7 +159,7 @@ mod tests {
         }
         let pinned = Pinned {
             url: "https://example.com/a".into(),
-            hosts: Hosts::Git,
+            hosts: Hosts::Open,
         };
         assert!(matches!(pinned.open(0), Err(Miss::Never(_))));
     }

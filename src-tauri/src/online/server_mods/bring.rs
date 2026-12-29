@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::addresses::{Hosts, Pinned};
+use super::addresses::{Hosts, Pinned, VIPER_MODS_HOST};
 use super::block_list;
 use super::blocked::Blocked;
 use super::listing::{Deliver, Row, FROM_THE_SERVER, VICE_MODS};
@@ -214,12 +214,13 @@ pub(super) struct Net<'a, 'p> {
     pub total: u64,
 }
 
-/// The source a Git site is known by in the block list.
+/// The source a site is known by in the block list.
 fn source_of(address: &str) -> &'static str {
     let url = url::Url::parse(address).ok();
     match url.as_ref().and_then(url::Url::host_str) {
         Some("gitlab.com") => "gitlab",
         Some("codeberg.org") => "codeberg",
+        Some(VIPER_MODS_HOST) => "vipermods",
         _ => "github",
     }
 }
@@ -301,7 +302,7 @@ impl Fetch for Net<'_, '_> {
                 if let Some(why) = self.blocked.off(source_of(address)) {
                     return Err(why);
                 }
-                self.fetch_from_address(row, address.clone(), Hosts::Git, to)?;
+                self.fetch_from_address(row, address.clone(), Hosts::Open, to)?;
             }
             Way::ViceMods => {
                 let address = super::vice_mods::address(self.blocked, row, self.player.stopped)?;
@@ -490,6 +491,20 @@ mod tests {
         std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
         std::fs::write(&kept, b"MZ menu").unwrap();
         assert!(!places.lacks_from_vice_mods(&[only]));
+    }
+
+    #[test]
+    fn an_address_belongs_to_the_source_the_block_list_calls_it() {
+        for (address, source) in [
+            (
+                "https://viper-mods.com/mods/v/lamps/1.0.0/lamps.zip",
+                "vipermods",
+            ),
+            ("https://codeberg.org/a/b/lamps.zip", "codeberg"),
+            ("https://release-assets.githubusercontent.com/a", "github"),
+        ] {
+            assert_eq!(source_of(address), source, "{address}");
+        }
     }
 
     #[test]

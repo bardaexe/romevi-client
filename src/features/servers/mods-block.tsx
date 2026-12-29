@@ -6,7 +6,7 @@ import type { JoinPrompt, ServerMod } from "@/api/types/permissions"
 import { formatBytes, useT } from "@/i18n"
 
 /** What the sources call themselves; a mod the server's owner put there has none. */
-const SOURCES: Partial<Record<string, string>> = { github: "GitHub", gitlab: "GitLab", codeberg: "Codeberg", vicemods: "Vice Mods" } // i18n-ignore: names of sites
+const SOURCES: Partial<Record<string, string>> = { github: "GitHub", gitlab: "GitLab", codeberg: "Codeberg", vipermods: "ViperMods", vicemods: "Vice Mods" } // i18n-ignore: names of sites
 
 export const hasPrograms = (prompt: JoinPrompt): boolean => prompt.mods?.list.some((mod) => mod.program) ?? false
 

@@ -34,7 +34,14 @@ const TRIES: usize = 3;
 const READ_WITHIN: Duration = Duration::from_secs(3);
 /// Where a mod may come from.
 pub(crate) const VICE_MODS: &str = "vicemods";
-const SOURCES: [&str; 5] = ["github", "gitlab", "codeberg", VICE_MODS, "own"];
+const SOURCES: [&str; 6] = [
+    "github",
+    "gitlab",
+    "codeberg",
+    "vipermods",
+    VICE_MODS,
+    "own",
+];
 /// The `second` source that is the server itself.
 pub(super) const FROM_THE_SERVER: &str = "server";
 
@@ -306,6 +313,7 @@ mod tests {
             one[key] = value;
             list(vec![one])
         };
+        assert!(changed("source", json!("vipermods")).is_ok());
         for (key, value) in [
             ("id", json!("../a")),
             ("sha256", json!("AB".repeat(32))),
