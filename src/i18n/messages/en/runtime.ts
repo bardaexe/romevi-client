@@ -114,7 +114,7 @@ export default {
     /** Options only ROME VI's runtime (VODKA) has; its file's own line on each shows as the hint where it has one. */
     display_mode: { label: "Window mode", hint: "Borderless fills the whole screen with instant Alt+Tab; Windowed is a window with a frame. Alt+Enter switches while playing." },
     hdr: { label: "HDR", hint: "HDR10 output. Needs Windows HDR turned on for the display. Read once, when the game starts." },
-    upscaler_sharpener: { label: "DLSS sharpener", hint: "The sharpening filter used with DLSS." },
+    upscaler_sharpener: { label: "Sharpening filter", hint: "What sharpens the picture after the upscaler." },
     ray_reconstruction: { label: "Ray Reconstruction", hint: "DLSS cleans up ray-traced reflections and shadows." },
     depth_of_field: { label: "Depth of field", hint: "The game's blur of what is out of focus. Read once, when the game starts." },
     vignette: { label: "Vignette", hint: "The darkened corners of the picture. Read once, when the game starts." },

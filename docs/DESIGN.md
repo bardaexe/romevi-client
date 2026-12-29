@@ -253,16 +253,24 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   "Applies the next time the game starts" as a plain line in the hint (no badge, no colour).
   The performance overlay is a `Segmented` Off / Simple / Advanced. Mock: add `&playing=1`.
 - A ROME VI build's Graphics tab is called **Game settings** and is that page itself (no Back),
-  in sub-sections: Display, Upscaling, Quality, Effects, Controls, Advanced,
-  Experimental. They sit in one row under the project tabs in `text-secondary font-medium` (`gap-x-4`; short names so they fit one row),
+  in sub-sections: Display, Upscaling, Quality, Effects, Keyboard, Controller, Shaders and
+  Advanced. They sit in one row under the project tabs in `text-secondary font-medium` (`gap-x-4`; short names so they fit one row),
   brightness alone telling the current one (no pills, no underline); a sub-section the build has
   nothing for is left out. Display opens with Configure for my PC, then one untitled group and
-  "Performance overlay"; Controls is Mouse, Keyboard, the key groups, then Controller; Advanced
+  "Performance overlay"; Keyboard is Mouse, Keyboard, then the key groups; Advanced
   ends with the settings file's unnamed options under Other and, in Developer mode, the launch
-  profile's rows; Experimental is the untested options behind their Show row. Each row is a
+  profile's rows, then the untested options behind their Show row. Controller is Sticks,
+  DualSense, Light and sound and Touchpad; the rare options (each trigger by itself, swipes, the
+  DualSense Edge) and what each button does (a small `Segmented` picks on foot, driving, boat,
+  flying or drone) each fold behind a Show row. Options the launcher names itself
+  (`option-names.ts`) use its own line as the hint. Some rows stay away while they would do
+  nothing (`option-rules.ts`): the HDR picture without HDR, swipes while the touchpad takes none,
+  a launch option a newer one replaced, and what needs an NVIDIA card on a PC without one; one
+  that was changed stays and says why. Each row is a
   settings.ini option, a launch option or one of the build's own (console, skip intro), in that
   file's own order of importance; one the build lacks is left out, not disabled. The sub-section
-  shown is kept per build while the window is open. Mock: `?profile=larp&larp=vodka&select=romevi://release`.
+  shown is kept per build while the window is open. Mock: `?profile=larp&larp=vodka&select=romevi://release`;
+  `larp=vodka-old` is a build from before the controller's options.
   The launch options (the package's `options.ini`, read when the game starts). Lists open on
   "Default (value)" where the default is known; numbers are a narrow `Input` whose placeholder is
   the default, saved on blur or Enter, empty for Default, with the unit after it in `text-fg-3`; an option that takes a word or a number (texture mip bias) is a list whose last entry, Number, puts the field before it. Only the options the package lists
@@ -270,7 +278,7 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
   editable, and a changed one says "Applies the next time the game starts" in its hint.
   Controls (a ROME VI build's `bindings.ini`): Mouse (two sliders over the game's own steps with
   the value at the right in tabular figures, three switches), Keyboard (lists and switches), then
-  the keys in groups (Actions, Vehicles and aircraft, Movement, Combat, Menus and D-pad; the
+  the keys in groups (Actions, Vehicles, Aircraft, Movement, Combat, Menus and D-pad; the
   minigame keys behind a "Show" row like the untested options). A key is a rectangular chip
   (`h-7`, `rounded-md`, 1px line, no fill); clicking one shows "Press a key…" with the accent
   border and takes the next key, mouse button or wheel turn (Delete removes, Esc cancels); a `+`
@@ -289,8 +297,11 @@ Screenshots are 1x PNGs from the browser mock, dark look, reduced motion, Englis
 ![Builds, Windows](design/screens/builds-windows.png)
 ![Builds, macOS](design/screens/builds-macos.png)
 ![Game settings, Display](design/screens/builds-game-settings-windows.png)
-![Game settings, Controls](design/screens/builds-game-settings-controls-windows.png)
+![Game settings, Keyboard](design/screens/builds-game-settings-controls-windows.png)
 ![Game settings, keys](design/screens/builds-game-settings-keys-windows.png)
+![Game settings, Controller](design/screens/builds-game-settings-controller-windows.png)
+![Game settings, what the buttons do](design/screens/builds-game-settings-buttons-windows.png)
+![Game settings, Controller of an older build](design/screens/builds-game-settings-older-windows.png)
 ![Game settings, Shaders](design/screens/builds-game-settings-shaders-windows.png)
 ![Game settings, Advanced](design/screens/builds-game-settings-advanced-windows.png)
 ![Game settings while the game runs](design/screens/builds-game-settings-playing-windows.png)

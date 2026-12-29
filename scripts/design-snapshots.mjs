@@ -151,7 +151,7 @@ const SHOTS = [
   { name: "builds-queue", platforms: ["windows"], query: "queue=1&select=DexNom/VIctory" },
   // A ROME VI build's Game settings tab (runtime-game-settings.tsx): its package lists every option
   // (?larp=vodka); a sub-section each, scrolled to a heading. With ?playing=1 its game runs and
-  // takes changes live.
+  // takes changes live; with ?larp=vodka-old it is a build from before the controller's options.
   ...[
     ["builds-game-settings", "", "Display", null],
     ["builds-game-settings-controls", "", "Keyboard", null],
@@ -165,7 +165,7 @@ const SHOTS = [
   ].map(([name, extra, section, heading, unfold]) => ({
     name,
     platforms: ["windows"],
-    query: `profile=larp&larp=vodka&select=romevi://release${extra}`,
+    query: `profile=larp&select=romevi://release&larp=vodka${extra}`,
     run: `(await store()).setTab("graphics")
       const tab = () => [...document.querySelectorAll("#library-details nav button")].find((b) => b.textContent === ${JSON.stringify(section)})
       for (let i = 0; i < 100 && !tab(); i++) await new Promise((r) => setTimeout(r, 100))
