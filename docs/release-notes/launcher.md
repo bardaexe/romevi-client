@@ -1,6 +1,7 @@
 **New**
 - Game settings has a Controller page: stick sensitivity, vibration, adaptive triggers, light bar, speaker, touchpad, and what each button does on foot and in vehicles.
 - HDR brightness, texture sharpness, anisotropic filtering, reflections, a filter for the yellow tint, the first-person field of view, and the size and place of the performance overlay can be set in Game settings.
+- Server mods can come from ViperMods.
 - Horn, landing gear, and the pitch and roll of aircraft can have keys of their own.
 
 **Improved**
