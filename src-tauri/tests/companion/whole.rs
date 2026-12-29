@@ -131,8 +131,8 @@ impl Whole {
         reply["body"].clone()
     }
 
-    /// Why the launcher refused the last join; null for none, or while no overlay runs.
-    fn refusal(&self) -> Value {
+    /// What the overlay shows now; null while none runs.
+    fn shown(&self) -> Value {
         let id = self.calls.get() + 1;
         self.calls.set(id);
         let orders = self.root.join(ORDERS);
@@ -142,7 +142,37 @@ impl Whole {
         );
         std::thread::sleep(REFUSAL_WAIT);
         let reply = read(&orders.join(format!("{id}.reply"))).unwrap_or_default();
-        reply["body"]["play"]["switch_error"].clone()
+        reply["body"].clone()
+    }
+
+    /// The nth run of the game, started into a server the player joined: they agree to what the
+    /// launcher asks before it, and allow the server nothing.
+    fn joined(&self, number: usize) -> Value {
+        let there = self.root.join(RUNS).join(format!("{number}.json"));
+        let answered = std::cell::Cell::new(false);
+        wait(&format!("run {number}, on the server"), || {
+            if there.is_file() {
+                return Some(());
+            }
+            // Between two runs of the game nobody answers for the overlay, so this looks only at first.
+            let shown = self.shown();
+            let refused = &shown["play"]["switch_error"];
+            assert!(refused.is_null(), "{refused}");
+            let asked = &shown["job"]["join_prompt"];
+            if !answered.get() && asked.is_object() {
+                println!("asked before the join: {asked}");
+                let agree = json!({ "area": "play", "type": "join_answer", "id": asked["id"],
+                                    "cancel": false, "wishes": [] });
+                self.call("act", json!({ "action": agree }));
+                answered.set(true);
+            }
+            None
+        });
+        assert!(
+            answered.get(),
+            "the player was asked what the server may do"
+        );
+        self.game(number)
     }
 
     fn act(&self, area: &str, kind: &str) -> Value {
@@ -413,17 +443,7 @@ pub fn run(this: &Path) {
     assert_eq!(names(&asked["mods"]), ["fps.dll"]);
     whole.act("play", "hold_mods_back");
     assert_eq!(whole.act("play", "join_local")["next"], "switching");
-    let there = root.join(RUNS).join("2.json");
-    wait("the start on the server", || {
-        if there.is_file() {
-            return Some(());
-        }
-        // Between two runs of the game nobody answers for the overlay, so this looks only at first.
-        let refused = whole.refusal();
-        assert!(refused.is_null(), "{refused}");
-        None
-    });
-    let online = whole.game(2);
+    let online = whole.joined(2);
     assert_eq!(names(&online["mods"]), ["romevi.dll"]);
     assert_eq!(online["server"], SERVER);
     assert_eq!(online["arguments"], single["arguments"]);
@@ -482,7 +502,7 @@ pub fn run(this: &Path) {
     assert_eq!(whole.call("act", join.clone())["next"], "other_mods");
     whole.act("play", "hold_mods_back");
     assert_eq!(whole.call("act", join)["next"], "switching");
-    let listed = whole.game(4);
+    let listed = whole.joined(4);
     assert_eq!(listed["joined"]["ok"], true, "{listed}");
     wait("the server in Discord", || {
         (last()["details"] == LISTED_NAME).then_some(())

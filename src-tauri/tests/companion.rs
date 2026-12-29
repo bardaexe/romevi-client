@@ -16,8 +16,12 @@
 //! itself it is passed over:
 //!
 //! ```text
-//! ROMEVI_MOD_KEY=<the key it names> ROMEVI_TEST_SERVER=<deps\romevi-....exe> cargo test --test companion
+//! ROMEVI_MOD_KEY=<the key it names> cargo test --no-run
+//! ROMEVI_TEST_SERVER=<romevi-....exe> <companion-....exe>
 //! ```
+//!
+//! Both programs are in the first command's list. The second is started by itself: Cargo ends everything it
+//! started together, and beside such a game the launcher refuses a join that needs a restart.
 
 #[cfg(windows)]
 #[path = "companion/discord.rs"]
