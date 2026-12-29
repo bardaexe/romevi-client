@@ -26,3 +26,15 @@ export const BINDING_OPTIONS: [string, string[] | number[] | null, string][] = [
   ["WheelWeaponSwitch", null, "on"],
   ["Prompts", ["auto", "keys", "xbox", "playstation"], "auto"],
 ]
+
+/** The controls and options only newer builds read (bindings_newer.rs). */
+export const NEWER_CONTROLS: typeof CONTROLS = [
+  ["Horn", ["N"]], ["AircraftPitchForward", ["Shift"], true], ["AircraftPitchBack", ["Ctrl"], true], ["AircraftRollLeft", [], true],
+  ["AircraftRollRight", [], true], ["AircraftFire", [], true], ["AircraftGear", ["G"], true],
+]
+export const NEWER_BINDING_OPTIONS: typeof BINDING_OPTIONS = [
+  ["AutoPadLayout", null, "on"],
+  ["GasRiseMs", [0, 300, 500, 700, 1000, 1500], "0"],
+  ["AircraftBumperYaw", null, "off"],
+  ["AircraftTenkeyless", null, "off"],
+]

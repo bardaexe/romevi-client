@@ -29,12 +29,9 @@
 //! game runs, and reads what the game runs with from `settings.status.json` beside it
 //! ([`Status`]), which the runtime writes after each change.
 //!
-//! Left out: `language` (larp's menu language, not a graphics setting) and VODKA's
-//! `crowd_density` and `traffic_density` (ROME VI's client turns them off online). Without live
-//! settings also `frame_rate` (the package's `launch.ps1` sets `LARP_FRAME_RATE`, which wins
-//! over the file) and `sync_interval` (larp says it only counts while there is no frame rate
-//! cap, and one is always set then).
+//! What the window leaves out of a file is in [`super::options_left_out`].
 
+use super::options_left_out::hidden;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -46,21 +43,6 @@ pub(crate) const FILE: &str = "7952987A/settings.ini";
 /// gives the game `ROMEVI_PREFERENCES_DIR=<package>\preferences`.
 pub(crate) fn package_file(package: &Path) -> PathBuf {
     package.join("preferences").join(FILE)
-}
-
-/// Options in the file the window never offers: the language is the menu's, and ROME VI's
-/// client turns the crowd and traffic density off online, so every player's world is the
-/// game's own.
-const HIDDEN: &[&str] = &["language", "crowd_density", "traffic_density"];
-
-/// Options offered only where the runtime takes the file's frame rate (live settings): an older
-/// package's `launch.ps1` pins the frame rate, which wins over the file, and the sync interval
-/// only counts without a cap.
-const PINNED: &[&str] = &["frame_rate", "sync_interval"];
-
-/// Whether the window leaves an option out; `live`: the package has live settings.
-fn hidden(key: &str, live: bool) -> bool {
-    HIDDEN.contains(&key) || (!live && PINNED.contains(&key))
 }
 
 /// When a change of an option reaches a running game, as the runtime says (its `When`).
@@ -118,6 +100,8 @@ pub(crate) const DEFAULT: &str = "default";
 pub(crate) enum Section {
     Picture,
     Untested,
+    /// The controller's own options, which newer VODKA builds have.
+    Controller,
 }
 
 impl Section {
@@ -125,6 +109,7 @@ impl Section {
         match self {
             Section::Picture => "[picture]",
             Section::Untested => "[untested]",
+            Section::Controller => "[controller]",
         }
     }
 }
@@ -693,8 +678,8 @@ fn documented_values(list: &str) -> Vec<String> {
     values
 }
 
-/// The options the file documents in its `[picture]` and `[untested]` sections, in its order
-/// (each key once); empty for a file without `Values:` comments (larp's own, or none yet).
+/// The options the file documents in its `[picture]`, `[untested]` and `[controller]` sections, in
+/// its order (each key once); empty for a file without `Values:` comments (larp's own, or none yet).
 pub(crate) fn documented(text: &str) -> Vec<Documented> {
     let mut out: Vec<Documented> = Vec::new();
     let mut section = None;
@@ -707,6 +692,7 @@ pub(crate) fn documented(text: &str) -> Vec<Documented> {
             section = match trimmed {
                 "[picture]" => Some(Section::Picture),
                 "[untested]" => Some(Section::Untested),
+                "[controller]" => Some(Section::Controller),
                 _ => None,
             };
             comments.clear();
@@ -1198,6 +1184,65 @@ manual_mip_bias = default\r\n";
                 .unwrap()
                 .section,
             Section::Untested
+        );
+    }
+
+    /// What newer VODKA builds add to the file, cut short.
+    const NEWER_TEXT: &str = "[picture]\n\
+; HDR peak brightness. Brightest highlights in HDR, in nits.\n\
+; Values: default, 400, 1000. Takes effect at once.\n\
+hdr_peak_brightness = default\n\
+; Rain Fix override. Default follows the launcher.\n\
+; Values: default, off, on. Takes effect at once.\n\
+rain_fix = default\n\
+; Neural Rendering passes. Extra passes cost GPU time.\n\
+; Values: default, 1x, 2x. Takes effect at once.\n\
+neural_rendering_passes = default\n\
+\n\
+[controller]\n\
+; Cross / A. What this button presses while you play.\n\
+; Values: default, cross / A, circle / B. Takes effect at once.\n\
+controller_remap_cross = default\n\
+; Trigger strength. DualSense: how strong the adaptive triggers are.\n\
+; Values: default, off, 1, 2. Takes effect at once.\n\
+controller_trigger_strength = default\n";
+
+    #[test]
+    fn the_controllers_options_are_read_and_changed_in_their_own_section() {
+        let shown = view(Some(NEWER_TEXT), false, true);
+        let options: Vec<(&str, Section)> = shown
+            .options
+            .iter()
+            .map(|option| (option.key.as_str(), option.section))
+            .collect();
+        // The rain and what the packages lack the library for are left out.
+        assert_eq!(
+            options,
+            [
+                ("hdr_peak_brightness", Section::Picture),
+                ("controller_remap_cross", Section::Controller),
+                ("controller_trigger_strength", Section::Controller),
+            ]
+        );
+        assert_eq!(shown.options[1].choices, ["cross / A", "circle / B"]);
+        let changed = change(NEWER_TEXT, "controller_remap_cross", "circle / B", true).unwrap();
+        assert_eq!(
+            changed,
+            NEWER_TEXT.replace(
+                "controller_remap_cross = default",
+                "controller_remap_cross = circle / B"
+            )
+        );
+        for left_out in ["rain_fix", "neural_rendering_passes"] {
+            assert_eq!(
+                change(NEWER_TEXT, left_out, "default", true),
+                Err(Refused::UnknownKey)
+            );
+        }
+        // An older build's file has none of them.
+        assert_eq!(
+            change(VODKA_TEXT, "controller_trigger_strength", "2", true),
+            Err(Refused::UnknownKey)
         );
     }
 

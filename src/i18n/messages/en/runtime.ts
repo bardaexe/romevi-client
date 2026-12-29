@@ -33,7 +33,6 @@ export default {
     display: "Memory and display",
     extra: "Other",
     overlay: "Performance overlay",
-    controller: "Controller",
   },
   /** A ROME VI build's Game settings tab: its sub-sections, in order. */
   sections: {
@@ -42,10 +41,10 @@ export default {
     upscaling: "Upscaling",
     quality: "Quality",
     effects: "Effects",
-    controls: "Controls",
+    controls: "Keyboard",
+    controller: "Controller",
     shaders: "Shaders",
     advanced: "Advanced",
-    experimental: "Experimental",
   },
   /** "Configure for my PC" (src-tauri/src/pc_settings.rs), at the top of the page. */
   configure: {
@@ -158,7 +157,7 @@ export default {
     ds_triggers: { label: "Adaptive triggers", hint: "The DualSense triggers push back as the game asks." },
     ds_trigger_strength: { label: "Trigger strength", hint: "How hard the adaptive triggers push back." },
     ds_lightbar: { label: "Light bar", hint: "The DualSense light bar's colour. Dynamic follows the game." },
-    ds_haptics: { label: "Haptics", hint: "Detailed DualSense vibration. Needs the pad on a USB cable." },
+    ds_haptics: { label: "Haptics", hint: "Detailed DualSense vibration instead of a plain rumble." },
     /** The list entry that shows a number field, where an option takes a word or a number. */
     number: "Number",
     /** A number field's tooltip. */
@@ -186,7 +185,8 @@ export default {
     keyboard: "Keyboard",
     groups: {
       actions: "Actions",
-      vehicles: "Vehicles and aircraft",
+      vehicles: "Vehicles",
+      aircraft: "Aircraft",
       movement: "Movement",
       combat: "Combat",
       menus: "Menus and D-pad",
@@ -217,6 +217,10 @@ export default {
       KeyboardDriving: { label: "Keyboard driving", hint: "W and S drive and brake, A and D steer; the handbrake and aircraft keys below apply." },
       VehicleAutoCenter: { label: "Steering auto-centre", hint: "Whether the camera turns back behind a vehicle by itself." },
       NativeActions: { label: "PC actions", hint: "The game's own PC keys: headlights, quick throw, switch shoulder, dive and vehicle aim." },
+      AutoPadLayout: { label: "Follow the controller layout", hint: "The keys on foot follow the controller layout chosen in the game's settings." },
+      GasRiseMs: { label: "Gentle accelerator", hint: "Milliseconds until the key gives full gas, so a tap stays light. 0 is full gas at once." },
+      AircraftBumperYaw: { label: "Turn aircraft with L1 and R1", hint: "The flight controls of older games: L1 and R1 turn the nose, Cross fires, Square held opens the weapon wheel." },
+      AircraftTenkeyless: { label: "Fly with the look keys", hint: "The right stick keys (I, K, J, L) tilt the aircraft. Needs the option above." },
       WheelWeaponSwitch: { label: "Wheel switches weapons", hint: "The mouse wheel picks the next or previous weapon." },
       Prompts: { label: "Button prompts", hint: "The keys or buttons the game shows. Automatic follows the device you used last and your keys on this page, while you play." },
     },
@@ -242,6 +246,13 @@ export default {
       Handbrake: "Handbrake",
       AircraftYawLeft: "Aircraft yaw left",
       AircraftYawRight: "Aircraft yaw right",
+      Horn: "Horn",
+      AircraftPitchForward: "Aircraft nose down",
+      AircraftPitchBack: "Aircraft nose up",
+      AircraftRollLeft: "Aircraft roll left",
+      AircraftRollRight: "Aircraft roll right",
+      AircraftFire: "Aircraft weapons",
+      AircraftGear: "Landing gear",
       MoveUp: "Forward / accelerate",
       MoveDown: "Back / brake",
       MoveLeft: "Left / steer left",

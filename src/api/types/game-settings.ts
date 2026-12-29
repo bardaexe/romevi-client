@@ -24,7 +24,8 @@ export type RuntimeWhen = "now" | "reset" | "start"
 /** One of larp's game settings: its key in the file, its section, the values offered (without "default") and the file's value. */
 export interface RuntimeOption {
   key: string
-  section: "picture" | "untested"
+  /** "controller": the options of a controller, which newer builds have. */
+  section: "picture" | "untested" | "controller"
   choices: string[]
   value: string
   /** The option's name and what it does, as the file's own comment gives them (English); null where the file does not document its options. */

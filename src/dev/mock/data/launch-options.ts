@@ -12,7 +12,7 @@ export const LAUNCH_OPTIONS: [string, LaunchOption["group"], string[], string | 
   ["tearing", "display", SWITCH, "on"],
   ["hide_pipeline_banner", "display", SWITCH, "off"],
   ["game_language", "advanced", ["auto", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "es-MX", "pt-BR", "pt-PT", "ru-RU", "pl-PL", "ko-KR", "zh-CN", "zh-TW"], "auto"],
-  ["dlss_preset", "advanced", ["M", "L", "K", "J", "E", "D", "C", "B", "A"], "K"],
+  ["dlss_preset", "advanced", ["M", "L", "K", "J"], "K"],
   ["async_compute", "advanced", SWITCH, "on"],
   ["lazy_pipelines", "advanced", SWITCH, "off"],
   ["rendering_threads", "advanced", ["5", "6", "7", "8"], "8"],

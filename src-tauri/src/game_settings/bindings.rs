@@ -20,7 +20,7 @@
 //! romevi-server's `crates/romevi-prompts/src/bindings.rs` carries a copy of `CONTROLS`, `entry`,
 //! `keys`, `key_code` and `key_name`, and a test there compares it with this file. Change both.
 
-use serde::Serialize;
+use super::bindings_newer::{NEWER_CONTROLS, NEWER_OPTIONS};
 use std::path::{Path, PathBuf};
 
 /// The file, in the package's folder (beside `bin`).
@@ -40,7 +40,7 @@ pub(crate) struct Control {
     pub single: bool,
 }
 
-const fn many(key: &'static str, default: &'static [&'static str]) -> Control {
+pub(super) const fn many(key: &'static str, default: &'static [&'static str]) -> Control {
     Control {
         key,
         aliases: &[],
@@ -49,7 +49,7 @@ const fn many(key: &'static str, default: &'static [&'static str]) -> Control {
     }
 }
 
-const fn one(
+pub(super) const fn one(
     key: &'static str,
     aliases: &'static [&'static str],
     default: &'static [&'static str],
@@ -62,7 +62,8 @@ const fn one(
     }
 }
 
-/// Every control the runtime reads (`mnk::CONTROLS`), in its order.
+/// Every control each runtime reads (`mnk::CONTROLS`), in its order; the ones only newer builds
+/// have are in [`super::bindings_newer`].
 pub(crate) const CONTROLS: &[Control] = &[
     many("MoveUp", &["W"]),
     many("MoveDown", &["S"]),
@@ -145,7 +146,7 @@ pub(crate) struct BindingOption {
     pub kind: OptionKind,
 }
 
-const fn opt(
+pub(super) const fn opt(
     key: &'static str,
     aliases: &'static [&'static str],
     kind: OptionKind,
@@ -564,6 +565,7 @@ pub(crate) enum Refused {
 pub(crate) fn control(name: &str) -> Option<&'static Control> {
     CONTROLS
         .iter()
+        .chain(NEWER_CONTROLS)
         .find(|control| names(name, control.key, control.aliases))
 }
 
@@ -571,6 +573,7 @@ pub(crate) fn control(name: &str) -> Option<&'static Control> {
 pub(crate) fn option(name: &str) -> Option<&'static BindingOption> {
     OPTIONS
         .iter()
+        .chain(NEWER_OPTIONS)
         .find(|option| names(name, option.key, option.aliases))
 }
 
@@ -628,82 +631,9 @@ pub(crate) fn set_option(text: &str, name: &str, value: &str) -> Result<String, 
     Ok(upsert(text, found.key, found.aliases, &written))
 }
 
-/// One control as the window shows it.
-#[derive(Debug, Serialize, PartialEq)]
-pub(crate) struct ControlView {
-    pub key: &'static str,
-    pub keys: Vec<String>,
-    pub default: Vec<&'static str>,
-    pub single: bool,
-}
-
-/// One option as the window shows it.
-#[derive(Debug, Serialize, PartialEq)]
-pub(crate) struct OptionView {
-    pub key: &'static str,
-    /// The words offered (empty for a switch or a number).
-    pub choices: Vec<&'static str>,
-    /// A sensitivity's steps.
-    pub steps: Vec<f64>,
-    pub value: String,
-}
-
-/// The controls as the window shows them.
-#[derive(Debug, Serialize)]
-pub(crate) struct View {
-    /// Whether the file exists (the runtime writes it at the first start; until then the
-    /// defaults show, and a change writes the default file with it).
-    pub exists: bool,
-    /// Whether the build's game runs.
-    pub running: bool,
-    /// Whether its runtime applies a change while it runs.
-    pub live: bool,
-    pub options: Vec<OptionView>,
-    pub controls: Vec<ControlView>,
-}
-
-/// The view of a file (None: none yet, the defaults show).
-pub(crate) fn view(text: Option<&str>, running: bool, live: bool) -> View {
-    let shown = text.unwrap_or(DEFAULT_TEXT);
-    View {
-        exists: text.is_some(),
-        running,
-        live,
-        options: OPTIONS
-            .iter()
-            .map(|option| OptionView {
-                key: option.key,
-                choices: match option.kind {
-                    OptionKind::Word(words) => words.to_vec(),
-                    _ => Vec::new(),
-                },
-                steps: match option.kind {
-                    OptionKind::Steps(steps, ..) => steps.to_vec(),
-                    _ => Vec::new(),
-                },
-                value: option_value(shown, option),
-            })
-            .collect(),
-        controls: CONTROLS
-            .iter()
-            .map(|control| ControlView {
-                key: control.key,
-                keys: keys(shown, control).unwrap_or_else(|| {
-                    control
-                        .default
-                        .iter()
-                        .map(|key| (*key).to_owned())
-                        .collect()
-                }),
-                default: control.default.to_vec(),
-                single: control.single,
-            })
-            .collect(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::bindings_view::view;
     use super::*;
 
     const MINE: &str = "# my keys\r\n[keys]\r\nAimSensitivity = 0.0022 # fast\r\nMoveUp = W\r\nMoveUp = Up\r\nheadlights = J\r\nMyMod = 3\r\nSprint = none\r\n";
@@ -806,7 +736,7 @@ mod tests {
             let found = values(DEFAULT_TEXT, option.key, option.aliases);
             assert_eq!(found.len(), 1, "{}", option.key);
         }
-        let shown = view(None, false, false);
+        let shown = view(None, false, false, false);
         assert!(!shown.exists);
         let aim = shown
             .options

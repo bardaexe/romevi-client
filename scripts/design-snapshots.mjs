@@ -154,18 +154,24 @@ const SHOTS = [
   // takes changes live.
   ...[
     ["builds-game-settings", "", "Display", null],
-    ["builds-game-settings-controls", "", "Controls", null],
-    ["builds-game-settings-keys", "", "Controls", "Actions"],
+    ["builds-game-settings-controls", "", "Keyboard", null],
+    ["builds-game-settings-keys", "", "Keyboard", "Actions"],
+    ["builds-game-settings-controller", "", "Controller", null],
+    ["builds-game-settings-buttons", "", "Controller", "Touchpad", "Change what the buttons do"],
+    ["builds-game-settings-older", "-old", "Controller", null],
     ["builds-game-settings-shaders", "", "Shaders", null],
     ["builds-game-settings-advanced", "", "Advanced", null],
     ["builds-game-settings-playing", "&playing=1", "Display", null],
-  ].map(([name, extra, section, heading]) => ({
+  ].map(([name, extra, section, heading, unfold]) => ({
     name,
     platforms: ["windows"],
     query: `profile=larp&larp=vodka&select=romevi://release${extra}`,
-    run: `(await store()).setTab("graphics"); await new Promise((r) => setTimeout(r, 600)); details()
-      ;[...document.querySelectorAll("#library-details nav button")].find((b) => b.textContent === ${JSON.stringify(section)})?.click()
+    run: `(await store()).setTab("graphics")
+      const tab = () => [...document.querySelectorAll("#library-details nav button")].find((b) => b.textContent === ${JSON.stringify(section)})
+      for (let i = 0; i < 100 && !tab(); i++) await new Promise((r) => setTimeout(r, 100))
+      await new Promise((r) => setTimeout(r, 600)); details(); tab()?.click()
       await new Promise((r) => setTimeout(r, 600)); details()
+      ${unfold ? `;[...document.querySelectorAll("#library-details button")].find((b) => b.textContent.startsWith(${JSON.stringify(unfold)}))?.click(); await new Promise((r) => setTimeout(r, 300))` : ""}
       ${heading ? `;[...document.querySelectorAll("#library-details h3")].find((h) => h.textContent === ${JSON.stringify(heading)})?.scrollIntoView({ block: "start" }); document.getElementById("library-details").parentElement.scrollTop -= 96` : ""}`,
     wait: 1000,
   })),

@@ -105,7 +105,7 @@ pub(crate) const OPTIONS: &[LaunchOption] = &[
     option(
         "dlss_preset",
         Group::Advanced,
-        Kind::Choice(&["M", "L", "K", "J", "E", "D", "C", "B", "A"]),
+        Kind::Choice(&["M", "L", "K", "J"]),
     ),
     option("async_compute", Group::Advanced, Kind::Choice(SWITCH)),
     option("lazy_pipelines", Group::Advanced, Kind::Choice(SWITCH)),
@@ -146,6 +146,29 @@ pub(crate) const OPTIONS: &[LaunchOption] = &[
     ),
     option("ds_haptics", Group::Controller, Kind::Choice(SWITCH)),
 ];
+
+/// Values the window no longer offers, whatever the package lists: DLSS presets A to E, which
+/// current DLSS files no longer have. A file that still names one is read as [`DEFAULT`].
+const RETIRED: &[(&str, &[&str])] = &[("dlss_preset", &["A", "B", "C", "D", "E"])];
+
+/// Whether an option's value is one of the [`RETIRED`] ones.
+fn retired(key: &str, value: &str) -> bool {
+    RETIRED.iter().any(|(option, values)| {
+        option.eq_ignore_ascii_case(key)
+            && values
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(value.trim()))
+    })
+}
+
+/// `text` without the lines whose value is retired, so that every package starts with its own
+/// default: an older one would still take the value.
+fn without_retired(text: &str) -> String {
+    RETIRED
+        .iter()
+        .filter(|(key, _)| retired(key, &current(text, key)))
+        .fold(text.to_owned(), |text, (key, _)| set(&text, key, DEFAULT))
+}
 
 /// The option a key names.
 pub(crate) fn option_of(key: &str) -> Option<&'static LaunchOption> {
@@ -225,7 +248,8 @@ struct Takes {
     number: Option<NumberSpec>,
 }
 
-/// The package's own values and number where it gives them, else the table's.
+/// The package's own values (but the retired ones) and number where it gives them, else the
+/// table's.
 fn takes(launch_option: &LaunchOption, spec: &OptionSpec) -> Takes {
     let (table_choices, table_number) = match launch_option.kind {
         Kind::Choice(values) => (
@@ -245,7 +269,11 @@ fn takes(launch_option: &LaunchOption, spec: &OptionSpec) -> Takes {
     let listed = !spec.values.is_empty() || spec.number.is_some();
     Takes {
         choices: if listed {
-            spec.values.clone()
+            spec.values
+                .iter()
+                .filter(|value| !retired(launch_option.key, value))
+                .cloned()
+                .collect()
         } else {
             table_choices
         },
@@ -345,6 +373,9 @@ pub(crate) fn view(
             let spec = features.options.get(launch_option.key)?;
             let takes = takes(launch_option, spec);
             let shown = |value: String| {
+                if retired(launch_option.key, &value) {
+                    return DEFAULT.to_owned();
+                }
                 takes
                     .choices
                     .iter()
@@ -393,16 +424,19 @@ pub(crate) fn overlay_theme(features: &Features) -> Option<String> {
         .map(|preset| format!("preset={preset}"))
 }
 
-/// `text` with the launcher's own keys set for a start (the overlay theme), when the package
-/// takes them. A theme the player wrote in the file by hand is kept.
+/// `text` as a start needs it: without retired values, and with the launcher's own keys (the
+/// overlay theme) where the package takes them. A theme the player wrote in the file by hand is
+/// kept.
 pub(crate) fn for_start(text: &str, features: Option<&Features>) -> String {
+    let text = without_retired(text);
     match features.and_then(overlay_theme) {
-        Some(theme) if current(text, "overlay_theme") == DEFAULT => {
-            set(text, "overlay_theme", &theme)
+        Some(theme) if current(&text, "overlay_theme") == DEFAULT => {
+            set(&text, "overlay_theme", &theme)
         }
-        _ => text.to_owned(),
+        _ => text,
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,6 +516,28 @@ mod tests {
         assert_eq!(change("", None, "vsync", "on"), Err(Refused::NotOffered));
         assert!(view(TEXT, None, None).is_empty());
         assert_eq!(for_start(TEXT, None), TEXT);
+    }
+
+    #[test]
+    fn a_retired_dlss_preset_is_not_offered_and_falls_back_to_default() {
+        // An older package still lists it.
+        let older = crate::game_settings::package_features::parse(
+            r#"{"options":{"dlss_preset":{"values":["default","M","L","K","J","E","D"],"default_is":"K"}}}"#,
+        )
+        .unwrap();
+        let saved = "vsync = on\ndlss_preset = e\n";
+        let shown = view(saved, Some(&older), Some(saved));
+        assert_eq!(shown[0].choices, ["M", "L", "K", "J"]);
+        assert_eq!(shown[0].value, DEFAULT);
+        assert_eq!(shown[0].started.as_deref(), Some(DEFAULT));
+        assert_eq!(
+            change(saved, Some(&older), "dlss_preset", "E"),
+            Err(Refused::UnknownValue)
+        );
+        assert_eq!(for_start(saved, Some(&older)), "vsync = on\n");
+        // One still offered stays.
+        let kept = "dlss_preset = L\n";
+        assert_eq!(for_start(kept, Some(&older)), kept);
     }
 
     #[test]

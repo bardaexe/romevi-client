@@ -18,8 +18,10 @@ import { fromKey, fromMouse, fromWheel, withKey, withoutKey } from "./key-captur
 
 /** Decimal places shown for aim sensitivity, which moves in small steps. */
 const AIM_DECIMALS = 4
-/** Decimal places shown for the other sliders. */
+/** Decimal places shown for the stick sensitivity. */
 const SLIDER_DECIMALS = 3
+/** Decimal places a slider writes, where it is not the stick sensitivity's. */
+const DECIMALS: Partial<Record<OptionKey, number>> = { AimSensitivity: AIM_DECIMALS, GasRiseMs: 0 }
 /** How long Reset waits for its confirming second click, in milliseconds. */
 const RESET_ARMED_MS = 4000
 
@@ -30,12 +32,16 @@ type GroupKey = keyof typeof runtimeMessages.controls.groups
 
 /** The mouse options, then the keyboard ones, as the game's own menu had them. */
 const MOUSE: OptionKey[] = ["AimSensitivity", "Sensitivity", "InvertY", "MenuMouse", "NativeAim"]
-const KEYBOARD: OptionKey[] = ["SprintMode", "KeyboardDriving", "VehicleAutoCenter", "NativeActions", "WheelWeaponSwitch", "Prompts"]
+const KEYBOARD: OptionKey[] = ["SprintMode", "KeyboardDriving", "VehicleAutoCenter", "GasRiseMs", "AircraftBumperYaw", "AircraftTenkeyless", "NativeActions", "AutoPadLayout", "WheelWeaponSwitch", "Prompts"]
 
 /** The keys in groups, as the game's own menu had them; the minigame keys fold away. */
 const KEY_GROUPS: { id: GroupKey; keys: ControlKey[] }[] = [
   { id: "actions", keys: ["Headlights", "QuickThrow", "SwitchShoulder", "Dive", "VehicleAim", "Focus"] },
-  { id: "vehicles", keys: ["Handbrake", "AircraftYawLeft", "AircraftYawRight"] },
+  { id: "vehicles", keys: ["Handbrake", "Horn"] },
+  {
+    id: "aircraft",
+    keys: ["AircraftYawLeft", "AircraftYawRight", "AircraftPitchForward", "AircraftPitchBack", "AircraftRollLeft", "AircraftRollRight", "AircraftFire", "AircraftGear"],
+  },
   { id: "movement", keys: ["MoveUp", "MoveDown", "MoveLeft", "MoveRight", "Sprint"] },
   { id: "combat", keys: ["RT", "LT", "A", "B", "X", "Y", "LB", "RB", "LS", "RS"] },
   { id: "menus", keys: ["Menu", "View", "DpadUp", "DpadDown", "DpadLeft", "DpadRight"] },
@@ -115,7 +121,7 @@ function OptionRow({ option, locked, onChange }: { option: BindingOption; locked
     const value = Number(option.value)
     // The nearest step: a file's own value between two shows on the closer one.
     const at = option.steps.reduce((best, step, i) => (Math.abs(step - value) < Math.abs(option.steps[best] - value) ? i : best), 0)
-    const places = key === "AimSensitivity" ? AIM_DECIMALS : SLIDER_DECIMALS
+    const places = DECIMALS[key] ?? SLIDER_DECIMALS
     return (
       <Row label={label} hint={hint}>
         <div className="flex items-center gap-3">

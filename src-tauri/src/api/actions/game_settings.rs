@@ -139,8 +139,9 @@ impl App {
                     text, &key, &value
                 ))?),
             GameSettingsAction::ResetBindings { repo } => {
+                let newer = self.has_newer_bindings(&repo);
                 json!(self.change_bindings(&repo, |_| Ok(
-                    crate::game_settings::bindings::DEFAULT_TEXT.to_owned()
+                    crate::game_settings::bindings_newer::default_text(newer)
                 ))?)
             }
             GameSettingsAction::SetLaunchOption { repo, key, value } => {
@@ -458,17 +459,27 @@ impl App {
         ))
     }
 
+    /// Whether the build's runtime reads the newer mouse and keyboard controls too
+    /// (bindings_newer.rs), as its settings file tells.
+    fn has_newer_bindings(&self, repo: &str) -> bool {
+        self.runtime_settings_file(repo)
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .is_some_and(|text| crate::game_settings::bindings_newer::is_newer(&text))
+    }
+
     /// A channel build's mouse and keyboard controls, as its Game settings show them.
     pub(crate) fn bindings(
         &self,
         repo: &str,
-    ) -> Result<crate::game_settings::bindings::View, String> {
+    ) -> Result<crate::game_settings::bindings_view::View, String> {
         let (path, running, live) = self.bindings_file(repo)?;
         let text = std::fs::read_to_string(&path).ok();
-        Ok(crate::game_settings::bindings::view(
+        Ok(crate::game_settings::bindings_view::view(
             text.as_deref(),
             running,
             live,
+            self.has_newer_bindings(repo),
         ))
     }
 
@@ -479,7 +490,7 @@ impl App {
         &self,
         repo: &str,
         change: impl FnOnce(&str) -> Result<String, crate::game_settings::bindings::Refused>,
-    ) -> Result<crate::game_settings::bindings::View, String> {
+    ) -> Result<crate::game_settings::bindings_view::View, String> {
         let (path, running, live) = self.bindings_file(repo)?;
         if running && !live {
             return Err(msg_str!(
@@ -492,25 +503,26 @@ impl App {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(msg!("Could not read the build's controls: {error}")),
         };
-        let base = text
-            .as_deref()
-            .unwrap_or(crate::game_settings::bindings::DEFAULT_TEXT);
-        let changed = change(base).map_err(|refused| match refused {
-            crate::game_settings::bindings::Refused::UnknownName => {
-                msg_str!("This build's game has no such control.").to_owned()
-            }
-            crate::game_settings::bindings::Refused::UnknownValue => {
-                msg_str!("The game cannot read that key or value.").to_owned()
-            }
-        })?;
+        let newer = self.has_newer_bindings(repo);
+        let defaults = crate::game_settings::bindings_newer::default_text(newer);
+        let changed =
+            change(text.as_deref().unwrap_or(&defaults)).map_err(|refused| match refused {
+                crate::game_settings::bindings::Refused::UnknownName => {
+                    msg_str!("This build's game has no such control.").to_owned()
+                }
+                crate::game_settings::bindings::Refused::UnknownValue => {
+                    msg_str!("The game cannot read that key or value.").to_owned()
+                }
+            })?;
         if text.as_deref() != Some(changed.as_str()) {
             crate::runtime::options_file::write(&path, &changed)
                 .map_err(|error| msg!("Could not save the build's controls: {error}"))?;
         }
-        Ok(crate::game_settings::bindings::view(
+        Ok(crate::game_settings::bindings_view::view(
             Some(&changed),
             running,
             live,
+            newer,
         ))
     }
 }
