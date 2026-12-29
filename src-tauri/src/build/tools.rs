@@ -594,10 +594,10 @@ pub fn has_manager() -> bool {
 pub const LINUX_PACKAGES_HINT: &str = msg_str!("Install Git and a C compiler with the system's package manager, then press Fix and verify again: on Debian and Ubuntu `sudo apt install git build-essential curl`, on Fedora `sudo dnf install git gcc curl`, on Arch `sudo pacman -S git base-devel curl`.");
 
 /// The official rustup installer, downloaded with `downloader` (`curl`, else `wget`)
-/// first so the download is visible in the log, then run for this account.
+/// first (into the launcher's own folder, not the temporary one all accounts share), then run.
 #[cfg(not(windows))]
 fn rustup_steps(downloader: &'static str) -> Vec<Step> {
-    let script = std::env::temp_dir().join("romevi-rustup-init.sh");
+    let script = crate::core::dirs::settings_folder().join("rustup-init.sh");
     let download: Vec<String> = if downloader.ends_with("wget") {
         vec![
             "--https-only".into(),
@@ -1004,6 +1004,9 @@ mod tests {
             if !steps.is_empty() {
                 assert!(steps.iter().all(|step| step.what == "Rust"));
                 assert!(steps[0].args.iter().any(|a| a == "https://sh.rustup.rs"));
+                let script = Path::new(&steps[1].args[0]);
+                let own = crate::core::dirs::settings_folder();
+                assert_eq!(script.parent(), Some(own.as_path()));
             }
             assert_eq!(by_hand_hint(&["Git"]), LINUX_PACKAGES_HINT);
         }
