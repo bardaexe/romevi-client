@@ -2261,7 +2261,6 @@
         "eyebrow": "Bevor du beitrittst",
         "title": "{server} bittet um Folgendes",
         "titleRestart": "Neu starten, um {server} beizutreten",
-        "lead": "Du kannst beitreten, ohne etwas davon zu erlauben. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
         "serverSays": "Der Server sagt",
         "more": {
           "one": "und {count} weitere Ressource",
@@ -2273,7 +2272,6 @@
         "cancel": "Abbrechen",
         "join": "Beitreten",
         "restartJoin": "Neu starten und beitreten",
-        "restart": "Das Spiel muss für diesen Server neu starten: Er hat etwas, das das Spiel nur beim Start lädt.",
         "failed": "Deine Antwort hat den Launcher nicht erreicht: {error}",
         "files": "Seine Dateien herunterladen",
         "filesDownload": "Herunterzuladen",
@@ -2319,7 +2317,6 @@
           "one": "Mod dieses Servers ({count})",
           "other": "Mods dieses Servers ({count})"
         },
-        "lead": "Ohne seine Mods kannst du nicht beitreten. Alles andere unten kannst du weglassen. Jede Antwort kannst du später unter Einstellungen › Allgemein › Datenschutz ändern.",
         "together": "Hier spielen alle mit denselben Mods. Du erlaubst alle zusammen, oder du trittst nicht bei. Vorher wird nichts heruntergeladen.",
         "programs": "Programme",
         "programsWarn": "Programme laufen auf deinem PC mit all deinen Rechten: Sie können deine Dateien, Passwörter und Konten lesen, ändern oder verschicken. ROME VI kann nicht prüfen, ob sie sicher sind.",

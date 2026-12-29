@@ -10,6 +10,8 @@
 - When the game closes without a crash report, the launcher and the problem report name the part of the program that Windows recorded.
 - The launcher checks what it downloads more closely.
 - With VIper in your game, joining a server switches VIper off for that start, and the question before it says so. It is back when you leave.
+- The window before you join a server starts on Allow for what the server asks, such as the microphone, screenshots and sites on the web. Your email address starts on Don't allow, and programs still need your own yes. You can change every row before you join, nothing counts before you press the button, and what you did not allow a server before stays that way.
+- The question before a join says "Restart and join" only when the game really restarts. It changes while it is open, for example once your story has loaded.
 
 **Fixed**
 - DLSS models A to E, which current DLSS no longer has, are gone. A saved one goes back to Default.

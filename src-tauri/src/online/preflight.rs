@@ -51,11 +51,61 @@ pub(crate) struct Target<'a> {
     pub key: Option<&'a str>,
     pub punch: Option<&'a [String]>,
     pub protocol: Option<&'a str>,
-    /// The game runs, was started into single player and joins as it runs: a server that has something only
-    /// a starting game takes in needs a restart, which the player is asked about.
+    /// How the game that runs already is now; none when the game starts for this join.
+    pub running: Option<&'a dyn Fn() -> Running>,
+    /// What the player said about a restart of it before.
+    pub restart: RestartYes,
+}
+
+impl Target<'_> {
+    fn running_now(&self) -> Running {
+        self.running.map(|now| now()).unwrap_or_default()
+    }
+
+    /// Whether the running game must start anew for this server: programs among the mods the player is
+    /// `asked` about, or something only a starting game takes in, as the server `says`.
+    fn needs_start(&self, asked: Option<&Asked>, says: bool) -> bool {
+        let programs = asked.is_some_and(|asked| asked.set.has_programs());
+        self.running.is_some() && programs || says && self.running_now().started_alone
+    }
+
+    /// Whether the player is to be asked about a restart now, after what they said `so_far`.
+    fn asks_restart(&self, needs_start: bool, so_far: &SoFar) -> bool {
+        let restarts = self.running_now().restarts;
+        !so_far.restart && self.restart.is_to_be_asked(needs_start, restarts)
+    }
+}
+
+/// What a game that runs already says of a join.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Running {
+    /// It cannot join as it runs now.
+    pub restarts: bool,
+    /// It was started into single player: a server that has something only a starting game takes in needs a
+    /// restart.
     pub started_alone: bool,
-    /// A game runs already: a server with programs among its mods needs it to start anew.
-    pub game_runs: bool,
+}
+
+/// What the player said about a restart of the running game before the server was looked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RestartYes {
+    /// They agreed to a join in the running game: any restart is asked about.
+    Missing,
+    /// They switch servers, which they know may restart the game: only one this server needs is asked about.
+    Switch,
+    /// They agreed to a restart.
+    Given,
+}
+
+impl RestartYes {
+    /// Whether the player is to be asked: this server needs a start, or the game cannot join as it runs.
+    fn is_to_be_asked(self, needs_start: bool, restarts: bool) -> bool {
+        match self {
+            RestartYes::Missing => needs_start || restarts,
+            RestartYes::Switch => needs_start,
+            RestartYes::Given => false,
+        }
+    }
 }
 
 /// What the player allows of a server's streamed assets, their kept answer for the server, and
@@ -226,9 +276,9 @@ pub(crate) fn check(
         let needs_start = joined.lease.as_ref().is_some_and(|lease| lease.needs_start);
         let mut mods = mods.borrow_mut();
         let (told, mut asked, try_again) = about_mods(&mut joined, &mut mods)?;
-        let programs = target.game_runs && asked.as_ref().is_some_and(|a| a.set.has_programs());
-        let restart = (programs || target.started_alone && needs_start) && !so_far.restart;
-        let asks = restart || !wishes.is_empty() || asked.is_some() || try_again.is_some();
+        let needs_start = target.needs_start(asked.as_ref(), needs_start);
+        let asks_restart = target.asks_restart(needs_start, so_far);
+        let asks = asks_restart || !wishes.is_empty() || asked.is_some() || try_again.is_some();
         // After the check the build's protocol and the server's are the same; an unknown build
         // asks at the server's.
         let protocol = target.protocol.unwrap_or(&joined.protocol).to_owned();
@@ -250,10 +300,13 @@ pub(crate) fn check(
         // before the player is asked anything.
         let lease = joined.lease.take();
         drop(joined);
+        // The files took a while: the game may have to restart by now.
+        let asks_restart = target.asks_restart(needs_start, so_far);
         let files = match over {
             Over::Stopped => return Ok(Look::Stopped),
-            Over::Done(mut prepared) if !asks => {
-                prepared.restart = target.game_runs && server_mods::needs_a_start(key);
+            Over::Done(mut prepared) if !asks && !asks_restart => {
+                let of_mods = target.running.is_some() && server_mods::needs_a_start(key);
+                prepared.restart = needs_start || of_mods;
                 return Ok(Look::Done(prepared, lease));
             }
             Over::Done(_) | Over::Held => None,
@@ -265,7 +318,8 @@ pub(crate) fn check(
             files,
             wishes,
             email_verified: mine.is_some_and(|mine| mine.email_verified),
-            restart,
+            needs_start,
+            asks_restart,
             mods: asked,
             try_again,
             vice_mods: None,
@@ -377,6 +431,7 @@ fn joins_asking(
     player: &mut Player,
 ) -> Result<(Prepared, Option<Lease>), String> {
     let mut so_far = SoFar::default();
+    let mut needs_start = false;
     let (mut prepared, lease) = loop {
         let question = match look(&so_far, player)? {
             Look::Done(prepared, lease) => break (prepared, lease),
@@ -384,13 +439,16 @@ fn joins_asking(
             Look::Again => continue,
             Look::Stopped => return Err(cancelled()),
         };
+        needs_start = question.needs_start;
         let asked = question.wishes.iter().map(|wish| wish.permission.clone());
-        let (files, said) = match (player.ask)(&question) {
-            Answer::Join { files, wishes } => (files, wishes),
+        let (files, said, restart) = match (player.ask)(&question) {
+            Answer::Join {
+                files,
+                wishes,
+                restart,
+            } => (files, wishes, restart),
             Answer::Cancel => return Err(cancelled()),
-            Answer::Unasked if question.restart => {
-                return Err(msg_str!("The game has to restart for this server.").into());
-            }
+            Answer::Unasked if question.asks_restart => return Err(has_to_restart()),
             // Without a window only a kept yes joins.
             Answer::Unasked if question.is_about_mods() => {
                 return Err(needs_its_mods());
@@ -406,7 +464,8 @@ fn joins_asking(
                 continue;
             }
         };
-        so_far.restart |= question.restart;
+        // Only what the window said: a restart that came up after they pressed Join is asked about.
+        so_far.restart |= restart;
         if let Some(mods) = &question.mods {
             keep(Keep::Mods(mods))?;
         }
@@ -437,7 +496,9 @@ fn joins_asking(
         }
     };
     prepared.this_visit = so_far.this_visit;
-    prepared.restart |= so_far.restart;
+    // Without the server's files nothing was looked at again.
+    prepared.restart |= needs_start;
+    prepared.restart_agreed = so_far.restart;
     prepared.log.extend(so_far.log);
     Ok((prepared, lease))
 }
@@ -466,6 +527,11 @@ impl SoFar {
             }
         }
     }
+}
+
+/// The game has to restart, and nobody was there to agree to that.
+pub(crate) fn has_to_restart() -> String {
+    msg_str!("The game has to restart for this server.").into()
 }
 
 /// Nobody was there to allow the server's mods, and there is no join without them.
@@ -511,8 +577,8 @@ mod tests {
             key: None,
             punch: None,
             protocol: Some("25"),
-            started_alone: false,
-            game_runs: false,
+            running: None,
+            restart: RestartYes::Switch,
         }
     }
 
@@ -678,7 +744,11 @@ mod tests {
     }
 
     fn join_with(files: Option<FilesChoice>, wishes: Vec<Said>) -> Answer {
-        Answer::Join { files, wishes }
+        Answer::Join {
+            files,
+            wishes,
+            restart: false,
+        }
     }
 
     #[test]
@@ -784,13 +854,15 @@ mod tests {
 
     #[test]
     fn a_restart_is_asked_about_once_and_told_to_whoever_starts_the_game() {
-        let question = |so_far: &SoFar| Question {
-            restart: !so_far.restart,
-            ..Question::default()
-        };
-        let look = |so_far: &SoFar, _: &mut Player| match question(so_far) {
-            asked if asked.restart => Ok(Look::Ask(asked)),
-            _ => Ok(Look::Done(Prepared::default(), None)),
+        let look = |so_far: &SoFar, _: &mut Player| {
+            if so_far.restart {
+                return Ok(Look::Done(Prepared::default(), None));
+            }
+            Ok(Look::Ask(Question {
+                needs_start: true,
+                asks_restart: true,
+                ..Question::default()
+            }))
         };
         let run = |answer: Answer| {
             let mut asked = 0;
@@ -801,10 +873,53 @@ mod tests {
             let result = joins_asking(look, |_| Ok(()), &mut asking(&mut ask));
             (result.map(|(prepared, _)| prepared.restart), asked)
         };
-        assert_eq!(run(join_with(None, Vec::new())), (Ok(true), 1));
+        let yes = Answer::Join {
+            files: None,
+            wishes: Vec::new(),
+            restart: true,
+        };
+        assert_eq!(run(yes), (Ok(true), 1));
         let (cancelled, _) = run(Answer::Cancel);
         assert!(is_cancelled(&cancelled.unwrap_err()));
         assert!(run(Answer::Unasked).0.is_err(), "nobody agreed");
+    }
+
+    #[test]
+    fn a_restart_the_window_did_not_speak_of_is_asked_about_then() {
+        // The game cannot join as it runs any more once the player pressed a plain Join.
+        let look = |so_far: &SoFar, _: &mut Player| {
+            if so_far.restart {
+                return Ok(Look::Done(Prepared::default(), None));
+            }
+            Ok(Look::Ask(Question {
+                asks_restart: true,
+                ..Question::default()
+            }))
+        };
+        let mut said = vec![false, true].into_iter();
+        let mut ask = |_: &Question| Answer::Join {
+            files: None,
+            wishes: Vec::new(),
+            restart: said.next().expect("asked twice"),
+        };
+        let (prepared, _) = joins_asking(look, |_| Ok(()), &mut asking(&mut ask)).unwrap();
+        assert!(prepared.restart_agreed);
+        assert!(!prepared.restart, "the server itself needs none");
+    }
+
+    #[test]
+    fn a_restart_is_asked_about_unless_the_player_knows_of_it() {
+        use RestartYes::{Given, Missing, Switch};
+        for (yes, needs_start, restarts, asked) in [
+            (Missing, false, false, false),
+            (Missing, false, true, true),
+            (Missing, true, false, true),
+            (Switch, false, true, false),
+            (Switch, true, false, true),
+            (Given, true, true, false),
+        ] {
+            assert_eq!(yes.is_to_be_asked(needs_start, restarts), asked, "{yes:?}");
+        }
     }
 
     #[test]

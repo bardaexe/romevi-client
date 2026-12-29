@@ -45,7 +45,9 @@ impl App {
             }
             PlayAction::JoinAnswer(reply) => Ok(self.answer_join(reply)),
             PlayAction::LeaveServer => self.leave_server(),
-            PlayAction::HoldModsBack => Ok(json!(crate::online::attached::agree())),
+            PlayAction::HoldModsBack { restart } => {
+                Ok(json!(crate::online::attached::agree(restart)))
+            }
             _ => Err(not_here()),
         }
     }

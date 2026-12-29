@@ -13,6 +13,16 @@ const READING_MS = 5000
 /** How long the mock's checks of a new server take, and then its cover, in milliseconds. */
 const CHECK_MS = 2000
 const COVERED_MS = 3000
+/** How long the story of ?attached=loading loads, in milliseconds. */
+const STORY_LOADS_MS = 8000
+
+if (params.get("attached") === "loading") {
+  setTimeout(() => {
+    if (!state.play?.attached) return
+    state.play = { ...state.play, attached: { ...state.play.attached, join: { restart: false, why: null } } }
+    changed()
+  }, STORY_LOADS_MS)
+}
 
 /** The game that plays prints its frame rate, and its session counts it. */
 if (state.session) {
@@ -75,7 +85,7 @@ function joined() {
   const found = state.play?.attached?.found
   const viper = (found?.viper.length ?? 0) > 0
   const mods = [...(found?.loaders ?? []).filter((name) => !found?.viper.includes(name)), ...(viper ? ["VIper"] : [])]
-  if (state.play?.attached && !state.play.server_id && !state.modsAgreed) return mods.length > 0 ? { next: "other_mods", mods, viper, server: "Vice Nights" } : { next: "join", server: "Vice Nights" }
+  if (state.play?.attached && !state.play.server_id && !state.modsAgreed) return mods.length > 0 ? { next: "other_mods", mods, viper, server: "Vice Nights" } : state.play.attached.join?.restart ? { next: "restart", server: "Vice Nights", why: state.play.attached.join.why } : { next: "join", server: "Vice Nights" }
   return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
 }
 

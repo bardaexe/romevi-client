@@ -86,18 +86,20 @@ pub(crate) fn stopped<J: JobParts>(job: &Mutex<J>) -> bool {
 }
 
 /// Asks the player about `question` for `server`, for the game another launcher started: it has no
-/// job here. `gone`: that game closed.
+/// job here. `gone`: that game closed; `restarts`: it has to restart to join, as it is now.
 pub(crate) fn ask_beside(
     server: &OnlineServer,
     home: &Path,
     question: &Question,
     gone: &dyn Fn() -> bool,
+    restarts: &dyn Fn() -> bool,
 ) -> Answer {
-    join_prompt::ask(name_of(server), question, free_bytes(home), gone)
+    let name = name_of(server);
+    join_prompt::ask(name, question, free_bytes(home), gone, restarts)
 }
 
 /// Asks the player about `question` for `server` while `job` waits at "Waiting for your answer",
-/// stoppable; its stage comes back after. With `stop_on_cancel` (a start), a Cancel ends the job
+/// stoppable; its stage comes back after. `restarts`: the game that runs has to restart to join. With `stop_on_cancel` (a start), a Cancel ends the job
 /// as stopped rather than failed.
 pub(crate) fn ask<J: JobParts>(
     job: &Arc<Mutex<J>>,
@@ -106,6 +108,7 @@ pub(crate) fn ask<J: JobParts>(
     home: &Path,
     question: &Question,
     stop_on_cancel: bool,
+    restarts: &dyn Fn() -> bool,
 ) -> Answer {
     let (before, was_stoppable) = {
         let mut locked = job.lock().unwrap();
@@ -134,9 +137,8 @@ pub(crate) fn ask<J: JobParts>(
         (before, std::mem::replace(&mut process.stoppable, true))
     };
     ctx.request_repaint();
-    let answer = join_prompt::ask(name_of(server), question, free_bytes(home), &|| {
-        stopped(job)
-    });
+    let (name, stopped) = (name_of(server), || stopped(job));
+    let answer = join_prompt::ask(name, question, free_bytes(home), &stopped, restarts);
     {
         let mut locked = job.lock().unwrap();
         locked.state().stage = before;

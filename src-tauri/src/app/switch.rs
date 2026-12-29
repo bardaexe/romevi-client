@@ -144,6 +144,16 @@ fn guard_again(job: &Arc<Mutex<Job>>, plan: &Plan) {
 fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Result<bool, String> {
     use crate::job::progress::Phase;
     let protocol = crate::online::build_protocol::of_package(&plan.package);
+    // Our own build starts into a server.
+    let running = || {
+        let locked = job.lock().unwrap();
+        let online = locked.play.online.as_ref();
+        let game = online.and_then(|online| online.control.switch_now().1);
+        preflight::Running {
+            restarts: way_of(game.as_ref()).0 == Way::Restart,
+            started_alone: false,
+        }
+    };
     let target = preflight::Target {
         address: &to.address,
         name: crate::play::asset_ask::name_of(to),
@@ -151,9 +161,8 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         key: to.key.as_deref(),
         punch: to.punch.as_deref(),
         protocol: protocol.as_deref(),
-        // Our own build starts into a server.
-        started_alone: false,
-        game_runs: true,
+        running: Some(&running),
+        restart: preflight::RestartYes::Switch,
     };
     let home = crate::play::online_play::package_home(&plan.package);
     let mut progress = |done: u64, total: u64| {
@@ -172,7 +181,8 @@ fn check(job: &Arc<Mutex<Job>>, ctx: &Ctx, to: &OnlineServer, plan: &Plan) -> Re
         ..plan.assets
     };
     let mut ask = |question: &crate::online::join_prompt::Question| {
-        crate::play::asset_ask::ask(job, ctx, to, &home, question, false)
+        let restarts = || running().restarts;
+        crate::play::asset_ask::ask(job, ctx, to, &home, question, false, &restarts)
     };
     let mut player = preflight::Player {
         ask: &mut ask,

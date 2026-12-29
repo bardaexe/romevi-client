@@ -492,12 +492,12 @@ fn start_link(
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
-        started_alone: false,
-        game_runs: false,
+        running: None,
+        restart: crate::online::preflight::RestartYes::Switch,
     };
     let allowed = crate::play::asset_ask::allowed(&launch.online, server);
     let mut ask = |question: &crate::online::join_prompt::Question| {
-        crate::play::asset_ask::ask(job, ctx, server, &home, question, true)
+        crate::play::asset_ask::ask(job, ctx, server, &home, question, true, &|| false)
     };
     let mut progress = crate::play::asset_ask::progress(job, ctx);
     let mut player = crate::online::preflight::Player {

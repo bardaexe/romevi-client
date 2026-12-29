@@ -138,6 +138,8 @@ pub(crate) struct Pending {
     pub told: bool,
     pub stage: Option<Stage>,
     pub reason: Option<String>,
+    /// The game told [`Stage::Joining`]: what it was in before, the player's story too, is over.
+    pub let_in: bool,
 }
 
 /// The switch state of one game link.
@@ -171,8 +173,15 @@ impl Switching {
             told: false,
             stage: None,
             reason: None,
+            let_in: false,
         });
         self.next_id
+    }
+
+    /// What the game said last of joining as it runs: whether it can, and why not.
+    pub(crate) fn can_join(&self) -> Option<(bool, Option<String>)> {
+        let says = self.game.as_ref()?;
+        Some((says.in_place, says.why.clone()))
     }
 
     /// The answer to the game's `switch` poll, which says what it can do now: the queued
@@ -213,6 +222,7 @@ impl Switching {
             return Err(msg_str!("The launcher has no such switch.").into());
         };
         pending.stage = Some(stage);
+        pending.let_in |= stage == Stage::Joining;
         pending.reason = reason;
         Ok(json!({}))
     }
@@ -286,6 +296,10 @@ mod tests {
             (pending.stage, pending.reason.as_deref()),
             (Some(Stage::Failed), Some("full"))
         );
+        assert!(!pending.let_in, "the story was not touched");
+        switching.told(id, "joining", None).unwrap();
+        switching.told(id, "failed", None).unwrap();
+        assert!(switching.pending.as_ref().unwrap().let_in);
         assert!(
             switching.told(id + 1, "done", None).is_err(),
             "another switch"

@@ -2236,7 +2236,6 @@
         "eyebrow": "Antes de unirte",
         "title": "{server} pide lo siguiente",
         "titleRestart": "Reinicia para unirte a {server}",
-        "lead": "Puedes unirte sin permitir nada de esto. Puedes cambiar cada respuesta más tarde en Configuración › General › Privacidad.",
         "serverSays": "El servidor dice",
         "more": {
           "one": "y {count} recurso más",
@@ -2248,7 +2247,6 @@
         "cancel": "Cancelar",
         "join": "Unirse",
         "restartJoin": "Reiniciar y unirse",
-        "restart": "El juego tiene que reiniciarse para este servidor: tiene algo que el juego solo carga al arrancar.",
         "failed": "Tu respuesta no llegó al launcher: {error}",
         "files": "Descargar sus archivos",
         "filesDownload": "Por descargar",
@@ -2294,7 +2292,6 @@
           "one": "El mod de este servidor ({count})",
           "other": "Los mods de este servidor ({count})"
         },
-        "lead": "Sin sus mods no puedes entrar. Todo lo demás de abajo lo puedes dejar fuera. Puedes cambiar cada respuesta más tarde en Configuración › General › Privacidad.",
         "together": "Aquí todos juegan con los mismos mods. Los permites todos juntos o no entras. No se descarga nada antes de que lo permitas.",
         "programs": "Programas",
         "programsWarn": "Los programas se ejecutan en tu PC con todos tus permisos: pueden leer, cambiar o enviar tus archivos, contraseñas y cuentas. ROME VI no puede comprobar que sean seguros.",

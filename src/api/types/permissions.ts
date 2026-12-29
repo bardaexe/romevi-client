@@ -55,7 +55,7 @@ export interface JoinPrompt {
   wishes: Wish[]
   /** The player confirmed their email address; without that no server can get it. */
   email_verified: boolean
-  /** The game runs and restarts to join: this server has something a game takes in only while it starts. */
+  /** The game runs and restarts to join, as things are now: this changes while the prompt is open. */
   restart: boolean
   /** The server's mods, when they need a yes: joining allows all of them. */
   mods: { list: ServerMod[]; download_bytes: number; free_bytes: number | null } | null
@@ -79,6 +79,8 @@ export interface JoinReply {
   cancel: boolean
   files: FilesChoice | null
   wishes: WishAnswer[]
+  /** What the window said of a restart when the player answered: a yes is to that alone. */
+  restart: boolean
 }
 
 /** One server's answers: `server` is the key the actions take. */

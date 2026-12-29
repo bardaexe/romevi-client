@@ -27,8 +27,8 @@ export type PlayAction =
   | { type: "server_info"; id: string }
   /** Starts the installed channel build (`repo`, else the safest one installed) into a server. */
   | { type: "leave_server" }
-  /** Yes to the restart the last join asked about (`other_mods`, `restart`, `join`). */
-  | { type: "hold_mods_back" }
+  /** Yes to what the last join asked (`other_mods`, `restart`, `join`); `restart`: the window said that the game restarts. */
+  | { type: "hold_mods_back"; restart: boolean }
   | { type: "join_server"; id: string; repo?: string | null }
   /** Starts the installed channel build into the server running on this PC; refused when none answers. */
   | { type: "join_local"; repo?: string | null }

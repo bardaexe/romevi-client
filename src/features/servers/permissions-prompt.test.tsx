@@ -45,10 +45,14 @@ it("shows nothing while no join waits", () => {
   expect(renderToStaticMarkup(<PermissionsPromptDialog />)).toBe("")
 })
 
-it("starts the web on Allow and every other wish on Don't allow, and answers nothing by itself", () => {
+it("starts every wish on Allow but the email address, and answers nothing by itself", () => {
   const markup = shown(ask({ wishes: [wish("microphone"), wish("screen"), wish("screenshots"), wish("profile", "email"), wish("profile", "about"), wish("late_files"), wish("site", "https://a.example.com")] }))
-  expect(chosen(markup, t("servers.permissions.refuse"))).toBe(6)
-  expect(chosen(markup, t("servers.permissions.allow"))).toBe(1)
+  expect(chosen(markup, t("servers.permissions.refuse"))).toBe(1)
+  expect(chosen(markup, t("servers.permissions.allow"))).toBe(6)
+  const email = markup.split("<section").find((row) => row.includes(html(t("servers.permissions.email"))))!
+  expect(chosen(email, t("servers.permissions.refuse"))).toBe(1)
+  // Every row can be set to no with one press.
+  expect(markup.split(html(t("servers.permissions.refuse"))).length - 1).toBe(7)
   expect(chosen(markup, t("servers.permissions.visit"))).toBe(0)
   expect(markup).toContain(html(t("servers.permissions.title", { server: "Leaf City" })))
   for (const warning of ["recordWarns", "screenshotsWarns", "emailWarns"] as const) expect(markup).toContain(html(t(`servers.permissions.${warning}`)))
@@ -83,13 +87,21 @@ it("offers two choices for a profile field, and none for an email address that i
   expect(markup).not.toContain(html(t("servers.permissions.visit")))
   const unconfirmed = ask({ email_verified: false, wishes: [wish("profile", "email"), wish("microphone")] })
   expect(shown(unconfirmed)).toContain(html(t("servers.permissions.emailUnconfirmed")))
-  expect(answersFor(unconfirmed, { email: "allow" })).toEqual([{ kind: "microphone", choice: "refuse" }])
+  expect(answersFor(unconfirmed, { email: "allow" })).toEqual([{ kind: "microphone", choice: "allow" }])
+})
+
+it("says on the button that something is allowed, and only then", () => {
+  const button = (prompt: JoinPrompt) => shown(prompt).split("<footer>")[1].split("</button>")[0]
+  expect(button(ask({ wishes: [wish("microphone")] }))).toContain(t("servers.permissions.allowJoin"))
+  expect(button(ask({ wishes: [wish("microphone")], restart: true }))).toContain(t("servers.permissions.allowRestartJoin"))
+  expect(button(ask({ wishes: [wish("profile", "email")] }))).not.toContain(t("servers.permissions.allowJoin"))
 })
 
 it("sends an answer for every wish, what it started on where nothing was chosen", () => {
-  const prompt = ask({ wishes: [wish("microphone"), wish("profile", "email"), wish("site", "https://a.example.com")] })
+  const prompt = ask({ wishes: [wish("microphone"), wish("screenshots"), wish("profile", "email"), wish("site", "https://a.example.com")] })
   expect(answersFor(prompt, { microphone: "visit" })).toEqual([
     { kind: "microphone", choice: "visit" },
+    { kind: "screenshots", choice: "allow" },
     { kind: "profile", what: "email", choice: "refuse" },
     { kind: "site", what: "https://a.example.com", choice: "allow" },
   ])

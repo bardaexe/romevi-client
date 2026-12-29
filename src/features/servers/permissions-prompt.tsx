@@ -35,8 +35,8 @@ type RowName = keyof typeof ROWS
 /** A wish's name here: its kind, or which one of it. */
 const nameOf = (wish: Wish): string => wish.what ?? wish.kind
 
-/** What a wish starts on: the web is allowed, as servers' pages and radio live there; everything else is not. */
-const preset = (wish: Wish): PermissionChoice => (wish.kind === "site" ? "allow" : "refuse")
+/** What a wish starts on: allowed, and shown as such; but not the email address, which cannot be taken back from a server that got it. */
+const preset = (wish: Wish): PermissionChoice => (wish.what === "email" ? "refuse" : "allow")
 const choiceOf = (wish: Wish, chosen: Record<string, PermissionChoice>): PermissionChoice => chosen[nameOf(wish)] ?? preset(wish)
 
 /** The answers sent for `wishes`: the preset where the player chose nothing, and none for what cannot be given. */
@@ -54,8 +54,8 @@ export function sharedChoice(sites: Wish[], chosen: Record<string, PermissionCho
 
 /**
  * The one window before a join (src-tauri/src/online/join_prompt.rs): the files to download, and everything
- * the server asks the player to allow, each on its own. The web and the server's files are allowed beforehand,
- * nothing else is. The server's mods are one thing: joining allows all of them, Cancel none, and with programs
+ * the server asks the player to allow, each on its own. All but the email address starts on Allow, which counts
+ * only once the player presses Join, and the button says so. The server's mods are one thing: joining allows all of them, Cancel none, and with programs
  * among them the focus is on Cancel. While the player plays nothing is asked.
  */
 export function PermissionsPromptDialog() {
@@ -70,7 +70,7 @@ function TokenStep({ prompt, ended }: { prompt: JoinPrompt; ended: boolean }) {
   const t = useT()
   const answer = async (cancel: boolean) => {
     try {
-      await joinAnswer({ id: prompt.id, cancel, files: null, wishes: [] })
+      await joinAnswer({ id: prompt.id, cancel, files: null, wishes: [], restart: false })
       if (cancel) toast(t("servers.mods.needed"))
     } catch (error) {
       toast.error(t("servers.permissions.failed", { error: String(error) }))
@@ -85,10 +85,12 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const [chosen, setChosen] = useState<Record<string, PermissionChoice>>({})
   const [busy, setBusy] = useState(false)
   const [armed, setArmed] = useState(false)
+  // Also after the button changed what it does: the press may have been meant for what it said before.
   useEffect(() => {
+    setArmed(false)
     const timer = setTimeout(() => setArmed(true), ARMED_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [])
+  }, [prompt.restart])
 
   const risky = hasPrograms(prompt) || prompt.try_again !== null
   const cancelButton = useCallback((button: HTMLButtonElement | null) => { if (risky) button?.focus() }, [risky])
@@ -103,7 +105,7 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const send = async (cancel: boolean) => {
     setBusy(true)
     try {
-      await joinAnswer(cancel ? { id: prompt.id, cancel, files: null, wishes: [] } : { id: prompt.id, cancel, files, wishes: answersFor(prompt, chosen) })
+      await joinAnswer(cancel ? { id: prompt.id, cancel, files: null, wishes: [], restart: false } : { id: prompt.id, cancel, files, wishes: answersFor(prompt, chosen), restart: prompt.restart })
       if (cancel && prompt.mods) toast(t("servers.mods.needed"))
     } catch (error) {
       toast.error(t("servers.permissions.failed", { error: String(error) }))
@@ -121,6 +123,8 @@ export function PermissionsDialog({ prompt }: { prompt: JoinPrompt }) {
   const joinText = () => {
     if (prompt.mods) return t(risky ? "servers.mods.joinRisky" : "servers.mods.join")
     if (prompt.try_again !== null) return t("servers.mods.again")
+    const allows = answersFor(prompt, chosen).some((answer) => answer.choice !== "refuse")
+    if (allows) return t(prompt.restart ? "servers.permissions.allowRestartJoin" : "servers.permissions.allowJoin")
     return t(prompt.restart ? "servers.permissions.restartJoin" : "servers.permissions.join")
   }
 

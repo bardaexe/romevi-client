@@ -6,7 +6,7 @@ import { beforeAll, expect, it, vi } from "vitest"
 import { setLocale } from "@/i18n"
 import { GameTab } from "./game-tab"
 
-const attached = { runtime: "A runtime 1.0", known: true, version: "0.2.0", program: "game.exe", found: null, update: null, invited: false }
+const attached = { runtime: "A runtime 1.0", known: true, version: "0.2.0", program: "game.exe", found: null, update: null, invited: false, join: null }
 const single = { server_id: "", address: "", name: "", local: false, connection: null, switching_to: null, leaving: false, covered: false, can_switch: true, switch_error: null, attached }
 const state = vi.hoisted(() => ({ snap: { play: null as unknown, job: { stage: "" } } }))
 vi.mock("@/state/store", () => ({ useStore: Object.assign((pick: (s: unknown) => unknown) => pick(state), { getState: () => state }) }))

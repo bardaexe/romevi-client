@@ -2261,7 +2261,6 @@
         "eyebrow": "Mielőtt csatlakozol",
         "title": "{server} a következőket kéri",
         "titleRestart": "Újraindítás a csatlakozáshoz: {server}",
-        "lead": "Csatlakozhatsz anélkül is, hogy ezek közül bármit engedélyeznél. Minden választ később megváltoztathatsz a Beállítások › Általános › Adatvédelem részben.",
         "serverSays": "A szerver ezt mondja",
         "more": {
           "one": "és még {count} erőforrás",
@@ -2273,7 +2272,6 @@
         "cancel": "Mégse",
         "join": "Csatlakozás",
         "restartJoin": "Újraindítás és csatlakozás",
-        "restart": "A játéknak újra kell indulnia ehhez a szerverhez: van rajta valami, amit a játék csak induláskor tölt be.",
         "failed": "A válaszod nem jutott el a launcherhez: {error}",
         "files": "A fájljainak letöltése",
         "filesDownload": "Letöltendő",
@@ -2319,7 +2317,6 @@
           "one": "A szerver modja ({count})",
           "other": "A szerver modjai ({count})"
         },
-        "lead": "A modjai nélkül nem tudsz csatlakozni. Minden mást lentebb kihagyhatsz. Minden választ később megváltoztathatsz a Beállítások › Általános › Adatvédelem részben.",
         "together": "Itt mindenki ugyanazokkal a modokkal játszik. Mindet együtt engedélyezed, vagy nem csatlakozol. Amíg nem engedélyezed, semmi sem töltődik le.",
         "programs": "Programok",
         "programsWarn": "A programok minden jogoddal futnak a gépeden: elolvashatják, módosíthatják vagy elküldhetik a fájljaidat, jelszavaidat és fiókjaidat. A ROME VI nem tudja ellenőrizni, hogy biztonságosak-e.",

@@ -30,8 +30,10 @@ pub(crate) struct Prepared {
     pub agreed: Agreed,
     /// What the server may do on this visit only ([`super::permissions`]).
     pub this_visit: BTreeSet<Permission>,
-    /// The game that runs restarts for the server, which the player agreed to.
+    /// The server takes only a game that starts for it: the one that runs restarts.
     pub restart: bool,
+    /// The player agreed to a restart on this join.
+    pub restart_agreed: bool,
 }
 
 /// How the player's answer went into the game's start or switch.
@@ -56,6 +58,7 @@ impl Prepared {
             },
             this_visit: BTreeSet::new(),
             restart: false,
+            restart_agreed: false,
         }
     }
 }

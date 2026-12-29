@@ -2236,7 +2236,6 @@
         "eyebrow": "Avant de rejoindre",
         "title": "{server} demande ce qui suit",
         "titleRestart": "Redémarrer pour rejoindre {server}",
-        "lead": "Tu peux rejoindre sans rien autoriser. Tu peux changer chaque réponse plus tard dans Paramètres › Général › Confidentialité.",
         "serverSays": "Le serveur dit",
         "more": {
           "one": "et {count} autre ressource",
@@ -2248,7 +2247,6 @@
         "cancel": "Annuler",
         "join": "Rejoindre",
         "restartJoin": "Redémarrer et rejoindre",
-        "restart": "Le jeu doit redémarrer pour ce serveur : il contient quelque chose que le jeu ne charge qu'au démarrage.",
         "failed": "Ta réponse n'est pas arrivée au launcher : {error}",
         "files": "Télécharger ses fichiers",
         "filesDownload": "À télécharger",
@@ -2294,7 +2292,6 @@
           "one": "Le mod de ce serveur ({count})",
           "other": "Les mods de ce serveur ({count})"
         },
-        "lead": "Sans ses mods, vous ne pouvez pas rejoindre. Tout le reste ci-dessous est facultatif. Tu peux changer chaque réponse plus tard dans Paramètres › Général › Confidentialité.",
         "together": "Ici, tout le monde joue avec les mêmes mods. Vous les autorisez tous ensemble, ou vous ne rejoignez pas. Rien n’est téléchargé avant votre accord.",
         "programs": "Programmes",
         "programsWarn": "Les programmes s’exécutent sur votre PC avec tous vos droits : ils peuvent lire, modifier ou envoyer vos fichiers, mots de passe et comptes. ROME VI ne peut pas vérifier qu’ils sont sûrs.",

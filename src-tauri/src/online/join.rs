@@ -241,6 +241,12 @@ impl LinkControl {
         (switching.pending.clone(), switching.game.clone())
     }
 
+    /// What the game said last of joining as it runs ([`Switching::can_join`]).
+    pub(crate) fn can_join(&self) -> Option<(bool, Option<String>)> {
+        let switching = self.shared.switching.lock();
+        switching.unwrap_or_else(|e| e.into_inner()).can_join()
+    }
+
     /// How the game is connected to its server now; none while it plays on no server.
     pub(crate) fn connection(&self) -> Option<Connection> {
         self.shared.connection()

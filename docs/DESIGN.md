@@ -503,7 +503,8 @@ nothing is asked. What has an answer is not asked again, and with nothing to ask
 
 - The standard dialog, 680 px wide: eyebrow "Before you join", "**Server** asks for the following" with the
   name as the launcher knows it (the portal's listing, or the address of a server that has none), and
-  one line: joining works without allowing any of it, and where every answer can change.
+  one line: what is set to *Allow* is allowed by joining, joining works without any of it, and where every answer
+  can change.
 - One row for each thing, `divide-line` between them, the most sensitive first after the files: microphone,
   picture and sound, screenshots, email address, about text, files while playing, sites on the web. A row is its
   name (`text-body font-semibold`), what it means in our own words (`text-secondary text-fg-2`), what to know
@@ -511,8 +512,14 @@ nothing is asked. What has an answer is not asked again, and with nothing to ask
   time*, *Allow for this server*. Profile fields have no *Only this time*: what a server got cannot be taken back.
 - The server's words stand in a quote (`border-s-2 border-line`) under "The server says": the resource, then its
   reason, as plain text, never a link, at most four and "and n more resources".
-- Rows start on *Don't allow*, but for the sites on the web (*Allow for this server*) and the files (*Always
-  download for this server*). The sites share one choice, and opened each has its own.
+- Rows start on *Allow for this server* and the files on *Always download for this server*; only the email address
+  starts on *Don't allow*, as a server that got it keeps it. Nothing counts before the button is pressed, and it says
+  what it does: *Allow and join* while anything is allowed, else *Join*. The sites share one choice, and opened each
+  has its own.
+- **A restart of the game** is said in one line and on the button (*Allow, restart and join*, *Restart and join*) only
+  while the game, as it is now, has to restart. The open dialog follows the game, and the button takes no press for a
+  second after it changed. So does the question that ends the story (`other-mods.tsx`). A restart that becomes
+  necessary after a plain *Join* is asked about.
 - **The server's mods** come first and are one thing, allowed all together or not at all (`mods-block.tsx`):
   programs in a `border-warn` box under one plain warning, then the files; each with its name, what is new about
   it, creator, source, version, size and license, *Its page* and *Report this mod*. The files row is not shown

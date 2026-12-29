@@ -36,8 +36,10 @@ pub(crate) struct Question {
     pub wishes: Vec<Wish>,
     /// The player confirmed their email address: without that no server can get it.
     pub email_verified: bool,
-    /// The game runs and has to restart for this server.
-    pub restart: bool,
+    /// The server takes only a game that starts for it, and one runs already: it restarts.
+    pub needs_start: bool,
+    /// The game restarts, as things are, and the player did not agree to that yet.
+    pub asks_restart: bool,
     /// The server's mods, when the player's yes does not cover them: joining allows them all.
     pub mods: Option<Asked>,
     /// The programs a game ended right after loading: joining tries them again.
@@ -78,6 +80,8 @@ pub(crate) enum Answer {
     Join {
         files: Option<FilesChoice>,
         wishes: Vec<Said>,
+        /// The window said that the game restarts.
+        restart: bool,
     },
     /// No join: nothing is downloaded or kept, and no game starts.
     Cancel,
@@ -94,6 +98,9 @@ pub(crate) struct Reply {
     pub files: Option<FilesChoice>,
     #[serde(default)]
     pub wishes: Vec<Said>,
+    /// What the window said of a restart when the player pressed Join.
+    #[serde(default)]
+    pub restart: bool,
 }
 
 /// The files as the window shows them.
@@ -126,7 +133,7 @@ pub(crate) struct PromptView {
     pub files: Option<FilesView>,
     pub wishes: Vec<Wish>,
     pub email_verified: bool,
-    /// The game restarts to join.
+    /// The game restarts to join, as things are now: kept up while the window is open.
     pub restart: bool,
     pub mods: Option<ModsView>,
     pub try_again: Option<String>,
@@ -155,25 +162,46 @@ pub(crate) fn current() -> Option<PromptView> {
 }
 
 /// Asks the player `question` about the server named `name`, waiting until they answer or `stopped`
-/// says the join was stopped.
+/// says the join was stopped. `restarts`: whether the game, as it is now, has to restart to join.
 pub(crate) fn ask(
     name: &str,
     question: &Question,
     free_bytes: Option<u64>,
     stopped: &dyn Fn() -> bool,
+    restarts: &dyn Fn() -> bool,
 ) -> Answer {
     if !super::to_front::can_ask() {
         return Answer::Unasked;
     }
     let (reply, answers) = mpsc::channel();
-    let view = view_of(name, question, free_bytes);
+    let restarts = || question.needs_start || restarts();
+    let view = PromptView {
+        restart: restarts(),
+        ..view_of(name, question, free_bytes)
+    };
     let id = view.id.clone();
     *open() = Some(Open { view, reply });
     super::to_front::question_changed();
-    let answer = wait(|| answers.recv_timeout(STOP_LOOK), stopped);
+    let stopped = || {
+        if follows(open().as_mut(), &id, restarts()) {
+            super::to_front::tell_window();
+        }
+        stopped()
+    };
+    let answer = wait(|| answers.recv_timeout(STOP_LOOK), &stopped);
     open().take_if(|open| open.view.id == id);
     super::to_front::question_changed();
     answer
+}
+
+/// Prompt `id`, if it is the open one, says whether the game restarts now: whether that is news.
+fn follows(open: Option<&mut Open>, id: &str, restart: bool) -> bool {
+    let open = open.filter(|open| open.view.id == id && open.view.restart != restart);
+    let news = open.is_some();
+    if let Some(open) = open {
+        open.view.restart = restart;
+    }
+    news
 }
 
 /// A new prompt with a fresh id.
@@ -190,7 +218,7 @@ fn view_of(name: &str, question: &Question, free_bytes: Option<u64>) -> PromptVi
         }),
         wishes: question.wishes.clone(),
         email_verified: question.email_verified,
-        restart: question.restart,
+        restart: question.needs_start,
         mods: question.mods.as_ref().map(|asked| ModsView {
             list: asked.views(name),
             download_bytes: asked.download,
@@ -230,6 +258,7 @@ pub(crate) fn answer(reply: Reply) {
         Answer::Join {
             files: reply.files,
             wishes: reply.wishes,
+            restart: reply.restart,
         }
     };
     let _ = open.reply.send(answer);
@@ -281,9 +310,15 @@ mod tests {
         assert!(current().is_some());
         answer(said("join-test"));
         assert!(current().is_none());
-        let Ok(Answer::Join { files, wishes }) = answers.try_recv() else {
+        let Ok(Answer::Join {
+            files,
+            wishes,
+            restart,
+        }) = answers.try_recv()
+        else {
             panic!("no answer")
         };
+        assert!(!restart, "the window did not say so");
         assert_eq!(files, Some(FilesChoice::Once));
         assert_eq!(wishes[0].choice, Choice::Visit);
         assert_eq!(wishes[1].permission.what.as_deref(), Some("email"));
@@ -291,15 +326,27 @@ mod tests {
     }
 
     #[test]
-    fn the_window_hears_that_the_game_restarts_for_the_server() {
-        let restarts = |restart| {
+    fn the_open_window_says_whether_the_game_restarts_as_it_is_now() {
+        let restarts = |needs_start| {
             let question = Question {
-                restart,
+                needs_start,
                 ..Question::default()
             };
             view_of("Leaf City", &question, None).restart
         };
         assert!(restarts(true));
         assert!(!restarts(false));
+        let mut open = Open {
+            view: view_of("Leaf City", &Question::default(), None),
+            reply: mpsc::channel().0,
+        };
+        let id = open.view.id.clone();
+        assert!(!follows(Some(&mut open), &id, false), "as before");
+        assert!(follows(Some(&mut open), &id, true));
+        assert!(open.view.restart);
+        assert!(follows(Some(&mut open), &id, false));
+        assert!(!open.view.restart);
+        assert!(!follows(Some(&mut open), "join-other", true));
+        assert!(!follows(None, &id, true));
     }
 }
