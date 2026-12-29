@@ -9,6 +9,11 @@
 //!
 //! No game files are included or downloaded: the player supplies their own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The package build uses only a part of the launcher (`online/mod_packed.rs`).
+#![cfg_attr(
+    not(feature = "updater"),
+    allow(dead_code, unused_imports, unused_variables)
+)]
 
 // First, so its `msg!` and `msg_str!` (core/i18n) are there for every module below.
 #[macro_use]
@@ -34,6 +39,7 @@ mod play;
 mod projects;
 mod runtime;
 mod saves;
+#[cfg(feature = "updater")]
 mod selfupdate;
 mod settings;
 mod window;
@@ -50,6 +56,7 @@ fn main() {
     crate::core::startup_trace::mark("settings and proxy");
     // The command line without a window (cli/): `cli <command>`, and the old flags
     // `--fix`, `--dev-run`, `--runtime-deps` and `--dump-snapshot`. Exits when it ran.
+    #[cfg(feature = "updater")]
     cli::run_if_asked();
     crate::core::startup_trace::mark("command line");
     settings::legacy::migrate_old_folders();
@@ -57,6 +64,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match window::companion::asked(&args) {
         Some(asked) => std::process::exit(window::companion::answer(&asked)),
+        #[cfg(feature = "updater")]
         None => window::run(),
+        #[cfg(not(feature = "updater"))]
+        None => window::companion::alone(),
     }
 }

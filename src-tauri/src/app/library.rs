@@ -246,6 +246,7 @@ impl App {
         crate::build::source::channel::finish_all_interrupted();
         // Folders an uninstall moved aside before the launcher closed are deleted now.
         empty_trash_in_background();
+        #[cfg(feature = "updater")]
         app.services.updater.check(&ctx);
         app.refresh_projects(&ctx);
         let (system, system_ctx) = (app.services.system.clone(), ctx.clone());

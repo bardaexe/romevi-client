@@ -283,7 +283,7 @@ impl App {
     }
 
     /// The settings actions handled by subject: Settings › Privacy's, else the language's.
-    fn act_by_subject(&mut self, action: SettingsAction) -> Result<Value, String> {
+    pub(super) fn act_by_subject(&mut self, action: SettingsAction) -> Result<Value, String> {
         if action.is_privacy() {
             self.act_privacy(action)
         } else {
@@ -441,7 +441,7 @@ pub(crate) struct SettingsPatch {
     /// "Alt+F4", "Ctrl+Shift+Q" or "off" (quit_hotkey.rs).
     quit_hotkey: Option<String>,
     #[serde(flatten)]
-    play: PlayPatch,
+    pub(super) play: PlayPatch,
 }
 
 /// The settings of a patch for Play.
@@ -466,7 +466,7 @@ pub(crate) struct PlayPatch {
 impl PlayPatch {
     /// The pages' strict handles, a server's streamed assets, the build's arguments and
     /// environment, the voice settings and the overlay's keys.
-    fn apply(self, saved: &mut crate::settings::Saved) -> Result<(), String> {
+    pub(super) fn apply(self, saved: &mut crate::settings::Saved) -> Result<(), String> {
         if let Some(value) = self.pages_strict_handles {
             saved.pages_strict_handles_off = !value;
         }

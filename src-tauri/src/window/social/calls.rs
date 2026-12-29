@@ -52,6 +52,7 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             let action = argument(&args, "action")?;
             told(crate::window::commands::act_from(action, handle, true).await)
         }
+        #[cfg(feature = "updater")]
         "build_activity_feed" => told(commands::build_activity_feed(argument(&args, "id")?).await),
         "clipboard" => told(copy(&handle, argument(&args, "text")?)),
         "lan_servers" => told(commands::lan_servers().await),
@@ -67,10 +68,12 @@ pub(super) async fn call(handle: AppHandle, name: &str, args: Value) -> Result<V
             told(commands::profile_share(server, field, argument(&args, "allow")?).await)
         }
         "profile_shares" => told(commands::profile_shares().await),
+        #[cfg(feature = "updater")]
         "project_update_notes" => {
             let repo = argument(&args, "repo")?;
             told(commands::project_update_notes(repo, handle.state::<Shared>()).await)
         }
+        #[cfg(feature = "updater")]
         "project_versions" => {
             let repo = argument(&args, "repo")?;
             told(commands::project_versions(repo, handle.state::<Shared>()).await)

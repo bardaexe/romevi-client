@@ -181,3 +181,26 @@ ROME VI's files for such games come from the portal: product `mod`, platform `wi
   no version it may load; that game goes on without ROME VI.
 
 `src-tauri/tests/companion.rs` goes the whole way with a stand-in game, overlay, portal and server.
+
+## Without an updater: the build for a package
+
+A site that brings new versions itself gets a package of ROME VI with everything in it (romevi-server
+`docs/design/ROMEVI-MOD.md`, "The build for Vice Mods"). Its `romevi.exe` is this launcher without the cargo
+feature `updater`:
+
+```sh
+ROMEVI_PACKAGED=1 pnpm tauri build --no-bundle -- --no-default-features
+```
+
+- **It is only the program beside a game.** It has no window and no command line; opened by itself it says
+  so. `ROMEVI_PACKAGED=1` leaves the window's page out of it.
+- **What is not compiled in:** `selfupdate`, `online/mod_feed.rs` (new versions, repair, `social --repair`,
+  the first DLL renewed), and every action but those the overlay may ask (`api/actions/beside.rs`), and with
+  them the builds, the tools and the anti-cheat program's download.
+- **Where the version lies:** in the folder above its own (`<version>\launcher\romevi.exe`). `--list <SHA-256>`
+  names the packed `SHA256SUMS`; the overlay's program starts only when it is as that list says
+  (`online/mod_packed.rs`).
+- **Starts:** `mods_folder` is `<version>\mods`, which holds `romevi.dll` alone, with no copy made. It is also set on
+  the way back to single player when ROME VI is in none of the runtime's own `mods_folders`: another loader
+  brought it then, and a start by this launcher does not go through that loader.
+- **A server on a newer protocol:** the player reads that the update comes from Vice Mods.

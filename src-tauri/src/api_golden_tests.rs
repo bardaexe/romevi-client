@@ -27,6 +27,7 @@ const ACTION_COUNT: usize = 178;
 
 const SNAPSHOT_ROOT: &str = "ROMEVI_TEST_GOLDEN_SNAPSHOT_ROOT";
 
+#[cfg(feature = "updater")]
 #[test]
 fn every_action_sample_is_read() {
     let text = golden("actions.jsonl");
@@ -152,6 +153,7 @@ fn in_own_process(test: &str) -> Option<PathBuf> {
     None
 }
 
+#[cfg(feature = "updater")]
 #[test]
 fn snapshot_keys_are_unchanged() {
     let Some(root) = in_own_process("api_golden_tests::snapshot_keys_are_unchanged") else {

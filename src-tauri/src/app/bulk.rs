@@ -579,6 +579,7 @@ mod tests {
         assert!(!queue.remove_waiting("b/b"));
     }
 
+    #[cfg(feature = "updater")]
     #[test]
     fn installs_pressed_while_one_builds_join_one_queue() {
         let mut app = app();

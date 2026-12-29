@@ -16,6 +16,7 @@
 //! - [`developer`]: developer mode: its own build, the harness and the agent runner.
 //! - [`bench`]: benchmarks: the player's own, sharing them, and the community's.
 //! - [`updater`]: the launcher's own update.
+//! - `beside`: all there is of these beside a game, in the build without the `updater` feature.
 //! - [`system`]: the system around the launcher: links, folders and the window.
 
 use crate::app::App;
@@ -30,6 +31,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub(crate) mod bench;
+#[cfg(not(feature = "updater"))]
+mod beside;
 pub(crate) mod developer;
 pub(crate) mod fix;
 pub(crate) mod game_settings;
@@ -43,6 +46,7 @@ pub(crate) mod saves;
 pub(crate) mod settings;
 mod switch;
 pub(crate) mod system;
+#[cfg(feature = "updater")]
 pub(crate) mod updater;
 
 pub(crate) use bench::*;
@@ -57,6 +61,7 @@ pub(crate) use play::*;
 pub(crate) use saves::*;
 pub(crate) use settings::*;
 pub(crate) use system::*;
+#[cfg(feature = "updater")]
 pub(crate) use updater::*;
 
 /// Everything the window can ask, by area: `{"area": "install", "type": "install", ...}`.
@@ -74,6 +79,7 @@ pub(crate) enum Action {
     Settings(SettingsAction),
     Developer(DeveloperAction),
     Bench(BenchAction),
+    #[cfg(feature = "updater")]
     Updater(UpdaterAction),
     System(SystemAction),
 }
@@ -104,6 +110,13 @@ pub(crate) enum Outcome {
 }
 
 impl App {
+    /// Beside a game, in a package: what the overlay may ask, and nothing else is there.
+    #[cfg(not(feature = "updater"))]
+    pub(crate) fn act(&mut self, action: Action) -> Result<Outcome, String> {
+        self.act_beside(action)
+    }
+
+    #[cfg(feature = "updater")]
     pub(crate) fn act(&mut self, action: Action) -> Result<Outcome, String> {
         let ctx = self.ctx.clone();
         // A job writes to the install, cache and saves folders: none starts while one of their

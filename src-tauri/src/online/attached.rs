@@ -262,7 +262,7 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
     });
     drop(now);
     changed();
-    super::mod_feed::follow(&folder, changed, after::playing);
+    after::follow(&folder);
     Ok(answer)
 }
 
@@ -453,6 +453,9 @@ pub(crate) fn asks_first() -> Result<Option<(Asks, Option<&'static str>)>, Strin
     Ok(game.question.is_due(&asks).then_some((asks, why)))
 }
 
+/// How a mod's name begins that the loader of Vice Mods brought: a start by this launcher has none of them.
+const OF_VICE_MODS: &str = "vicemods\\";
+
 /// The other mods a start into a server leaves out, of `found`. `place_of` gives where in the mods folders a file is, and none
 /// for one that loads with the game itself; `can`: the runtime can be told to leave its folders out.
 fn others(
@@ -464,10 +467,11 @@ fn others(
     if !found.vise.is_empty() {
         return Err(msg_str!("VISE is installed in this game's folder. Turn it off in the launcher you started the game with, then start the game again.").into());
     }
-    if found.loaders.is_empty() {
-        return Ok(Vec::new());
+    let of_runtime = || (found.loaders.iter()).filter(|name| !name.starts_with(OF_VICE_MODS));
+    if of_runtime().next().is_none() {
+        return Ok(found.loaders.clone());
     }
-    let stay: Vec<&str> = (found.loaders.iter().map(String::as_str))
+    let stay: Vec<&str> = (of_runtime().map(String::as_str))
         .filter(|name| place_of(name).is_none())
         .collect();
     if !stay.is_empty() {
@@ -477,9 +481,7 @@ fn others(
     if can {
         return Ok(found.loaders.clone());
     }
-    let places: Vec<String> = (found.loaders.iter())
-        .filter_map(|name| place_of(name))
-        .collect();
+    let places: Vec<String> = of_runtime().filter_map(|name| place_of(name)).collect();
     let files = places.join(", ");
     Err(msg!("On servers ROME VI is the only mod, and {runtime} always loads every mod in its mods folders. Move these files out of there, then start the game again: {files}"))
 }
@@ -573,7 +575,7 @@ pub(crate) struct View {
     /// What else is in the game; null until it told.
     found: Option<Found>,
     /// The next version of ROME VI on its way; null when there is none.
-    update: Option<super::mod_feed::Update>,
+    update: Option<after::Update>,
     /// The player pressed Join in Discord: the overlay takes the server (`take_link`) and joins.
     invited: bool,
 }
@@ -590,7 +592,7 @@ pub(crate) fn view() -> Option<View> {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default(),
         found: game.found.clone(),
-        update: super::mod_feed::update(),
+        update: after::update(),
         invited: super::links::waits_for_the_overlay(),
     })
 }
@@ -660,9 +662,14 @@ mod tests {
         assert!(asked(&found(&[], &["vise.ini"]))
             .unwrap_err()
             .starts_with("VISE"));
+        // What the loader of Vice Mods brought is not in a start by this launcher, on any runtime.
+        let theirs = r"vicemods\plugins\them\menu\menu.dll";
+        let of_vice_mods = found(&[theirs], &[]);
+        assert_eq!(asked(&of_vice_mods), Ok(names(&[theirs])));
         // A runtime that always loads its folder: the player reads which files to move, each with its folder.
         let never = |found: &Found| others(found, &place_of, false, "A runtime 1.0");
         assert_eq!(never(&found(&[], &[])), Ok(vec![]));
+        assert_eq!(never(&of_vice_mods), Ok(names(&[theirs])));
         let refused = never(&found(&["mod-a.dll", "mod-b.asi"], &[])).unwrap_err();
         for part in ["A runtime 1.0", "C:/mods/mod-a.dll", "D:/more/mod-b.asi"] {
             assert!(refused.contains(part), "{refused}");

@@ -74,6 +74,7 @@ impl App {
                         }
                         home
                     }
+                    #[cfg(feature = "updater")]
                     ("update", _) => match &self.services.updater.state {
                         crate::selfupdate::State::Downloaded(update) => update
                             .path

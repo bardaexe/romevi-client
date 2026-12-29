@@ -26,7 +26,8 @@ pub(crate) mod bulk;
 mod bulk_tests;
 pub(crate) mod channel_crashes;
 pub(crate) mod find_actions;
-#[cfg(test)]
+// All of the launcher's, its own update's with them.
+#[cfg(all(test, feature = "updater"))]
 mod http_agents_tests;
 pub(crate) mod job;
 pub(crate) mod jobs;

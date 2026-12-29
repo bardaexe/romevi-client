@@ -255,7 +255,8 @@ impl Beside {
 
     fn start_as_before(&self, ctx: &Ctx, game: &Game) -> Result<(), String> {
         let link = GameLink::idle()?;
-        let child = attached_start::as_before(game, &link)
+        let home = crate::online::mod_home::home();
+        let child = attached_start::as_before(game, &home, &link)?
             .spawn()
             .map_err(|error| msg!("Could not start the game: {error}"))?;
         self.runs(ctx, child, game, link, None);

@@ -4,9 +4,26 @@
 //! The end of a game another launcher started, and what waits for it: ROME VI's first DLL in its mods
 //! folders, which the game holds, and this launcher's own restart.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{now, Attached};
+#[cfg(feature = "updater")]
+pub(super) use crate::online::mod_feed::{update, Update};
+
+/// A packed version ([`crate::online::mod_packed`]) looks for no other.
+#[cfg(not(feature = "updater"))]
+pub(super) type Update = ();
+
+#[cfg(not(feature = "updater"))]
+pub(super) fn update() -> Option<Update> {
+    None
+}
+
+/// Newer versions than the one in `folder`, which a game runs, are looked for; not in a package.
+pub(super) fn follow(folder: &Path) {
+    #[cfg(feature = "updater")]
+    crate::online::mod_feed::follow(folder, super::changed, playing);
+}
 
 /// Whether such a game runs, or is being started again.
 pub(crate) fn playing() -> bool {
@@ -29,6 +46,7 @@ pub(in crate::online) fn renew_first_dll() {
         }
         now.mods_folders.clone()
     };
+    #[cfg(feature = "updater")]
     crate::online::mod_feed::renew_first_dll(folders);
 }
 
