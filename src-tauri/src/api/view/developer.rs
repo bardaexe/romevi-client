@@ -42,7 +42,8 @@ impl App {
             verbose_builds: self.settings.saved.verbose_builds,
             diagnostics_builds: self.settings.saved.diagnostics_builds,
             logs_dir: workspace.join("logs").display().to_string(),
-            kit_dir: on
+            // Its guides are for the whole launcher; beside a game in a package they are not there.
+            kit_dir: (on && cfg!(feature = "updater"))
                 .then(|| crate::dev::kit::ensure(&workspace))
                 .flatten()
                 .map(|dir| dir.display().to_string()),

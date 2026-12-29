@@ -16,6 +16,9 @@ fn not_here() -> String {
 }
 
 impl App {
+    /// Nothing is asked about the player's builds, their newest versions least of all.
+    pub(crate) fn check_repo(&self, _: &crate::core::notify::Ctx, _: &crate::projects::Project) {}
+
     pub(super) fn act_beside(&mut self, action: Action) -> Result<Outcome, String> {
         let value = match action {
             Action::Library(LibraryAction::Stop) => {

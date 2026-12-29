@@ -413,6 +413,7 @@ impl App {
     }
 
     /// Looks again at `p`'s install and the newest version online.
+    #[cfg(feature = "updater")]
     pub(crate) fn check_repo(&self, ctx: &Ctx, project: &Project) {
         {
             let mut entries = self.library.repos.lock().unwrap();

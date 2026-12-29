@@ -265,7 +265,7 @@ impl App {
             {
                 self.check_repo(&self.ctx, project);
                 RepoState {
-                    checking: true,
+                    checking: cfg!(feature = "updater"),
                     ..Default::default()
                 }
             }
