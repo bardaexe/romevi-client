@@ -12,6 +12,7 @@
 //! - [`priority`]: who gets the processor first.
 //! - [`process`]: consoles, elevation, `taskkill`/`tasklist`, process trees.
 //! - [`shell`]: links, the screen, the console, the registry.
+//! - [`signature`]: who signed a file (Authenticode).
 
 pub(crate) mod antimalware;
 pub(crate) mod build_tools;
@@ -23,6 +24,7 @@ pub(crate) mod pipes;
 pub(crate) mod priority;
 pub(crate) mod process;
 pub(crate) mod shell;
+pub(crate) mod signature;
 
 pub(crate) use antimalware::*;
 pub(crate) use build_tools::*;
@@ -34,3 +36,4 @@ pub(crate) use pipes::*;
 pub(crate) use priority::*;
 pub(crate) use process::*;
 pub(crate) use shell::*;
+pub(crate) use signature::*;

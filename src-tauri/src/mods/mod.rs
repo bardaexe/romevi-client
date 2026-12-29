@@ -24,6 +24,7 @@
 pub(crate) mod addons;
 pub(crate) mod reshade;
 pub(crate) mod reshade_depth;
+mod reshade_signature;
 pub(crate) mod vice_mods;
 pub(crate) mod vicemods_bridge;
 pub(crate) mod vicemods_status;

@@ -22,7 +22,7 @@
 //! - Off renames `dxgi.dll` to `dxgi.dll.off`.
 //!
 //! Beyond Ignition: every download has a size limit, the DLL must be a 64-bit Windows DLL that
-//! names ReShade, ZIP entry paths go through build_zip's checks, and every file the launcher
+//! names ReShade and carries its signature (reshade_signature.rs), ZIP entry paths go through build_zip's checks, and every file the launcher
 //! puts in the program folder is listed in a small record kept, with a copy of each file, in the
 //! launcher's own folder for the build (the `store`). Remove deletes only those files. When an
 //! update or a reinstall replaces the program folder, [`follow`] puts them back from the copy.
@@ -595,7 +595,7 @@ pub(super) fn place(dir: &Path, store: &Path, relative: &str, bytes: &[u8]) -> R
     write_atomic(&under(&store.join(FILES), relative), bytes)
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(super) fn sha256(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes)
         .as_ref()
         .iter()
@@ -1135,7 +1135,7 @@ pub(crate) fn download_and_install(
     progress: &dyn Fn(u64),
 ) -> Result<(), String> {
     let setup = get(url, MAX_SETUP, progress)?;
-    let dll = dll_from_setup(&setup)?;
+    let dll = super::reshade_signature::signed(store, dll_from_setup(&setup)?)?;
     install(dir, store, version, &dll)
 }
 
