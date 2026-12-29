@@ -8,6 +8,7 @@
 //! The game's private pipe breaks as its process dies, before anyone knows how it died. So the
 //! leases of a game whose pipe broke wait a moment for the process's end ([`Ended`]).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -73,6 +74,8 @@ pub(super) struct Ended {
     /// None while nobody said; then the reason, when there is one to tell.
     said: Mutex<Option<Option<Why>>>,
     heard: Condvar,
+    /// Somebody waits for the process's end and will say how it was.
+    expected: AtomicBool,
 }
 
 impl Ended {
@@ -86,10 +89,16 @@ impl Ended {
         *self.said.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
-    /// Why the game is gone, as far as anyone said by now.
-    pub(super) fn now(&self) -> Option<Why> {
-        let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-        said.flatten()
+    /// From now on somebody waits for the process's end, and says it here.
+    pub(super) fn expect(&self) {
+        self.expected.store(true, Ordering::Release);
+    }
+
+    /// Why the game is gone, for a link that is let go of. Windows tells that a process ended a moment
+    /// before a wait for it returns, so one that is waited for has at most `limit` to be said.
+    pub(super) fn at_the_end(&self, limit: Duration) -> Option<Why> {
+        let expected = self.expected.load(Ordering::Acquire);
+        self.wait(if expected { limit } else { Duration::ZERO })
     }
 
     /// Why the game is gone, waiting for it at most `limit`.
@@ -144,6 +153,25 @@ mod tests {
     }
 
     #[test]
+    fn a_link_let_go_of_waits_only_for_an_end_that_somebody_will_say() {
+        let ended = std::sync::Arc::new(Ended::default());
+        let began = Instant::now();
+        assert_eq!(ended.at_the_end(Duration::from_secs(30)), None);
+        assert!(began.elapsed() < Duration::from_secs(10), "nobody will say");
+        ended.expect();
+        let teller = {
+            let ended = ended.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                ended.say(Some(Why::SinglePlayer));
+            })
+        };
+        let why = ended.at_the_end(Duration::from_secs(30));
+        assert_eq!(why, Some(Why::SinglePlayer), "said a moment later");
+        teller.join().unwrap();
+    }
+
+    #[test]
     fn the_end_is_waited_for_and_forgotten_by_the_next_join() {
         let ended = std::sync::Arc::new(Ended::default());
         assert_eq!(ended.wait(Duration::ZERO), None, "nobody said");
@@ -155,9 +183,9 @@ mod tests {
         const LONG: Duration = Duration::from_secs(60);
         assert_eq!(ended.wait(LONG), Some(Why::Quit));
         teller.join().unwrap();
-        assert_eq!(ended.now(), Some(Why::Quit));
+        assert_eq!(ended.wait(Duration::ZERO), Some(Why::Quit));
         ended.forget();
-        assert_eq!(ended.now(), None);
+        assert_eq!(ended.wait(Duration::ZERO), None);
         // An end with nothing to tell is an answer too: nobody waits on.
         ended.say(None);
         assert_eq!(ended.wait(LONG), None);

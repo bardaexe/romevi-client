@@ -38,6 +38,11 @@ impl LinkShared {
 }
 
 impl LinkControl {
+    /// The end of the game's process is waited for: [`Self::game_ended`] follows it.
+    pub(crate) fn end_is_told(&self) {
+        self.shared.ended.expect();
+    }
+
     /// The game's process ended, with exit code `code` when it is known; `stopped`: the player
     /// stopped it in the launcher. One closed to start again goes where the next start goes.
     pub(crate) fn game_ended(&self, code: Option<i64>, stopped: bool) {

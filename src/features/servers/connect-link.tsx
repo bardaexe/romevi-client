@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
+import { showError } from "@/lib/show-error"
 import type { PlayNext, ServerJoinable, ServerLink } from "@/lib/types"
 import { run } from "@/state/refresh"
 import { useStore } from "@/state/store"
@@ -73,7 +74,7 @@ export function SwitchNotice() {
   useEffect(() => {
     if (!error || error.id === said) return
     setSaid(error.id)
-    toast.error(error.text)
+    showError(error.text)
   }, [error, said])
   return null
 }

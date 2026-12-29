@@ -450,7 +450,8 @@ impl Drop for GameLink {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        self.shared.close_leases(|| self.shared.ended.now());
+        self.shared
+            .close_leases(|| self.shared.ended.at_the_end(ENDED_WITHIN));
     }
 }
 
@@ -1946,6 +1947,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_link_let_go_of_before_its_games_end_is_known_still_tells_it() {
+        let server = FakeServer::start(false);
+        let link = played(&server);
+        joins(&link, &server);
+        let control = link.control();
+        control.end_is_told();
+        control.queue_leave(Way::Restart);
+        let teller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            control.game_ended(Some(0), false);
+        });
+        drop(link);
+        teller.join().unwrap();
+        assert_eq!(closed(&server, 1)[0]["why"], "single-player");
     }
 
     #[test]

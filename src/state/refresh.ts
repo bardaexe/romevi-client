@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { toast } from "sonner"
+import { showError } from "@/lib/show-error"
 import { useStore } from "./store"
 
 let queued = false
@@ -47,7 +48,7 @@ export async function run<T>(call: Promise<T>, success?: string): Promise<T | un
     scheduleRefresh()
     return value
   } catch (error) {
-    toast.error(String(error))
+    showError(String(error))
     scheduleRefresh()
     return undefined
   }

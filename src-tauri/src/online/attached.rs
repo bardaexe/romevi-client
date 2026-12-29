@@ -270,13 +270,17 @@ pub(super) fn attach(attach: Attach, pid: u32) -> Result<Link, String> {
 /// ([`super::goodbye`]).
 fn tells_its_end(pid: u32, link: &GameLink) {
     let control = link.control();
+    let told = link.control();
     // Without the thread the server hears only that the game is gone.
-    let _ = std::thread::Builder::new()
+    let waits = std::thread::Builder::new()
         .name("romevi-game-end".into())
         .spawn(move || {
             let code = crate::platform::wait_for_exit(pid);
             control.game_ended(code, false);
         });
+    if waits.is_ok() {
+        told.end_is_told();
+    }
 }
 
 fn ended(game: &Attached) -> (String, Start) {
