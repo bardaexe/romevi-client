@@ -17,7 +17,7 @@ vi.mock("@/api/play", () => ({
   joinServer: async () => {
     api.joins += 1
     if (api.agreed) return { next: "switching" }
-    if (api.mods.length > 0) return { next: "other_mods", mods: api.mods, server: "Vice Nights" }
+    if (api.mods.length > 0) return { next: "other_mods", mods: api.mods, viper: false, server: "Vice Nights" }
     return api.restarts ? { next: "restart", server: "Vice Nights", why: "You are in a mission." } : { next: "join", server: "Vice Nights" }
   },
   holdModsBack: async () => {
@@ -49,7 +49,7 @@ const asked = () => vi.waitFor(() => expect(useOtherMods.getState().question).no
 it("joins without the other mods only once the player agreed", async () => {
   const joining = joinServer("id", "Joining")
   await asked()
-  expect(useOtherMods.getState().question).toEqual({ mods: ["fps.dll"], server: "Vice Nights", restarts: true, why: null })
+  expect(useOtherMods.getState().question).toEqual({ mods: ["fps.dll"], viper: false, server: "Vice Nights", restarts: true, why: null })
   await agree()
   expect(await joining).toBe(true)
   expect(api.joins).toBe(2)
@@ -67,7 +67,7 @@ it("asks once before a restart that ends the story, also without other mods", as
   api.mods = []
   const joining = joinServer("id", "Joining")
   await asked()
-  expect(useOtherMods.getState().question).toEqual({ mods: [], server: "Vice Nights", restarts: true, why: "You are in a mission." })
+  expect(useOtherMods.getState().question).toEqual({ mods: [], viper: false, server: "Vice Nights", restarts: true, why: "You are in a mission." })
   await agree()
   expect(await joining).toBe(true)
   expect(api.joins).toBe(2)
@@ -89,6 +89,12 @@ it("asks before the story ends in the running game, and says nothing of a restar
 })
 
 it("names every mod and the server", () => {
-  const html = renderToStaticMarkup(<OtherModsDialog mods={["fps.dll", "trainer.asi"]} server="Vice Nights" />)
+  const html = renderToStaticMarkup(<OtherModsDialog mods={["fps.dll", "trainer.asi"]} viper={false} server="Vice Nights" />)
   for (const text of ["fps.dll", "trainer.asi", "Restart without them and join Vice Nights"]) expect(html).toContain(text)
+  expect(html).not.toContain("VIper")
+})
+
+it("says that VIper is off while on the server", () => {
+  const html = renderToStaticMarkup(<OtherModsDialog mods={["VIper"]} viper server="Vice Nights" />)
+  expect(html).toContain("VIper is off while you are on the server. It is on again when you leave.")
 })

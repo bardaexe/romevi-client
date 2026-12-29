@@ -72,8 +72,10 @@ function leave() {
 
 /** A join: first the notice on what ROME VI records there, until it is accepted (not in Developer mode). */
 function joined() {
-  const mods = state.play?.attached?.found?.loaders ?? []
-  if (state.play?.attached && !state.play.server_id && !state.modsAgreed) return mods.length > 0 ? { next: "other_mods", mods, server: "Vice Nights" } : { next: "join", server: "Vice Nights" }
+  const found = state.play?.attached?.found
+  const viper = (found?.viper.length ?? 0) > 0
+  const mods = [...(found?.loaders ?? []).filter((name) => !found?.viper.includes(name)), ...(viper ? ["VIper"] : [])]
+  if (state.play?.attached && !state.play.server_id && !state.modsAgreed) return mods.length > 0 ? { next: "other_mods", mods, viper, server: "Vice Nights" } : { next: "join", server: "Vice Nights" }
   return { next: state.telemetryNotice || state.developer.on || state.agentAccess ? "started" : "telemetry_notice" }
 }
 

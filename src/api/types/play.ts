@@ -11,7 +11,7 @@ export interface PlayChoice {
   recommended: number | null
 }
 
-export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "switching" } | { next: "telemetry_notice" } | { next: "vicemods_signin" } | { next: "other_mods"; mods: string[]; server: string } | { next: "restart"; server: string; why: string | null } | { next: "join"; server: string }
+export type PlayNext = { next: "presets"; choice: PlayChoice } | { next: "saves" } | { next: "started" } | { next: "switching" } | { next: "telemetry_notice" } | { next: "vicemods_signin" } | { next: "other_mods"; mods: string[]; viper: boolean; server: string } | { next: "restart"; server: string; why: string | null } | { next: "join"; server: string }
 
 /** What the window can ask the launcher to do about starting a build and joining a server (the `act` command). */
 export type PlayAction =

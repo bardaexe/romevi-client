@@ -8,9 +8,9 @@ import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
 import { run } from "@/state/refresh"
 
-/** The other mods in the game, often none, the server the player wants to join, whether the game has to
+/** The other mods in the game, often none, whether VIper is one of them, the server the player wants to join, whether the game has to
  * restart for it, and why, when the player can do something about that. */
-type Question = { mods: string[]; server: string; restarts: boolean; why: string | null }
+type Question = { mods: string[]; viper: boolean; server: string; restarts: boolean; why: string | null }
 type Shown = {
   question: Question | null
   /** The join waits for the player's answer: told whether they agreed. */
@@ -47,7 +47,7 @@ export function OtherMods() {
   return question.mods.length > 0 ? <OtherModsDialog {...question} /> : <LeaveStoryDialog {...question} />
 }
 
-export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods">) {
+export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods" | "viper">) {
   const t = useT()
   return (
     <Dialog
@@ -67,7 +67,7 @@ export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods
   )
 }
 
-export function OtherModsDialog({ mods, server }: Pick<Question, "mods" | "server">) {
+export function OtherModsDialog({ mods, viper, server }: Pick<Question, "mods" | "viper" | "server">) {
   const t = useT()
   return (
     <Dialog
@@ -88,6 +88,7 @@ export function OtherModsDialog({ mods, server }: Pick<Question, "mods" | "serve
           <li key={name} className="text-body break-all text-fg-2">{name}</li>
         ))}
       </ul>
+      {viper ? <p className="pb-2 text-secondary text-fg-2">{t("servers.otherMods.viper")}</p> : null}
       <p className="pb-2 text-secondary text-fg-3">{t("servers.otherMods.back")}</p>
     </Dialog>
   )

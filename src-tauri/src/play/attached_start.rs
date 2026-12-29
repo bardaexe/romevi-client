@@ -5,8 +5,9 @@
 //! ([`crate::online::attached`]): the same program with the arguments, the folder and the variables
 //! the player's launcher gave it.
 //!
-//! Into a server three things differ: ROME VI is told the server, the saves are in a folder of ROME
-//! VI's own, and where the runtime can be told so, ROME VI is the only mod it loads. No file of the
+//! Into a server four things differ: ROME VI is told the server, the saves are in a folder of ROME
+//! VI's own, where the runtime can be told so ROME VI is the only mod it loads, and VIper is switched
+//! off. No file of the
 //! runtime, of another mod or of the player's saves is changed. Back to single player nothing
 //! differs but the link to this launcher.
 
@@ -35,6 +36,11 @@ const KEPT_DEPTH: usize = 6;
 /// What turns a switch of a runtime on.
 const ON: &str = "1";
 
+/// VIper's own switch: with it, its loader file loads nothing in that start (`loader/asi/src/start.rs`
+/// of github.com/viper-community/viper). ROME VI in the game checks that it did not
+/// (romevi-server `platform/self_check.rs`).
+const VIPER_OFF: &str = "VIPER_OFF";
+
 /// Where the framework keeps its own files, streamed assets among them, in ROME VI's `home`.
 pub(crate) fn framework_home(home: &Path) -> PathBuf {
     home.join(FRAMEWORK_HOME)
@@ -59,6 +65,7 @@ pub(crate) fn into_server(
     let data = saves_of(home, server);
     fresh(&data, game).map_err(failed)?;
     variables.push((data_variable.to_owned(), data.into()));
+    variables.push((VIPER_OFF.to_owned(), ON.into()));
     // On a server ROME VI shows where the player is; two presences would stand side by side.
     if let Some(off) = &game.switches.presence_off {
         variables.push((off.name.clone(), off.value.clone().into()));
@@ -339,6 +346,7 @@ mod tests {
         assert_eq!(says("ROMEVI_MOD_HOME").as_deref(), Some("D:\\home"));
         assert_eq!(says("X_ONLY").as_deref(), Some("1"));
         assert_eq!(says("X_PRESENCE").as_deref(), Some("0"));
+        assert_eq!(says(VIPER_OFF).as_deref(), Some("1"));
         assert_eq!(says("X_SAVES"), Some(saves.display().to_string()));
         let files = |folder: &Path| {
             let names = std::fs::read_dir(folder).unwrap().flatten();
@@ -370,6 +378,7 @@ mod tests {
         let command = into_server(&game, &home, &server("ab"), &link, true).unwrap();
         // ROME VI is in its own folder already: named again it would be loaded twice.
         assert_eq!(variable(&command, "X_MODS"), None);
+        assert_eq!(variable(&command, VIPER_OFF).as_deref(), Some("1"));
         assert!(!home.join(ONLY_OURS).exists());
         assert!(variable(&command, "X_SAVES").is_some_and(|saves| saves != "theirs"));
         std::fs::remove_dir_all(&root).unwrap();
@@ -378,7 +387,7 @@ mod tests {
     #[test]
     fn back_to_single_player_it_starts_as_the_players_launcher_started_it() {
         let root = folder("home");
-        let game = game(&root);
+        let mut game = game(&root);
         let link = GameLink::idle().unwrap();
         let command = as_before(&game, &root.join("home"), &link).unwrap();
         assert_eq!(variable(&command, "X_SAVES").as_deref(), Some("theirs"));
@@ -386,12 +395,18 @@ mod tests {
             "X_PRESENCE",
             "X_MODS",
             "X_ONLY",
+            VIPER_OFF,
             "ROMEVI_SERVER",
             "ROMEVI_SERVER_WORLD",
         ] {
             assert_eq!(variable(&command, ours), None, "{ours}");
         }
         assert!(variable(&command, "ROMEVI_LAUNCHER_PIPE").is_some());
+        // A player who starts without VIper goes on without it.
+        let own = (VIPER_OFF.to_owned(), "yes".to_owned());
+        game.start.environment.extend([own]);
+        let command = as_before(&game, &root.join("home"), &link).unwrap();
+        assert_eq!(variable(&command, VIPER_OFF).as_deref(), Some("yes"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

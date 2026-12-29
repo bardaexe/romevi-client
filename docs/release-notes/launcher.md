@@ -9,6 +9,7 @@
 - The sharpening filter has a clearer name, and the untested options are at the end of Advanced.
 - When the game closes without a crash report, the launcher and the problem report name the part of the program that Windows recorded.
 - The launcher checks what it downloads more closely.
+- With VIper in your game, joining a server switches VIper off for that start, and the question before it says so. It is back when you leave.
 
 **Fixed**
 - DLSS models A to E, which current DLSS no longer has, are gone. A saved one goes back to Default.

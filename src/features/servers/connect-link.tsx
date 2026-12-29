@@ -51,8 +51,9 @@ async function startJoin(join: () => Promise<PlayNext>, starting: string): Promi
   // with a restart, then without other mods.
   if (next?.next === "other_mods" || next?.next === "restart" || next?.next === "join") {
     const mods = next.next === "other_mods" ? next.mods : []
+    const viper = next.next === "other_mods" && next.viper
     const why = next.next === "restart" ? next.why : null
-    if (!(await askToLeaveStory({ mods, why, restarts: next.next !== "join", server: next.server }))) return false
+    if (!(await askToLeaveStory({ mods, viper, why, restarts: next.next !== "join", server: next.server }))) return false
     next = await run(join())
   }
   // A switch of the game playing now: it stays on its server until the launcher's checks pass.

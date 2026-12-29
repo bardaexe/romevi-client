@@ -56,7 +56,7 @@ The requests are those of a game this launcher started. In single player:
 - `social` is answered as always. The overlay's program is `framework\nui\romevi-nui.exe` of the version
   in the game, started only when it is as that version's signed `manifest.jws` says.
 - `self-check` tells what else is in the game: `loaders`, other mods and loaders by their files' names,
-  and `vise`. The launcher shows them. Tell it once the link is there, and again when it changes: until
+  and `vise`; `viper` names those of the `loaders` that are VIper's. The launcher shows them. Tell it once the link is there, and again when it changes: until
   then no server can be joined.
 - `join` is refused until the player chose a server.
 - `switch` is asked once a second in single player too: the way to a server begins there.
@@ -69,7 +69,9 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    without them and join", when every one of them is a file of `mods_folders` and the runtime has
    `mods_folder` and `only_folder`. A runtime without `only_folder` always loads its own mods folder: the
    player then reads which files to move, each with its folder. A file that loads with the game itself is
-   named too. No file of another mod is ever changed, moved or removed.
+   named too. VIper is left out on every runtime, wherever its file lies: step 5 switches it off, and the
+   question says that it is off while the player is on the server. No file of another mod is ever changed,
+   moved or removed.
    Without other mods it asks as well when the game is in single player, as the join ends the story that
    runs: "Join" when the game last said that it can join in place (`in_place`), else "Restart and join",
    with one sentence when the player can do something about it (`why`: `mission`, `starting`). It is one
@@ -95,6 +97,7 @@ The player presses Join in the overlay. What the launcher then does, in this ord
    | --- | --- |
    | `ROMEVI_SERVER` and the others of a game this launcher starts | The server, and this run's own link: the game asks for no launcher |
    | `mods_folder`, `only_folder` (only when the runtime has both) | `only\` in ROME VI's home, with a copy of the player's `romevi.dll` and nothing else; and `1` |
+   | `VIPER_OFF` | `1`, always: VIper's own switch, with which its file loads nothing in this start. The game still looks whether VIper's core is loaded, and does not join then. The start back to single player does not set it |
    | `data_folder` | `data\saves\<world>\` in ROME VI's home, emptied first, with a copy of the player's `settings` and `carry` |
 
    Other variables that start with `ROMEVI_` are left out, but for `ROMEVI_MOD_HOME`. If this start

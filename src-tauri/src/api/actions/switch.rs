@@ -57,7 +57,7 @@ impl App {
     /// Takes the game another launcher started to `server`. From single player the story ends, so the
     /// player is asked first: `{"next": "join"}` when the running game can join, `{"next": "restart"}`
     /// when it has to restart (`why`: a sentence, or null), `{"next": "other_mods"}` with other mods in
-    /// it; then [`crate::online::attached::agree`].
+    /// it (`viper`: VIper is one of them); then [`crate::online::attached::agree`].
     pub(crate) fn join_attached(&mut self, server: OnlineServer) -> Result<Value, String> {
         let going = self.beside.with(|playing| {
             let there = !playing.left && same_server(&playing.server, &server);
@@ -73,7 +73,8 @@ impl App {
                     json!({ "next": "restart", "server": server.name, "why": why })
                 }
                 Asks::Restart(mods) => {
-                    json!({ "next": "other_mods", "mods": mods, "server": server.name })
+                    let viper = mods.iter().any(|name| name == attached::VIPER);
+                    json!({ "next": "other_mods", "mods": mods, "viper": viper, "server": server.name })
                 }
             });
         }

@@ -15,6 +15,7 @@ export default {
     title: "Other mods are in the game",
     text: "On servers ROME VI is the only mod. The game can start again without these:",
     restart: "Restart without them and join {server}",
+    viper: "VIper is off while you are on the server. It is on again when you leave.",
     back: "No file of theirs is changed. When you leave the server, the game starts with them again. What your story has not saved is lost when the game restarts.",
   },
   /** The same without other mods (other-mods.tsx). */

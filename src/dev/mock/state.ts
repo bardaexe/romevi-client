@@ -49,10 +49,10 @@ const graphics: Graphics = {
   runtime: { dlss_model: null, fsr_auto_exposure: true, smooth_shaders: false, frame_rate: null, stream_budget: false, skip_intro: true, controls: "auto" },
 }
 
-/** ?attached=1: another launcher started the game, with ROME VI in it; =mods: other mods too. With
+/** ?attached=1: another launcher started the game, with ROME VI in it; =mods: other mods too, =viper: VIper. With
  * ?server=1 it is on a server; with ?join=<id> the player pressed Join in Discord. */
 const attached = params.get("attached")
-  ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : [], vise: [] }, update: params.get("update") ? { state: "ready" as const, version: "0.3.0" } : null, invited: params.has("join") }
+  ? { runtime: "VODKA 0.9.2", known: true, version: "0.2.0", program: "vodka.exe", found: { loaders: params.get("attached") === "mods" ? ["fps.dll", "trainer.asi"] : params.get("attached") === "viper" ? ["viper_asi.dll"] : [], viper: params.get("attached") === "viper" ? ["viper_asi.dll"] : [], vise: [] }, update: params.get("update") ? { state: "ready" as const, version: "0.3.0" } : null, invited: params.has("join") }
   : null
 
 /** The connection of a game on a server; ?server=lost: it lost it and tries to get back. */
