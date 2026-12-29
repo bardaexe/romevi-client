@@ -1,15 +1,17 @@
 **New**
-- Servers can choose mods that everyone on them has. The launcher shows you all of them before you join, and you allow all of them or don't join. It downloads and checks them for you.
-- A mod that is a program is marked "Risky": it runs with all your rights on your PC, and ROME VI can't check that it is safe. A changed program is asked about again.
-- Settings, General, Privacy lists the servers whose mods you allowed. You can take that back there.
+- Game settings has a Controller page: stick sensitivity, vibration, adaptive triggers, light bar, speaker, touchpad, and what each button does on foot and in vehicles.
+- HDR brightness, texture sharpness, anisotropic filtering, reflections, a filter for the yellow tint, the first-person field of view, and the size and place of the performance overlay can be set in Game settings.
+- Horn, landing gear, and the pitch and roll of aircraft can have keys of their own.
 
 **Improved**
-- ROME VI looks for updates of the launcher, the game build and the mod when it starts, and no longer while you play.
-- When a download waits for your connection, the launcher says so, and you can use it meanwhile.
+- Options your graphics card can't use are no longer shown.
+- The sharpening filter has a clearer name, and the untested options are at the end of Advanced.
+- When the game closes without a crash report, the launcher and the problem report name the part of the program that Windows recorded.
+- The launcher checks what it downloads more closely.
 
 **Fixed**
-- Downloads and the launcher's own update no longer get stuck when the connection breaks or is slow. They go on by themselves where they stopped.
-- Messages over the game, such as "Starting ROME VI…", go away by themselves again, and errors stay until you have had time to read them.
+- DLSS models A to E, which current DLSS no longer has, are gone. A saved one goes back to Default.
 
 **Good to know**
-- Launcher 3.0.0 may not manage this update on a slow connection. Then download the new launcher once by hand: https://portal.romevi.net/downloads
+- The new settings show with the newest game build. An older build shows only the options it has.
+- This version also has improvements to security, so update soon.
