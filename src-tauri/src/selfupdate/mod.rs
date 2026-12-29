@@ -5,6 +5,7 @@ mod confirm;
 mod download;
 use crate::core::notify::Ctx;
 use serde::Deserialize;
+#[cfg(any(windows, target_os = "macos"))]
 use std::fs;
 use std::io::Read;
 #[cfg(windows)]
@@ -607,6 +608,7 @@ pub fn restart_with(_update: &DownloadedUpdate) -> Result<(), String> {
     Err(format!("Download the new version from {RELEASES}."))
 }
 
+#[cfg(any(windows, target_os = "macos", test))]
 fn matches_asset(bytes: &[u8], size: u64, sha256: &str) -> bool {
     let actual = ring::digest::digest(&ring::digest::SHA256, bytes);
     let actual: String = actual
