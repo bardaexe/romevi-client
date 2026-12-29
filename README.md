@@ -126,6 +126,12 @@ commit's message carries (AGENTS.md, "Patch notes"); correct them with
 `python scripts/publish-to-portal.py notes <release id> notes.md`. The workflow needs the
 repository secret `PORTAL_RELEASE_TOKEN` (the portal's release token).
 
+Last, the version becomes a GitHub release on its tag `v<version>` (`scripts/github-release.py`), with the portal's
+notes, `romevi.exe`, `romevi.AppImage` and `SHA256SUMS.txt`, taken from the portal and checked. When that job
+fails, the portal's release stands: "Re-run failed jobs" makes the GitHub release, and running it again is
+safe. The newest launcher is always at
+`https://github.com/bardaexe/romevi-client/releases/latest/download/romevi.exe` (and `romevi.AppImage`).
+
 A release that failed goes on where it stopped, by "Re-run failed jobs" or by a new run of the same
 commit: tests that passed and launchers that were built for this very commit are taken from the earlier
 run (`scripts/part.py`), the version stays, and what is on the portal already is left as it is.
