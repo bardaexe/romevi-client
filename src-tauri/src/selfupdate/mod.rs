@@ -5,17 +5,15 @@ mod confirm;
 mod download;
 use crate::core::notify::Ctx;
 use serde::Deserialize;
-#[cfg(any(windows, target_os = "macos"))]
-use std::fs;
 use std::io::Read;
-#[cfg(windows)]
-use std::io::Write;
-#[cfg(target_os = "macos")]
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
+#[cfg(windows)]
+use std::{fs, io::Write};
+#[cfg(target_os = "macos")]
+use std::{fs, path::Path};
 
 use crate::core::brand::RELEASE_ASSET as ASSET;
 
