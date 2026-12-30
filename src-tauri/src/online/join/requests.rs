@@ -240,18 +240,7 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             portal(&shared.playing(), crate::online::portal_reach::check).map(|()| Value::Null)
         }
         GameRequest::Telemetry => telemetry(shared),
-        GameRequest::Switch(says) => {
-            if says.in_world {
-                shared.reached.in_world.store(true, Ordering::Release);
-            }
-            let consent = (shared.consent)();
-            let answer = {
-                let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
-                switching.polled(says, consent, voice_enabled())
-            };
-            crate::online::connection::tell(shared.connection());
-            Ok(answer)
-        }
+        GameRequest::Switch(says) => switch(shared, says),
         GameRequest::SwitchState { id, stage, reason } => {
             let reason = reason.map(|reason| {
                 let reason: String = reason.chars().filter(|c| !c.is_control()).collect();
@@ -265,6 +254,26 @@ pub(super) fn handle(shared: &LinkShared, request: GameRequest) -> Result<Value,
             Ok(answer)
         }
     }
+}
+
+/// The game says what it can do now, and hears where the player wants to go ([`crate::online::switch`]).
+fn switch(shared: &LinkShared, says: GameSays) -> Result<Value, Refusal> {
+    if says.in_world {
+        shared.reached.in_world.store(true, Ordering::Release);
+    }
+    let consent = (shared.consent)();
+    let (answer, changed) = {
+        let mut switching = shared.switching.lock().map_err(|e| e.to_string())?;
+        let before = switching.can_join();
+        let answer = switching.polled(says, consent, voice_enabled());
+        (answer, switching.can_join() != before)
+    };
+    crate::online::connection::tell(shared.connection());
+    // An open question before a join says whether the game restarts for it.
+    if changed {
+        crate::online::attached::changed();
+    }
+    Ok(answer)
 }
 
 /// The game's own words for the player, kept short and on one line.

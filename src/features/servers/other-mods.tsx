@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
 import { run } from "@/state/refresh"
+import { useStore } from "@/state/store"
 
 /** The other mods in the game, often none, whether VIper is one of them, the server the player wants to join, whether the game has to
  * restart for it, and why, when the player can do something about that. */
@@ -21,7 +22,7 @@ export const useOtherMods = create<Shown>(() => ({ question: null, answer: null 
 
 /**
  * A game another launcher started plays its story, and a join ends it. Asks whether it may, and whether
- * the game may restart when it has to; with other mods in it, whether it may without them, as online
+ * the game may restart when it has to, which the open question follows; with other mods in it, whether it may without them, as online
  * ROME VI plays alone. Their files stay.
  */
 export function askToLeaveStory(question: Question): Promise<boolean> {
@@ -36,15 +37,21 @@ function close(agreed: boolean) {
   answer?.(agreed)
 }
 
-/** Agrees; a launcher that could not take that says why, and the question stays. */
-export async function agree() {
-  if ((await run(holdModsBack())) !== undefined) close(true)
+/** Agrees to what the window says of a restart; a launcher that could not take that says why, and the question stays. */
+export async function agree(restarts: boolean) {
+  if ((await run(holdModsBack(restarts))) !== undefined) close(true)
 }
 
 export function OtherMods() {
   const question = useOtherMods((s) => s.question)
-  if (!question) return null
-  return question.mods.length > 0 ? <OtherModsDialog {...question} /> : <LeaveStoryDialog {...question} />
+  const now = useStore((s) => s.snap?.play?.attached?.join ?? null)
+  return question && <AskedNow question={question} now={now} />
+}
+
+/** The question with what the game says `now`: its story may have loaded since it came up, or a mission begun. */
+export function AskedNow({ question, now }: { question: Question; now: { restart: boolean; why: string | null } | null }) {
+  if (question.mods.length > 0) return <OtherModsDialog {...question} />
+  return <LeaveStoryDialog server={question.server} restarts={now?.restart ?? question.restarts} why={now ? now.why : question.why} />
 }
 
 export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods" | "viper">) {
@@ -57,7 +64,7 @@ export function LeaveStoryDialog({ server, restarts, why }: Omit<Question, "mods
       description={restarts ? t("servers.restart.text") : t("servers.leaveStory.text")}
       footer={
         <>
-          <Button variant="primary" onClick={() => void agree()}>{restarts ? t("servers.restart.confirm") : t("servers.leaveStory.confirm")}</Button>
+          <Button variant="primary" onClick={() => void agree(restarts)}>{restarts ? t("servers.restart.confirm") : t("servers.leaveStory.confirm")}</Button>
           <Button variant="ghost" onClick={() => close(false)}>{t("common.cancel")}</Button>
         </>
       }
@@ -78,7 +85,7 @@ export function OtherModsDialog({ mods, viper, server }: Pick<Question, "mods" |
       className="w-[min(520px,calc(100vw-48px))] [&_footer]:flex-wrap"
       footer={
         <>
-          <Button variant="primary" onClick={() => void agree()}>{t("servers.otherMods.restart", { server })}</Button>
+          <Button variant="primary" onClick={() => void agree(true)}>{t("servers.otherMods.restart", { server })}</Button>
           <Button variant="ghost" onClick={() => close(false)}>{t("common.cancel")}</Button>
         </>
       }

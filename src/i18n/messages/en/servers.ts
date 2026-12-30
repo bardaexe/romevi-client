@@ -196,7 +196,7 @@ export default {
     eyebrow: "Before you join",
     title: "{server} asks for the following",
     titleRestart: "Restart to join {server}",
-    lead: "You can join without allowing any of it. You can change every answer later in Settings › General › Privacy.",
+    lead: "What is set to Allow is allowed once you join. You can join without allowing any of it, and you can change every answer later in Settings › General › Privacy.",
     serverSays: "The server says",
     more: { one: "and {count} more resource", other: "and {count} more resources" },
     refuse: "Don't allow",
@@ -205,7 +205,9 @@ export default {
     cancel: "Cancel",
     join: "Join",
     restartJoin: "Restart and join",
-    restart: "The game has to restart for this server: it has something the game only loads while it starts.",
+    allowJoin: "Allow and join",
+    allowRestartJoin: "Allow, restart and join",
+    restart: "The game has to restart to join this server. What your story has not saved is lost.",
     failed: "Your answer did not reach the launcher: {error}",
     files: "Download its files",
     filesDownload: "To download",
@@ -241,7 +243,7 @@ export default {
   /** The mods a server picks for everybody on it (mods-block.tsx): allowed all together, or no join. */
   mods: {
     name: { one: "This server's mod ({count})", other: "This server's mods ({count})" },
-    lead: "Without its mods you can't join. Everything else below you can leave out. You can change every answer later in Settings › General › Privacy.",
+    lead: "Without its mods you can't join. Everything else below you can leave out: what is set to Allow is allowed once you join. You can change every answer later in Settings › General › Privacy.",
     together: "Everybody plays with the same mods here. You allow all of them together, or you don't join. Nothing is downloaded before you allow it.",
     programs: "Programs",
     programsWarn: "Programs run on your PC with all your rights: they can read, change or send your files, passwords and accounts. ROME VI cannot check that they are safe.",

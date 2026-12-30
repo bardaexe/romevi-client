@@ -21,14 +21,18 @@ use crate::core::notify::Ctx;
 use crate::online::asset_download::Prepared;
 use crate::online::attached::{self, Game, Restarting};
 use crate::online::join::{GameLink, LinkControl};
-use crate::online::preflight::{self, Assets};
-use crate::online::switch::{Stage, SwitchTo, Way};
+use crate::online::join_prompt::{Answer, Question};
+use crate::online::preflight::{self, Assets, RestartYes, Running};
+use crate::online::switch::{Pending, Stage, SwitchTo, Way};
 use crate::play::online_play::{Going, OnlinePlaying};
 use crate::play::{asset_ask, attached_start, install_lock, OnlineServer};
 use crate::settings::Saved;
 
 /// How long the game may take to end once it is asked to: well before, it is closed by force.
 const ENDS_WITHIN: Duration = Duration::from_secs(30);
+
+/// The game's word for a join the player cancelled there (romevi-server `frame/switch/entering`).
+const CANCELLED_IN_THE_GAME: &str = "You cancelled the join.";
 
 /// Where the attached game plays, by the number of its run.
 #[derive(Clone, Default)]
@@ -38,9 +42,8 @@ pub(crate) struct Beside(Arc<Mutex<Option<(u64, OnlinePlaying)>>>);
 pub(crate) struct Plan {
     pub(crate) assets: Assets,
     pub(crate) strict_handles: bool,
-    /// The player agreed to a restart, or the game is on a server: else it joins in place or not at all,
-    /// but for a game that then finds it cannot.
-    pub(crate) may_restart: bool,
+    /// What the player said about a restart: one they do not know of is asked about.
+    pub(crate) restart: RestartYes,
 }
 
 /// How a join in place ended.
@@ -50,19 +53,26 @@ enum InPlace {
     There,
     /// It is where it was, for this reason.
     Stays(String),
-    /// It has to restart, for this reason (the log's).
-    Restart(String),
+    /// It has to restart, for this reason (the log's). `story_goes_on`: it is still where it was.
+    Restart { why: String, story_goes_on: bool },
     /// It closed meanwhile.
     Closed,
 }
 
 /// How a join in place ended, from how far the game says it got; none while it is under way.
-fn ended(stage: Option<Stage>, reason: Option<String>, at_stage: Duration) -> Option<InPlace> {
-    match stage {
+fn ended(pending: Pending, at_stage: Duration) -> Option<InPlace> {
+    match pending.stage {
         Some(Stage::Done) => Some(InPlace::There),
-        Some(Stage::Refused) => Some(InPlace::Stays(words_of(reason))),
-        Some(Stage::Failed) => Some(InPlace::Restart(reason.unwrap_or_default())),
-        stage if overdue(stage, at_stage) => Some(InPlace::Restart("stuck".into())),
+        Some(Stage::Refused) => Some(InPlace::Stays(words_of(pending.reason))),
+        Some(Stage::Failed) => Some(InPlace::Restart {
+            why: pending.reason.unwrap_or_default(),
+            story_goes_on: !pending.let_in,
+        }),
+        // It answers no more, so nobody could be asked in it, and only a restart helps.
+        stage if overdue(stage, at_stage) => Some(InPlace::Restart {
+            why: "stuck".into(),
+            story_goes_on: false,
+        }),
         _ => None,
     }
 }
@@ -148,45 +158,49 @@ impl Beside {
     fn take_to(&self, ctx: &Ctx, server: &OnlineServer, plan: &Plan) -> Result<(), String> {
         let control = self.with(|playing| playing.control.clone());
         let control = control.ok_or(msg_str!("No game is running"))?;
-        let says = || control.switch_now().1.unwrap_or_default();
-        let can = || says().in_place;
-        let restarts = || {
-            if plan.may_restart {
-                Ok(())
-            } else {
-                Err(msg_str!(
-                    "The game has to restart for this server now. Join again."
-                ))
+        let running = || {
+            let says = control.switch_now().1.unwrap_or_default();
+            Running {
+                restarts: !says.in_place,
+                started_alone: says.started_alone,
             }
         };
-        if !can() {
-            restarts()?;
+        if running().restarts {
             attached::next_version();
         }
         let (game, _) = attached::game().ok_or(msg_str!("No game is running"))?;
-        // Everything the player is asked, once: a restart after this does not ask again.
-        let started_alone = can() && says().started_alone;
-        if check(&game, server, plan, started_alone)?.restart {
-            return self.restart_into(ctx, server, plan, &game);
-        }
+        // Everything the player is asked, once: a restart they agreed to there is not asked about again.
+        let prepared = check(&game, server, plan, &running)?;
+        let agreed = plan.restart != RestartYes::Missing || prepared.restart_agreed;
         // They may have read for a while: what the game can do now counts.
-        if !can() {
-            restarts()?;
-            return self.restart_into(ctx, server, plan, &game);
-        }
-        match self.join_in_place(&control, server)? {
-            InPlace::There => {
-                server.show_on_discord();
-                ctx.request_repaint();
-                Ok(())
+        if !prepared.restart && !running().restarts {
+            match self.join_in_place(&control, server)? {
+                InPlace::There => {
+                    server.show_on_discord();
+                    ctx.request_repaint();
+                    return Ok(());
+                }
+                // Their own Cancel in the game, which is told to nobody.
+                InPlace::Stays(why) if why == CANCELLED_IN_THE_GAME => {
+                    return Err(preflight::cancelled())
+                }
+                InPlace::Stays(why) => return Err(why),
+                InPlace::Closed => return Err(msg_str!("The game closed.").into()),
+                InPlace::Restart { why, story_goes_on } => {
+                    eprintln!("joining in place failed ({why}); only a restart joins");
+                    if story_goes_on && !agreed {
+                        control.end_switch();
+                        control.on_no_server();
+                        // The overlay closed for the join.
+                        crate::online::overlay::call_up();
+                        ask_to_restart(server)?;
+                    }
+                }
             }
-            InPlace::Stays(why) => Err(why),
-            InPlace::Restart(why) => {
-                eprintln!("joining in place failed ({why}); the game restarts");
-                self.restart_into(ctx, server, plan, &game)
-            }
-            InPlace::Closed => Err(msg_str!("The game closed.").into()),
+        } else if !prepared.restart && !agreed {
+            ask_to_restart(server)?;
         }
+        self.restart_into(ctx, server, plan, &game)
     }
 
     /// Orders the game to `server` in place and follows it until it is there or is not going to be.
@@ -208,7 +222,7 @@ impl Beside {
                 control.end_switch();
                 control.on_no_server();
             }
-            InPlace::Restart(_) | InPlace::Closed => {}
+            InPlace::Restart { .. } | InPlace::Closed => {}
         }
         Ok(end)
     }
@@ -315,7 +329,7 @@ fn follow(control: &LinkControl, run: u64, id: u64) -> InPlace {
         if pending.stage != at {
             (at, since) = (pending.stage, Instant::now());
         }
-        if let Some(end) = ended(pending.stage, pending.reason, since.elapsed()) {
+        if let Some(end) = ended(pending, since.elapsed()) {
             return end;
         }
     }
@@ -330,13 +344,12 @@ fn switch_to(server: &OnlineServer) -> SwitchTo {
 }
 
 /// `server` checked as before a start, for the version of ROME VI in `game`: the player is asked what the
-/// server wants, and its streamed assets come down. `started_alone`: it joins as it runs, though it was
-/// started into single player.
+/// server wants, and its streamed assets come down. `running`: what the game says of a join now.
 fn check(
     game: &Game,
     server: &OnlineServer,
     plan: &Plan,
-    started_alone: bool,
+    running: &dyn Fn() -> Running,
 ) -> Result<Prepared, String> {
     let protocol = crate::online::build_protocol::of_package(&game.version);
     let target = preflight::Target {
@@ -346,22 +359,42 @@ fn check(
         key: server.key.as_deref(),
         punch: server.punch.as_deref(),
         protocol: protocol.as_deref(),
-        started_alone,
-        game_runs: true,
+        running: Some(running),
+        restart: plan.restart,
     };
     let framework = attached_start::framework_home(&crate::online::mod_home::home());
     let assets = Assets {
         remembered: asset_ask::remembered(server),
         ..plan.assets
     };
-    // The player may close the game meanwhile: then nobody goes anywhere.
-    let gone = || !attached::game().is_some_and(|(_, pid)| crate::platform::process_alive(pid));
+    let restarts = || running().restarts;
     let mut player = preflight::Player {
-        ask: &mut |question| asset_ask::ask_beside(server, &framework, question, &gone),
+        ask: &mut |question| asset_ask::ask_beside(server, &framework, question, &gone, &restarts),
         progress: &mut |_, _| {},
         stopped: &gone,
     };
     preflight::before_switch(&target, &framework, assets, &mut player)
+}
+
+/// Whether the game closed: the player may do that at any question, and then nobody goes anywhere.
+fn gone() -> bool {
+    !attached::game().is_some_and(|(_, pid)| crate::platform::process_alive(pid))
+}
+
+/// The player agreed to join `server` in the running game, which turned out not to work: asks whether it
+/// may restart. Their story goes on meanwhile, and after a no.
+fn ask_to_restart(server: &OnlineServer) -> Result<(), String> {
+    let question = Question {
+        needs_start: true,
+        asks_restart: true,
+        ..Question::default()
+    };
+    let framework = attached_start::framework_home(&crate::online::mod_home::home());
+    match asset_ask::ask_beside(server, &framework, &question, &gone, &|| true) {
+        Answer::Join { .. } => Ok(()),
+        Answer::Cancel => Err(preflight::cancelled()),
+        Answer::Unasked => Err(preflight::has_to_restart()),
+    }
 }
 
 /// Discord hears of the game another launcher started: nothing shows in single player; a server shows
@@ -450,27 +483,40 @@ mod tests {
     fn a_join_in_place_ends_on_the_server_in_the_story_or_with_a_restart() {
         let soon = Duration::ZERO;
         let long = SWITCH_LIMIT * 2;
+        let at = |stage: Option<Stage>, reason: Option<&str>, at_stage| {
+            let pending = Pending {
+                id: 1,
+                to: None,
+                way: Way::InPlace,
+                told: true,
+                stage,
+                reason: reason.map(str::to_owned),
+                let_in: false,
+            };
+            ended(pending, at_stage)
+        };
         for under_way in [None, Some(Stage::Covered), Some(Stage::Joining)] {
-            assert_eq!(ended(under_way, None, soon), None);
-            assert_eq!(
-                ended(under_way, None, long),
-                Some(InPlace::Restart("stuck".into()))
-            );
+            assert_eq!(at(under_way, None, soon), None);
+            let stuck = InPlace::Restart {
+                why: "stuck".into(),
+                story_goes_on: false,
+            };
+            assert_eq!(at(under_way, None, long), Some(stuck));
         }
         // A queue on the server is waited for.
-        assert_eq!(ended(Some(Stage::Cleared), None, long), None);
-        assert_eq!(ended(Some(Stage::Done), None, soon), Some(InPlace::There));
+        assert_eq!(at(Some(Stage::Cleared), None, long), None);
+        assert_eq!(at(Some(Stage::Done), None, soon), Some(InPlace::There));
         assert_eq!(
-            ended(
-                Some(Stage::Refused),
-                Some("The server is full.".into()),
-                soon
-            ),
+            at(Some(Stage::Refused), Some("The server is full."), soon),
             Some(InPlace::Stays("The server is full.".into()))
         );
+        // Before the server let the player in, their story goes on: a restart is asked about.
         assert_eq!(
-            ended(Some(Stage::Failed), Some("ready: no".into()), soon),
-            Some(InPlace::Restart("ready: no".into()))
+            at(Some(Stage::Failed), Some("ready: no"), soon),
+            Some(InPlace::Restart {
+                why: "ready: no".into(),
+                story_goes_on: true
+            })
         );
     }
 }

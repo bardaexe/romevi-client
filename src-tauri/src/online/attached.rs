@@ -92,15 +92,24 @@ struct Question {
 }
 
 impl Question {
-    /// Whether the player must be asked this first. A yes is used up.
+    /// Whether the player must be asked this first. A yes is used up. One to a restart is one to a join in
+    /// the running game too, which takes less from them.
     fn is_due(&mut self, asks: &Asks) -> bool {
-        let due = self.agreed.take().is_none_or(|agreed| agreed != *asks);
+        let agreed = self.agreed.take();
+        let enough = agreed.is_some_and(|agreed| agreed == *asks || *asks == Asks::Join);
+        let due = !enough;
         self.asked = due.then(|| asks.clone());
         due
     }
 
-    fn agree(&mut self) {
-        self.agreed = self.asked.take();
+    /// The player's yes, to what the window said when they gave it: it follows the game, so whether that
+    /// restarts (`restart`) may be another than when it was asked.
+    fn agree(&mut self, restart: bool) {
+        self.agreed = self.asked.take().map(|asked| match asked {
+            Asks::Restart(mods) if !mods.is_empty() => Asks::Restart(mods),
+            _ if restart => Asks::Restart(Vec::new()),
+            _ => Asks::Join,
+        });
     }
 }
 
@@ -397,14 +406,18 @@ fn why_restart(why: Option<&str>) -> Option<&'static str> {
         "starting" => Some(msg_str!(
             "Your story is still loading. Once you can play, you can join without a restart."
         )),
+        "scene" => Some(msg_str!(
+            "A scene is playing. Once you can play, you can join without a restart."
+        )),
         _ => None,
     }
 }
 
-/// The player agreed to what the last join asked ([`asks_first`]).
-pub(crate) fn agree() {
+/// The player agreed to what the last join asked ([`asks_first`]), when the window said that the game
+/// restarts for it, or that it does not.
+pub(crate) fn agree(restart: bool) {
     if let Some(game) = now().game.as_mut() {
-        game.question.agree();
+        game.question.agree(restart);
     }
 }
 
@@ -539,6 +552,27 @@ pub(crate) struct View {
     update: Option<after::Update>,
     /// The player pressed Join in Discord: the overlay takes the server (`take_link`) and joins.
     invited: bool,
+    /// What a join from the story does now; null on a server.
+    join: Option<JoinNow>,
+}
+
+/// Whether a join from the story restarts the game now, for the window that asks about one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct JoinNow {
+    restart: bool,
+    /// Why, when the player can do something about it.
+    why: Option<String>,
+}
+
+impl JoinNow {
+    fn of(can_join: Option<(bool, Option<String>)>) -> Self {
+        let (in_place, why) = can_join.unwrap_or_default();
+        let why = why_restart(why.as_deref()).filter(|_| !in_place);
+        Self {
+            restart: !in_place,
+            why: why.map(crate::core::i18n::localize),
+        }
+    }
 }
 
 /// The game there is, for the pages.
@@ -555,6 +589,7 @@ pub(crate) fn view() -> Option<View> {
         found: game.found.clone(),
         update: after::update(),
         invited: super::links::waits_for_the_overlay(),
+        join: (!game.on_server).then(|| JoinNow::of(game.link.control().can_join())),
     })
 }
 
@@ -602,27 +637,64 @@ mod tests {
         let without = Asks::Restart(vec!["fps.dll".to_owned()]);
         let mut question = Question::default();
         // A yes nobody asked for is none.
-        question.agree();
+        question.agree(true);
         assert!(question.is_due(&restart));
-        question.agree();
+        question.agree(true);
         assert!(!question.is_due(&restart));
         // The join was refused, and the story went on.
         assert!(question.is_due(&restart));
-        question.agree();
+        question.agree(true);
         // Another mod was found meanwhile.
         assert!(question.is_due(&without));
-        question.agree();
+        question.agree(true);
         assert!(!question.is_due(&without));
         // A yes to a join in the running game is none to a restart.
         assert!(question.is_due(&Asks::Join));
-        question.agree();
+        question.agree(false);
         assert!(question.is_due(&restart));
+    }
+
+    #[test]
+    fn a_yes_is_to_what_the_window_said_when_it_was_given() {
+        let restart = Asks::Restart(Vec::new());
+        let mut question = Question::default();
+        // Asked while the story loaded; the game was ready before the player answered.
+        assert!(question.is_due(&restart));
+        question.agree(false);
+        assert!(!question.is_due(&Asks::Join));
+        assert!(question.is_due(&restart));
+        question.agree(false);
+        assert!(question.is_due(&restart), "nobody agreed to a restart");
+        // Ready just after they agreed to a restart: the join goes on, with no second question.
+        question.agree(true);
+        assert!(!question.is_due(&Asks::Join));
+        // A mission began while the window was open.
+        assert!(question.is_due(&Asks::Join));
+        question.agree(true);
+        assert!(!question.is_due(&restart));
+    }
+
+    #[test]
+    fn the_window_hears_whether_a_join_restarts_the_game_now() {
+        let says =
+            |in_place, why: Option<&str>| JoinNow::of(Some((in_place, why.map(str::to_owned))));
+        assert!(says(false, Some("starting")).why.is_some());
+        assert!(says(false, Some("starting")).restart);
+        assert_eq!(
+            says(true, None),
+            JoinNow {
+                restart: false,
+                why: None
+            }
+        );
+        assert!(JoinNow::of(None).restart, "a game that said nothing yet");
     }
 
     #[test]
     fn a_restart_says_why_only_where_the_player_can_do_something_about_it() {
         assert!(why_restart(Some("mission")).unwrap().contains("mission"));
         assert!(why_restart(Some("starting")).is_some());
+        assert!(why_restart(Some("scene")).unwrap().contains("scene"));
         for silent in [None, Some("off"), Some("game"), Some("streamed")] {
             assert_eq!(why_restart(silent), None);
         }

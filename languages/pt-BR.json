@@ -2244,7 +2244,6 @@
         "eyebrow": "Antes de entrar",
         "title": "{server} pede o seguinte",
         "titleRestart": "Reinicie para entrar em {server}",
-        "lead": "Você pode entrar sem permitir nada disso. Pode mudar cada resposta depois em Configurações › Geral › Privacidade.",
         "serverSays": "O servidor diz",
         "more": {
           "one": "e mais {count} recurso",
@@ -2256,7 +2255,6 @@
         "cancel": "Cancelar",
         "join": "Entrar",
         "restartJoin": "Reiniciar e entrar",
-        "restart": "O jogo precisa reiniciar para este servidor: ele tem algo que o jogo só carrega ao iniciar.",
         "failed": "Sua resposta não chegou ao launcher: {error}",
         "files": "Baixar os arquivos dele",
         "filesDownload": "Para baixar",
@@ -2302,7 +2300,6 @@
           "one": "O mod deste servidor ({count})",
           "other": "Os mods deste servidor ({count})"
         },
-        "lead": "Sem os mods dele você não pode entrar. Todo o resto abaixo você pode deixar de fora. Pode mudar cada resposta depois em Configurações › Geral › Privacidade.",
         "together": "Aqui todos jogam com os mesmos mods. Você permite todos juntos ou não entra. Nada é baixado antes de você permitir.",
         "programs": "Programas",
         "programsWarn": "Programas rodam no seu PC com todos os seus direitos: podem ler, alterar ou enviar seus arquivos, senhas e contas. O ROME VI não consegue verificar se são seguros.",

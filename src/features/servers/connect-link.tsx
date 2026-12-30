@@ -48,8 +48,8 @@ async function startJoin(join: () => Promise<PlayNext>, starting: string): Promi
     next = await run(join())
   }
   // A game another launcher started plays its story, which ends for the server: in the running game, or
-  // with a restart, then without other mods.
-  if (next?.next === "other_mods" || next?.next === "restart" || next?.next === "join") {
+  // with a restart, then without other mods. Asked again when that changed before the join went on.
+  while (next?.next === "other_mods" || next?.next === "restart" || next?.next === "join") {
     const mods = next.next === "other_mods" ? next.mods : []
     const viper = next.next === "other_mods" && next.viper
     const why = next.next === "restart" ? next.why : null

@@ -246,6 +246,8 @@ export interface AttachedGame {
   update: { state: "downloading" } | { state: "ready"; version: string } | { state: "failed"; why: string } | null
   /** The player pressed Join in Discord: the overlay takes the server and joins (src/social/invited.tsx). */
   invited: boolean
+  /** Whether a join from the story restarts the game now, and why when the player can do something about it; null on a server. */
+  join: { restart: boolean; why: string | null } | null
 }
 
 /** `none`: there is none for this launcher. `off`: Developer mode runs without it. */

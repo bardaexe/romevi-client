@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use crate::app::App;
 use crate::online::attached::{self, Asks};
+use crate::online::preflight::RestartYes;
 use crate::play::online_play::{same_server, Next};
 use crate::play::OnlineServer;
 use crate::projects::installed::channel_package;
@@ -79,7 +80,11 @@ impl App {
             });
         }
         let plan = crate::app::attached::Plan {
-            may_restart: agreed != Some(Asks::Join),
+            restart: match agreed {
+                Some(Asks::Restart(_)) => RestartYes::Given,
+                Some(Asks::Join) => RestartYes::Missing,
+                None => RestartYes::Switch,
+            },
             assets: self.assets(),
             strict_handles: !self.settings.saved.pages_strict_handles_off,
         };

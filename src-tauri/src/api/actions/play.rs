@@ -9,6 +9,7 @@ use crate::app::Kind;
 use crate::core::notify::Ctx;
 use crate::core::text::project_key;
 use crate::core::text::split_args;
+use crate::online::attached::agree;
 use crate::online::direct;
 use crate::online::local::PORTS;
 use crate::play::presets::{self, PlayPresetPicker};
@@ -63,8 +64,12 @@ pub(crate) enum PlayAction {
     /// Takes the game that plays on a server back to single player, asking nothing.
     LeaveServer,
     /// The player agreed to what the last join asked: that the game another launcher started restarts,
-    /// without their other mods if there are any. The join is asked for again.
-    HoldModsBack,
+    /// without their other mods if there are any. `restart`: the window said that it restarts. The join is
+    /// asked for again.
+    HoldModsBack {
+        #[serde(default)]
+        restart: bool,
+    },
     /// The player's answer to the question before a join (online/join_prompt.rs): the files, what the
     /// server may do, or no join.
     JoinAnswer(crate::online::join_prompt::Reply),
@@ -134,7 +139,7 @@ impl App {
             PlayAction::JoinAddress(join) => self.join_address(&join)?,
             PlayAction::ForgetAddress { address } => json!(direct::forget(&address)),
             PlayAction::LeaveServer => self.leave_server()?,
-            PlayAction::HoldModsBack => json!(crate::online::attached::agree()),
+            PlayAction::HoldModsBack { restart } => json!(agree(restart)),
             PlayAction::JoinAnswer(reply) => self.answer_join(reply),
             PlayAction::PlaySinglePlayer { repo } => {
                 if !self.settings.saved.developer() {
