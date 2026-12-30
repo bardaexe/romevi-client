@@ -30,7 +30,7 @@ const VK_Z = 0x5a
 /** Pressed alone, these do not choose a key. */
 const MODIFIERS = [16, 17, 18, 91, 92]
 /** Keys whose names are printed on the keyboard, not translated. */
-const NAMED: Record<number, string> = { 8: "Backspace", 9: "Tab", 13: "Enter", 32: "Space", 37: "←", 38: "↑", 39: "→", 40: "↓" }
+const NAMED: Record<number, string> = { 8: "Backspace", 9: "Tab", 13: "Enter", 27: "Esc", 32: "Space", 37: "←", 38: "↑", 39: "→", 40: "↓" }
 
 /** Virtual-key codes VIctory reads: letters and digits are their own character. */
 function isLetterOrDigit(code: number): boolean {
