@@ -883,20 +883,9 @@ pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
     part.push(".part");
     let part = PathBuf::from(part);
     std::fs::write(&part, text)?;
-    let mut tries = 0;
-    loop {
-        match std::fs::rename(&part, path) {
-            Ok(()) => return Ok(()),
-            Err(error) => {
-                tries += 1;
-                if tries >= platform::RENAME_TRIES || !platform::in_use(&error) {
-                    let _ = std::fs::remove_file(&part);
-                    return Err(error);
-                }
-                std::thread::sleep(platform::RENAME_WAIT);
-            }
-        }
-    }
+    platform::rename_when_free(&part, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })
 }
 
 #[cfg(test)]
