@@ -39,7 +39,7 @@ pub fn save(saved: &Saved, last: &mut String) {
     let _ = std::fs::create_dir_all(folder());
     let temporary = file().with_extension("json.tmp");
     if std::fs::write(&temporary, &json)
-        .and_then(|_| std::fs::rename(&temporary, file()))
+        .and_then(|_| crate::platform::rename_when_free(&temporary, &file()))
         .is_ok()
     {
         *last = json;

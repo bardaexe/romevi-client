@@ -87,7 +87,7 @@ pub(crate) fn record_rust_install(repo: &str, install: &RustInstall) -> Result<(
     let temporary = marker.with_extension("tmp");
     let record = serde_json::to_vec(install).map_err(|error| error.to_string())?;
     std::fs::write(&temporary, record)
-        .and_then(|_| std::fs::rename(&temporary, &marker))
+        .and_then(|_| crate::platform::rename_when_free(&temporary, &marker))
         .map_err(|error| format!("Could not record the installed Rust project: {error}"))
 }
 

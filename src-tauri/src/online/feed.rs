@@ -565,7 +565,7 @@ impl Serials {
         let temp = self.path.with_extension("json.new");
         std::fs::write(&temp, serde_json::to_vec_pretty(&self.seen).unwrap())
             .map_err(|e| e.to_string())?;
-        std::fs::rename(&temp, &self.path).map_err(|e| e.to_string())
+        crate::platform::rename_when_free(&temp, &self.path).map_err(|e| e.to_string())
     }
 }
 

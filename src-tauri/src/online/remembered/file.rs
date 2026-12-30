@@ -66,7 +66,7 @@ pub(super) fn write(path: &Path, privacy: Privacy, memory: &mut Memory, most: us
     let aside = path.with_extension(format!("{}.new", std::process::id()));
     let written = crate::platform::write_private(&aside, &[FORMAT, &body].concat());
     if written
-        .and_then(|()| std::fs::rename(&aside, path))
+        .and_then(|()| crate::platform::rename_when_free(&aside, path))
         .is_err()
     {
         let _ = std::fs::remove_file(&aside);

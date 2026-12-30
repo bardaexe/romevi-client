@@ -165,7 +165,7 @@ fn put(dir: &Path, slug: &str, text: &str) {
     let path = dir.join(format!("{name}.log"));
     let temporary = dir.join(format!("{name}.log.tmp"));
     if std::fs::write(&temporary, text)
-        .and_then(|_| std::fs::rename(&temporary, &path))
+        .and_then(|_| crate::platform::rename_when_free(&temporary, &path))
         .is_err()
     {
         let _ = std::fs::remove_file(&temporary);

@@ -233,7 +233,7 @@ impl Cache {
             let _ = std::fs::remove_file(&part);
             return Ok(false);
         }
-        std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+        crate::platform::rename_when_free(&part, &path).map_err(|e| e.to_string())?;
         Ok(true)
     }
 

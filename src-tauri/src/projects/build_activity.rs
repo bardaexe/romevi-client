@@ -70,7 +70,7 @@ impl BuildActivity {
     fn write(&self, target: &Path) -> io::Result<()> {
         let temporary = target.join(format!("build-activity-{}.tmp", std::process::id()));
         fs::write(&temporary, serde_json::to_vec(self)?)?;
-        fs::rename(temporary, target.join("build-activity.json"))
+        crate::platform::rename_when_free(&temporary, &target.join("build-activity.json"))
     }
 
     /// When the build was made, as the Activity tab says it: "Updated 3 days

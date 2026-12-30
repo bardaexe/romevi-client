@@ -131,7 +131,7 @@ fn write(path: &Path, servers: &BTreeMap<String, Kept>) {
     }
     let temporary = path.with_extension("json.tmp");
     if std::fs::write(&temporary, json).is_ok() {
-        let _ = std::fs::rename(&temporary, path);
+        let _ = crate::platform::rename_when_free(&temporary, path);
     }
 }
 
