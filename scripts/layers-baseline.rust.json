@@ -171,7 +171,7 @@
     "file: mods/reshade.rs": 1183,
     "file: mods/vicemods_bridge.rs": 915,
     "file: net/download.rs": 1777,
-    "file: runtime/options_file.rs": 923,
+    "file: runtime/options_file.rs": 902,
     "file: saves/transfer.rs": 859,
     "file: selfupdate/mod.rs": 710,
     "fn: api/actions/developer.rs act_developer": 213,

@@ -35,6 +35,7 @@
 //! over the file) and `sync_interval` (larp says it only counts while there is no frame rate
 //! cap, and one is always set then).
 
+use crate::platform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -874,12 +875,6 @@ pub(crate) fn change(text: &str, key: &str, value: &str, live: bool) -> Result<S
     Ok(set(text, key, value, section))
 }
 
-/// How often a rename the running game's read of the file is in the way of is tried, and the
-/// wait between tries.
-const RENAME_TRIES: u32 = 3;
-/// The wait between two tries of the rename.
-const RENAME_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
-
 /// Writes `text` to `path` through a file beside it, so a failed write leaves the old file. The
 /// rename is tried again a few times: a running game may have the file open for a moment, as
 /// it reads it for changes.
@@ -894,30 +889,14 @@ pub(crate) fn write(path: &Path, text: &str) -> std::io::Result<()> {
             Ok(()) => return Ok(()),
             Err(error) => {
                 tries += 1;
-                if tries >= RENAME_TRIES || !in_use(&error) {
+                if tries >= platform::RENAME_TRIES || !platform::in_use(&error) {
                     let _ = std::fs::remove_file(&part);
                     return Err(error);
                 }
-                std::thread::sleep(RENAME_WAIT);
+                std::thread::sleep(platform::RENAME_WAIT);
             }
         }
     }
-}
-
-/// Whether an error is another program having the file open (Windows' sharing violation, or
-/// access denied while it is opened without sharing deletes).
-fn in_use(error: &std::io::Error) -> bool {
-    // Windows' system error codes (the "System Error Codes" page of the Windows docs).
-    /// `ERROR_ACCESS_DENIED`.
-    const ACCESS_DENIED: i32 = 5;
-    /// `ERROR_SHARING_VIOLATION`.
-    const SHARING_VIOLATION: i32 = 32;
-    /// `ERROR_LOCK_VIOLATION`.
-    const LOCK_VIOLATION: i32 = 33;
-    matches!(
-        error.raw_os_error(),
-        Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION)
-    ) || error.kind() == std::io::ErrorKind::PermissionDenied
 }
 
 #[cfg(test)]

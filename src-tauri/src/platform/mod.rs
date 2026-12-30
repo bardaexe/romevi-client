@@ -17,6 +17,7 @@
 //! - [`ipc`]: the game's private pipe and Discord's IPC.
 //! - [`network`]: this PC's own connection.
 //! - [`process`]: starting, watching and stopping programs; the tools' `PATH`.
+//! - [`replace`]: replacing a saved file another program has open for a moment.
 //! - [`shell`]: opening links and folders, the registry, local time.
 //! - [`window`]: the in-game bar's window helpers, the primary screen.
 
@@ -27,6 +28,7 @@ pub(crate) mod gpu;
 pub(crate) mod ipc;
 pub(crate) mod network;
 pub(crate) mod process;
+pub(crate) mod replace;
 pub(crate) mod shell;
 pub(crate) mod window;
 
@@ -37,6 +39,7 @@ pub(crate) use gpu::*;
 pub(crate) use ipc::*;
 pub(crate) use network::*;
 pub(crate) use process::*;
+pub(crate) use replace::*;
 pub(crate) use shell::*;
 pub(crate) use window::*;
 
