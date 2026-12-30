@@ -2236,6 +2236,7 @@
         "eyebrow": "Katılmadan önce",
         "title": "{server} şunları istiyor",
         "titleRestart": "{server} sunucusuna katılmak için yeniden başlat",
+        "lead": "İzin ver olarak ayarlı her şeye, katıldığın anda izin verilmiş olur. Bunların hiçbirine izin vermeden katılabilirsin. Her yanıtı sonra Ayarlar › Genel › Gizlilik bölümünden değiştirebilirsin.",
         "serverSays": "Sunucu diyor ki",
         "more": {
           "one": "ve {count} kaynak daha",
@@ -2247,6 +2248,9 @@
         "cancel": "İptal",
         "join": "Katıl",
         "restartJoin": "Yeniden başlat ve katıl",
+        "allowJoin": "İzin ver ve katıl",
+        "allowRestartJoin": "İzin ver, yeniden başlat ve katıl",
+        "restart": "Bu sunucuya katılmak için oyunun yeniden başlaması gerekiyor. Hikâyende kaydedilmemiş olanlar kaybolur.",
         "failed": "Yanıtın launcher'a ulaşmadı: {error}",
         "files": "Dosyalarını indir",
         "filesDownload": "İndirilecek",
@@ -2292,6 +2296,7 @@
           "one": "Bu sunucunun modu ({count})",
           "other": "Bu sunucunun modları ({count})"
         },
+        "lead": "Modları olmadan katılamazsın. Aşağıdaki diğer her şeyi dışarıda bırakabilirsin. İzin ver olarak ayarlı her şeye, katıldığın anda izin verilmiş olur. Her yanıtı sonra Ayarlar › Genel › Gizlilik bölümünden değiştirebilirsin.",
         "together": "Burada herkes aynı modlarla oynar. Hepsine birlikte izin verirsin ya da katılmazsın. İzin vermeden hiçbir şey indirilmez.",
         "programs": "Programlar",
         "programsWarn": "Programlar bilgisayarında tüm yetkilerinle çalışır: dosyalarını, parolalarını ve hesaplarını okuyabilir, değiştirebilir veya gönderebilir. ROME VI güvenli olduklarını denetleyemez.",

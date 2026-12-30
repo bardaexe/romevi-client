@@ -2286,6 +2286,7 @@
         "eyebrow": "Zanim dołączysz",
         "title": "{server} prosi o następujące rzeczy",
         "titleRestart": "Uruchom ponownie, aby dołączyć do {server}",
+        "lead": "To, co jest ustawione na Zezwól, będzie dozwolone, gdy dołączysz. Możesz dołączyć, nie zezwalając na nic z tego. Każdą odpowiedź możesz później zmienić w Ustawienia › Ogólne › Prywatność.",
         "serverSays": "Serwer mówi",
         "more": {
           "one": "i {count} zasób więcej",
@@ -2299,6 +2300,9 @@
         "cancel": "Anuluj",
         "join": "Dołącz",
         "restartJoin": "Uruchom ponownie i dołącz",
+        "allowJoin": "Zezwól i dołącz",
+        "allowRestartJoin": "Zezwól, uruchom ponownie i dołącz",
+        "restart": "Gra musi uruchomić się ponownie, aby dołączyć do tego serwera. To, czego twoja historia nie zapisała, przepadnie.",
         "failed": "Twoja odpowiedź nie dotarła do launchera: {error}",
         "files": "Pobierz jego pliki",
         "filesDownload": "Do pobrania",
@@ -2348,6 +2352,7 @@
           "many": "Mody tego serwera ({count})",
           "other": "Mody tego serwera ({count})"
         },
+        "lead": "Bez jego modów nie możesz dołączyć. Wszystko inne poniżej możesz pominąć. To, co jest ustawione na Zezwól, będzie dozwolone, gdy dołączysz. Każdą odpowiedź możesz później zmienić w Ustawienia › Ogólne › Prywatność.",
         "together": "Wszyscy grają tu z tymi samymi modami. Zezwalasz na wszystkie razem albo nie dołączasz. Nic nie jest pobierane, zanim na to zezwolisz.",
         "programs": "Programy",
         "programsWarn": "Programy działają na twoim PC ze wszystkimi twoimi prawami: mogą czytać, zmieniać lub wysyłać twoje pliki, hasła i konta. ROME VI nie może sprawdzić, czy są bezpieczne.",
